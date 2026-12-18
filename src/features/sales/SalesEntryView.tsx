@@ -16,7 +16,7 @@ import {
   PRINT_POPUP_BLOCKED,
 } from '../../lib/utils';
 import { applyInvoiceTemplate } from '../settings/WhatsAppTemplateEditor';
-import { defaultDateRangeFromReportingPeriod } from '../../lib/reportingPeriod';
+import { defaultDateRangeFromReportingPeriod, localDateISO } from '../../lib/reportingPeriod';
 import { api } from '../../api';
 import type { SaleRecord } from '../../api';
 import { useToast, DateRangeFilter, PaginationControls } from '../../components/ui';
@@ -65,7 +65,7 @@ export function SalesEntryView({
     customerName: '',
     customerPhone: '',
     customerEmail: '',
-    purchaseDate: new Date().toISOString().slice(0, 10),
+    purchaseDate: localDateISO(),
     salePrice: '',
   });
   const [submitting, setSubmitting] = useState(false);
@@ -183,7 +183,7 @@ export function SalesEntryView({
           customerName: '',
           customerPhone: '',
           customerEmail: '',
-          purchaseDate: new Date().toISOString().slice(0, 10),
+          purchaseDate: localDateISO(),
           salePrice: '',
         });
         loadSales(salesPage);

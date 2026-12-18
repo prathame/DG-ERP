@@ -55,6 +55,7 @@ type Invoice = {
   customerGstin?: string;
   customerAddress?: string;
   customerPhone?: string;
+  customerEmail?: string;
   items: Array<{
     description: string;
     hsnSac?: string;
@@ -199,7 +200,9 @@ export function CreateUnifiedBillModal({
     customerGstin: '',
     customerAddress: '',
     customerPhone: '',
+    customerEmail: '',
     invoiceDate: localDateISO(),
+    dueDate: '',
     notes: '',
     terms: '',
   });
@@ -291,6 +294,7 @@ export function CreateUnifiedBillModal({
             ...f,
             customerName: v.name,
             customerPhone: v.phone || f.customerPhone,
+            customerEmail: v.email || f.customerEmail,
             customerAddress: v.address || f.customerAddress,
             customerGstin: v.gstNumber || (v as { gstin?: string }).gstin || f.customerGstin,
           }));
@@ -379,6 +383,7 @@ export function CreateUnifiedBillModal({
       ...f,
       customerName: v.name,
       customerPhone: v.phone || f.customerPhone,
+      customerEmail: v.email || '',
       customerAddress: v.address || f.customerAddress,
       customerGstin: v.gstNumber || (v as { gstin?: string }).gstin || f.customerGstin,
     }));
@@ -408,7 +413,14 @@ export function CreateUnifiedBillModal({
     setAmountPaid('');
     if (isCashPartyName(form.customerName)) {
       setVendorId('');
-      setForm(f => ({ ...f, customerName: '', customerGstin: '', customerAddress: '', customerPhone: '' }));
+      setForm(f => ({
+        ...f,
+        customerName: '',
+        customerGstin: '',
+        customerAddress: '',
+        customerPhone: '',
+        customerEmail: '',
+      }));
     }
   };
 
@@ -589,6 +601,7 @@ export function CreateUnifiedBillModal({
       const created = await api.vendors.create({
         name,
         phone: form.customerPhone?.trim() || undefined,
+        email: form.customerEmail?.trim() || undefined,
         address: form.customerAddress?.trim() || undefined,
         gstNumber: form.customerGstin?.trim() || undefined,
       });
@@ -974,7 +987,12 @@ export function CreateUnifiedBillModal({
                       onChange={selectVendor}
                       inputValue={form.customerName}
                       onInputChange={text => {
-                        setForm(f => ({ ...f, customerName: text }));
+                        setForm(f => ({
+                          ...f,
+                          customerName: text,
+                          customerEmail:
+                            text.trim().toLowerCase() === f.customerName.trim().toLowerCase() ? f.customerEmail : '',
+                        }));
                       }}
                       placeholder={payMode === 'cash' ? CASH_ACCOUNT_NAME : `Type ${partyLabel.toLowerCase()} name…`}
                       emptyHint={
@@ -1013,6 +1031,15 @@ export function CreateUnifiedBillModal({
                       placeholder="Optional"
                     />
                   </FormField>
+                  <FormField label="Email">
+                    <input
+                      type="email"
+                      value={form.customerEmail}
+                      onChange={e => setForm({ ...form, customerEmail: e.target.value })}
+                      className={formControlClass}
+                      placeholder="Optional"
+                    />
+                  </FormField>
                   <FormField label="Address" className="sm:col-span-2">
                     <input
                       value={form.customerAddress}
@@ -1029,6 +1056,18 @@ export function CreateUnifiedBillModal({
                       className={formControlClass}
                       required
                     />
+                  </FormField>
+                  <FormField label="Due date">
+                    <input
+                      type="date"
+                      min={form.invoiceDate || undefined}
+                      value={form.dueDate}
+                      onChange={e => setForm({ ...form, dueDate: e.target.value })}
+                      className={formControlClass}
+                    />
+                    <span className="mt-1 block text-[11px] text-gray-400">
+                      Tracks overdue balances on standalone invoices.
+                    </span>
                   </FormField>
                   <FormField label="Cash / Debit" className="sm:col-span-2">
                     <div className="flex flex-wrap gap-2 mb-2">

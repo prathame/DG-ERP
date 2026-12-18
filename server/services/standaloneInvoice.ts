@@ -56,6 +56,7 @@ export function mapStandaloneInvoice(r: Record<string, unknown>) {
     customerGstin: (r.customer_gstin as string) || null,
     customerAddress: (r.customer_address as string) || null,
     customerPhone: (r.customer_phone as string) || null,
+    customerEmail: (r.customer_email as string) || null,
     partyType: (r.party_type as string) || null,
     partyId: (r.party_id as string) || null,
     items,
@@ -213,6 +214,7 @@ export type CreateStandaloneInvoiceInput = {
   customerGstin?: string | null;
   customerAddress?: string | null;
   customerPhone?: string | null;
+  customerEmail?: string | null;
   partyType?: string | null;
   partyId?: string | null;
   items: InvoiceLineIn[];
@@ -326,8 +328,8 @@ export async function createStandaloneInvoice(
       if (vendorLimitErr) return { ok: false, status: 403, error: String(vendorLimitErr.error || 'Plan limit') };
       const newId = uid('V');
       await pool.query(
-        `INSERT INTO vendors (id, tenant_id, name, phone, address, gst_number)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
+        `INSERT INTO vendors (id, tenant_id, name, phone, address, gst_number, email)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [
           newId,
           tenantId,
@@ -337,6 +339,7 @@ export async function createStandaloneInvoice(
             ? input.customerAddress.trim()
             : null,
           typeof input.customerGstin === 'string' && input.customerGstin.trim() ? input.customerGstin.trim() : null,
+          typeof input.customerEmail === 'string' && input.customerEmail.trim() ? input.customerEmail.trim() : null,
         ],
       );
       resolvedPartyType = 'vendor';
@@ -413,8 +416,8 @@ export async function createStandaloneInvoice(
         : await allocateNextInvoiceNumber(client, tenantId);
     try {
       await client.query(
-        `INSERT INTO standalone_invoices (id, tenant_id, invoice_number, customer_name, customer_gstin, customer_address, customer_phone, party_type, party_id, items, subtotal, tax_total, grand_total, notes, terms, status, invoice_date, due_date, tax_cgst, tax_sgst, tax_igst, is_interstate, gst_enabled, idempotency_key)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
+        `INSERT INTO standalone_invoices (id, tenant_id, invoice_number, customer_name, customer_gstin, customer_address, customer_phone, customer_email, party_type, party_id, items, subtotal, tax_total, grand_total, notes, terms, status, invoice_date, due_date, tax_cgst, tax_sgst, tax_igst, is_interstate, gst_enabled, idempotency_key)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
         [
           id,
           tenantId,
@@ -423,6 +426,7 @@ export async function createStandaloneInvoice(
           input.customerGstin || null,
           input.customerAddress || null,
           input.customerPhone || null,
+          typeof input.customerEmail === 'string' && input.customerEmail.trim() ? input.customerEmail.trim() : null,
           resolvedPartyType,
           resolvedPartyId,
           JSON.stringify(lineItems),

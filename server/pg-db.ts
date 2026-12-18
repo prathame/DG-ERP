@@ -1157,6 +1157,7 @@ export async function initSchema() {
         customer_gstin TEXT,
         customer_address TEXT,
         customer_phone TEXT,
+        customer_email TEXT,
         items JSONB NOT NULL DEFAULT '[]',
         subtotal NUMERIC(12,2) NOT NULL DEFAULT 0,
         tax_total NUMERIC(12,2) NOT NULL DEFAULT 0,
@@ -1170,6 +1171,7 @@ export async function initSchema() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
+    await client.query('ALTER TABLE standalone_invoices ADD COLUMN IF NOT EXISTS customer_email TEXT');
     await client.query('CREATE INDEX IF NOT EXISTS idx_si_date ON standalone_invoices(tenant_id, invoice_date)');
     await client.query('CREATE INDEX IF NOT EXISTS idx_si_tenant ON standalone_invoices(tenant_id, created_at DESC)');
     // Stable party link for Invoice Finance (vendor/customer id) — name alone can split ledgers
