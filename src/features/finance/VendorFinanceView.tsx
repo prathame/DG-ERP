@@ -45,6 +45,7 @@ import { useBusinessConfig } from '../../lib/businessTypeConfig';
 import { isDesktopGlassUi } from '../../lib/desktopGlass';
 import { isMobileAppShell } from '../../lib/mobileAppShell';
 import { isServicePhoneUx } from '../../platforms/service-cloud/mode';
+import { localDateISO } from '../../lib/reportingPeriod';
 import { DesktopVendorFinance } from './DesktopVendorFinance';
 import { MobileVendorFinance, type MobileFinanceChip } from './MobileVendorFinance';
 import { consumeAnalyticsDeepLink } from '../../lib/analyticsDeepLink';
@@ -110,7 +111,7 @@ export function VendorFinanceView({
   const [paymentModal, setPaymentModal] = useState(false);
   const [paymentForm, setPaymentForm] = useState({
     amount: '',
-    paymentDate: new Date().toISOString().slice(0, 10),
+    paymentDate: localDateISO(),
     paymentMethod: 'Cash',
     referenceNumber: '',
     notes: '',
@@ -279,7 +280,7 @@ export function VendorFinanceView({
       setPaymentModal(false);
       setPaymentForm({
         amount: '',
-        paymentDate: new Date().toISOString().slice(0, 10),
+        paymentDate: localDateISO(),
         paymentMethod: 'Cash',
         referenceNumber: '',
         notes: '',
@@ -320,7 +321,7 @@ export function VendorFinanceView({
     setPaymentForm(f => ({
       ...f,
       amount: '',
-      paymentDate: new Date().toISOString().slice(0, 10),
+      paymentDate: localDateISO(),
       paymentMethod: f.paymentMethod || 'Cash',
       referenceNumber: '',
       notes: '',
@@ -347,7 +348,7 @@ export function VendorFinanceView({
     setSelectedVendorId(vendorId);
     setPaymentForm({
       amount: '',
-      paymentDate: new Date().toISOString().slice(0, 10),
+      paymentDate: localDateISO(),
       paymentMethod: 'Cash',
       referenceNumber: '',
       notes: '',

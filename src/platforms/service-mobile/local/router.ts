@@ -1866,9 +1866,9 @@ export async function handleLocalApiRequest(
         await localQuery(
           `INSERT INTO standalone_invoices
              (id, tenant_id, invoice_number, customer_name, client_name, client_id, customer_gstin, customer_address,
-              customer_phone, party_type, party_id, status, items, subtotal, tax, tax_total, grand_total, total,
+              customer_phone, customer_email, party_type, party_id, status, items, subtotal, tax, tax_total, grand_total, total,
               notes, terms, invoice_date, due_date, tax_cgst, tax_sgst, tax_igst, is_interstate, gst_enabled)
-           VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14,$15,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
+           VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
           [
             id,
             tid,
@@ -1878,6 +1878,7 @@ export async function handleLocalApiRequest(
             customerGstin,
             b.customerAddress ?? null,
             b.customerPhone ?? null,
+            b.customerEmail ?? null,
             resolvedPartyType,
             resolvedPartyId,
             createStatus,
@@ -2032,16 +2033,17 @@ export async function handleLocalApiRequest(
 
       await localQuery(
         `UPDATE standalone_invoices SET
-           customer_name=$1, client_name=$1, customer_gstin=$2, customer_address=$3, customer_phone=$4,
-           party_type=$5, party_id=$6, items=$7, subtotal=$8, tax=$9, tax_total=$9, grand_total=$10, total=$10,
-           notes=$11, terms=$12, invoice_date=$13, due_date=$14,
-           tax_cgst=$15, tax_sgst=$16, tax_igst=$17, is_interstate=$18, gst_enabled=$19
-         WHERE id=$20 AND tenant_id=$21`,
+           customer_name=$1, client_name=$1, customer_gstin=$2, customer_address=$3, customer_phone=$4, customer_email=$5,
+           party_type=$6, party_id=$7, items=$8, subtotal=$9, tax=$10, tax_total=$10, grand_total=$11, total=$11,
+           notes=$12, terms=$13, invoice_date=$14, due_date=$15,
+           tax_cgst=$16, tax_sgst=$17, tax_igst=$18, is_interstate=$19, gst_enabled=$20
+         WHERE id=$21 AND tenant_id=$22`,
         [
           customerName,
           customerGstin,
           b.customerAddress ?? current.customer_address ?? null,
           b.customerPhone ?? current.customer_phone ?? null,
+          b.customerEmail ?? current.customer_email ?? null,
           resolvedPartyType,
           resolvedPartyId,
           JSON.stringify(built.lineItems),

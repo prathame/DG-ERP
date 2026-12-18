@@ -39,7 +39,7 @@ import {
 } from '../../lib/printStandaloneInvoice';
 import { isServiceMobileMode } from '../../platforms/service-mobile/mode';
 import { useEscapeKey } from '../../lib/useEscapeKey';
-import { defaultDateRangeFromReportingPeriod, readReportingPeriod } from '../../lib/reportingPeriod';
+import { defaultDateRangeFromReportingPeriod, localDateISO, readReportingPeriod } from '../../lib/reportingPeriod';
 import { consumeAnalyticsDeepLink } from '../../lib/analyticsDeepLink';
 import {
   partyStatementFilename,
@@ -93,7 +93,7 @@ export function InvoiceFinanceView({ accessLevel = 'full' }: { accessLevel?: 'hi
   const [cashForm, setCashForm] = useState({
     incomeHead: '',
     amount: '',
-    incomeDate: new Date().toISOString().slice(0, 10),
+    incomeDate: localDateISO(),
     paymentMethod: 'Cash',
     referenceNumber: '',
     notes: '',
@@ -103,7 +103,7 @@ export function InvoiceFinanceView({ accessLevel = 'full' }: { accessLevel?: 'hi
   const [billAllocations, setBillAllocations] = useState<Record<string, string>>({});
   const [payForm, setPayForm] = useState({
     amount: '',
-    paymentDate: new Date().toISOString().slice(0, 10),
+    paymentDate: localDateISO(),
     paymentMethod: 'Cash',
     referenceNumber: '',
     notes: '',
@@ -170,7 +170,7 @@ export function InvoiceFinanceView({ accessLevel = 'full' }: { accessLevel?: 'hi
       setCashForm({
         incomeHead: '',
         amount: '',
-        incomeDate: new Date().toISOString().slice(0, 10),
+        incomeDate: localDateISO(),
         paymentMethod: 'Cash',
         referenceNumber: '',
         notes: '',
@@ -329,7 +329,7 @@ export function InvoiceFinanceView({ accessLevel = 'full' }: { accessLevel?: 'hi
     setBillAllocations({});
     setPayForm({
       amount: String(inv.balance),
-      paymentDate: new Date().toISOString().slice(0, 10),
+      paymentDate: localDateISO(),
       paymentMethod: 'Cash',
       referenceNumber: '',
       notes: '',
@@ -355,7 +355,7 @@ export function InvoiceFinanceView({ accessLevel = 'full' }: { accessLevel?: 'hi
     setBillAllocations(alloc);
     setPayForm({
       amount: String(Math.round(total * 100) / 100),
-      paymentDate: new Date().toISOString().slice(0, 10),
+      paymentDate: localDateISO(),
       paymentMethod: 'Cash',
       referenceNumber: '',
       notes: '',
@@ -400,7 +400,7 @@ export function InvoiceFinanceView({ accessLevel = 'full' }: { accessLevel?: 'hi
     if (!selected) return;
     setPayForm({
       amount: '',
-      paymentDate: new Date().toISOString().slice(0, 10),
+      paymentDate: localDateISO(),
       paymentMethod: 'Cash',
       referenceNumber: '',
       notes: 'Advance payment',
@@ -427,7 +427,7 @@ export function InvoiceFinanceView({ accessLevel = 'full' }: { accessLevel?: 'hi
     setBillAllocations({});
     setPayForm({
       amount: '',
-      paymentDate: new Date().toISOString().slice(0, 10),
+      paymentDate: localDateISO(),
       paymentMethod: 'Cash',
       referenceNumber: '',
       notes: '',

@@ -57,6 +57,7 @@ function mapSaleBatchAsInvoice(
     customerGstin: (r.vendor_gstin as string) || null,
     customerAddress: (r.vendor_address as string) || null,
     customerPhone: (r.vendor_phone as string) || null,
+    customerEmail: null,
     partyType: 'vendor',
     partyId: (r.vendor_id as string) || null,
     items: [],
@@ -291,6 +292,7 @@ router.post('/api/invoices', blockVendors, async (req: AuthRequest, res) => {
       customerGstin: req.body.customerGstin,
       customerAddress: req.body.customerAddress,
       customerPhone: req.body.customerPhone,
+      customerEmail: req.body.customerEmail,
       partyType: req.body.partyType,
       partyId: req.body.partyId,
       items: req.body.items,
@@ -340,6 +342,7 @@ router.put('/api/invoices/:id', blockVendors, async (req: AuthRequest, res) => {
       customerGstin,
       customerAddress,
       customerPhone,
+      customerEmail,
       partyType,
       partyId,
       items,
@@ -452,18 +455,23 @@ router.put('/api/invoices/:id', blockVendors, async (req: AuthRequest, res) => {
       await setTenantContext(client, tenantId);
       const upd = await client.query(
         `UPDATE standalone_invoices SET
-           customer_name=$1, customer_gstin=$2, customer_address=$3, customer_phone=$4,
-           party_type=$5, party_id=$6, items=$7, subtotal=$8, tax_total=$9, grand_total=$10,
-           notes=$11, terms=$12, invoice_date=$13, due_date=$14,
-           tax_cgst=$15, tax_sgst=$16, tax_igst=$17, is_interstate=$18, gst_enabled=$19,
+           customer_name=$1, customer_gstin=$2, customer_address=$3, customer_phone=$4, customer_email=$5,
+           party_type=$6, party_id=$7, items=$8, subtotal=$9, tax_total=$10, grand_total=$11,
+           notes=$12, terms=$13, invoice_date=$14, due_date=$15,
+           tax_cgst=$16, tax_sgst=$17, tax_igst=$18, is_interstate=$19, gst_enabled=$20,
            updated_at=NOW()
-         WHERE id=$20 AND tenant_id=$21 AND status IN ('draft','sent')
+         WHERE id=$21 AND tenant_id=$22 AND status IN ('draft','sent')
          RETURNING *`,
         [
           customerName,
           customerGstin || null,
           customerAddress || null,
           customerPhone || null,
+          customerEmail !== undefined
+            ? typeof customerEmail === 'string' && customerEmail.trim()
+              ? customerEmail.trim()
+              : null
+            : current.customer_email,
           resolvedPartyType,
           resolvedPartyId,
           JSON.stringify(lineItems),

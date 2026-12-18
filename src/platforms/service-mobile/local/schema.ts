@@ -201,6 +201,7 @@ CREATE TABLE IF NOT EXISTS standalone_invoices (
   customer_gstin TEXT,
   customer_address TEXT,
   customer_phone TEXT,
+  customer_email TEXT,
   party_type TEXT,
   party_id TEXT,
   status TEXT DEFAULT 'draft',
@@ -370,6 +371,7 @@ ALTER TABLE standalone_invoices ADD COLUMN IF NOT EXISTS customer_name TEXT;
 ALTER TABLE standalone_invoices ADD COLUMN IF NOT EXISTS customer_gstin TEXT;
 ALTER TABLE standalone_invoices ADD COLUMN IF NOT EXISTS customer_address TEXT;
 ALTER TABLE standalone_invoices ADD COLUMN IF NOT EXISTS customer_phone TEXT;
+ALTER TABLE standalone_invoices ADD COLUMN IF NOT EXISTS customer_email TEXT;
 ALTER TABLE standalone_invoices ADD COLUMN IF NOT EXISTS party_type TEXT;
 ALTER TABLE standalone_invoices ADD COLUMN IF NOT EXISTS party_id TEXT;
 ALTER TABLE standalone_invoices ADD COLUMN IF NOT EXISTS tax_total NUMERIC DEFAULT 0;

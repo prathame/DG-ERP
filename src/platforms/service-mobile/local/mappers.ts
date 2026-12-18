@@ -74,6 +74,7 @@ export function mapInvoice(r: Record<string, unknown>) {
     customerGstin: r.customer_gstin ?? null,
     customerAddress: r.customer_address ?? null,
     customerPhone: r.customer_phone ?? null,
+    customerEmail: r.customer_email ?? null,
     partyType: (r.party_type as string) || null,
     partyId: (r.party_id as string) || r.client_id || null,
     items,
