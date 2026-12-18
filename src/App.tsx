@@ -40,6 +40,7 @@ import { Tab } from './types';
 import { ToastProvider, LoadingSpinner, NotificationCenter } from './components/ui';
 import { BrandMark } from './components/ui/BrandMark';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import { NativeMobileTabBar } from './components/layout/NativeMobileTabBar';
 import { PwaInstallPrompt } from './components/ui/PwaInstallPrompt';
 import { useTranslation } from './i18n';
 import { session } from './lib/session';
@@ -98,6 +99,7 @@ import { normalizeCompanySlug, validateCompanySlug, getLastCompanySlug, clearLas
 import { reportSlugOnboardingFailure } from './lib/reportActionFailure';
 import { getApiOrigin, getPublicAppHostPrefix } from './platforms/shared';
 import { readReportingPeriod, ensureOpenOnCurrentFy } from './lib/reportingPeriod';
+import type { NativeTabItem } from './platforms/nativeTabs';
 
 const AppShutterIntro = lazy(() =>
   import('./components/layout/AppShutterIntro').then(m => ({ default: m.AppShutterIntro })),
@@ -449,6 +451,17 @@ const LazyFallback = () => (
     <LoadingSpinner size="lg" />
   </div>
 );
+
+const nativeTabSymbols: Record<string, string> = {
+  analytics: 'chart.bar.xaxis',
+  masters: 'person.2',
+  invoices: 'doc.text',
+  quotations: 'doc.plaintext',
+  distribution: 'shippingbox',
+  finance: 'indianrupeesign.circle',
+  inventory: 'cube.box',
+  settings: 'gearshape',
+};
 
 /** Decode a JWT payload without any library. Returns null on failure. */
 function decodeJwtPayload(token: string): Record<string, unknown> | null {
@@ -1491,6 +1504,16 @@ export default function App() {
     .filter((n): n is NonNullable<typeof n> => !!n)
     .slice(0, 4);
   const mobileMoreActive = !mobileNavItems.some(i => isNavItemActive(i.id, activeTab)) && activeTab !== 'settings';
+  const nativeTabItems: NativeTabItem[] = [
+    ...mobileNavItems.map(item => ({
+      id: item.id,
+      label: mobileNavLabel[item.id] || item.label.split(' ')[0] || item.label,
+      icon: nativeTabSymbols[item.id] || 'ellipsis',
+    })),
+    { id: 'more', label: t('nav.more'), icon: 'ellipsis' },
+  ];
+  const nativeSelectedTabId =
+    isSidebarOpen ? 'more' : mobileNavItems.find(item => isNavItemActive(item.id, activeTab))?.id || 'more';
 
   const subscriptionBanner = (() => {
     const subEnd = (userConfig?.subscriptionEndsAt || userConfig?.trialEndsAt) as string | undefined;
@@ -2334,6 +2357,21 @@ export default function App() {
                 </button>
               </div>
             </nav>
+            <NativeMobileTabBar
+              items={nativeTabItems}
+              selectedId={nativeSelectedTabId}
+              enabled={Boolean(user)}
+              onSelect={id => {
+                if (id === 'more') {
+                  setIsSidebarOpen(true);
+                  return;
+                }
+                if (mobileNavItems.some(item => item.id === id)) {
+                  setIsSidebarOpen(false);
+                  setActiveTab(id as Tab);
+                }
+              }}
+            />
           </div>
         </div>
         {cmdOpen && (

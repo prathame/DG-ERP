@@ -324,6 +324,11 @@ html.dg-mobile-dense {
   font-size: 13.5px;
 }
 
+html.dg-capacitor-native.dg-mobile-dense {
+  /* Keep fixed actions and scroll content clear of the native tab bar. */
+  --app-bottom-nav: 5rem;
+}
+
 .safe-top {
   padding-top: var(--safe-top);
 }
