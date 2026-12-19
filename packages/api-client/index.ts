@@ -259,6 +259,7 @@ export async function fetchApi<T>(path: string, options?: RequestInit): Promise<
   if (method !== 'GET') {
     const segment = path.split('/')[1] || '';
     invalidateCache(segment);
+    if (segment === 'invoice-finance') invalidateCache('invoices');
   }
 
   const authHeaders: Record<string, string> = {};
