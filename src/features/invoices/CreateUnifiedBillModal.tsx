@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertTriangle, Check } from 'lucide-react';
+import { AlertTriangle, Camera, Check } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { api, fetchApi } from '../../api';
 import type { Product, Vendor } from '../../types';
@@ -47,6 +47,8 @@ import { CASH_ACCOUNT_NAME, ensureCashAccountVendor, isCashPartyName } from '../
 import type { BillPrintPage } from '../../lib/billTemplates';
 import { useConfirm } from '../../hooks/useConfirm';
 import { matchByName, parsePrefillQty, prefillCustomerName, prefillProductName } from '../../lib/aiFormPrefill';
+import { BarcodeScanner } from '../../components/ui/BarcodeScanner';
+import { placeScannedProduct } from './placeScannedProduct';
 
 type Invoice = {
   id: string;
@@ -209,6 +211,12 @@ export function CreateUnifiedBillModal({
   const [vendorId, setVendorId] = useState('');
   const [gstBilling, setGstBilling] = useState(() => isGstBillingEnabled(null));
   const [billUnits, setBillUnits] = useState<string[]>(() => normalizeBillUnits(undefined));
+  const [scanCode, setScanCode] = useState('');
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const scanInputRef = useRef<HTMLInputElement>(null);
+  const scanQueue = useRef<string[]>([]);
+  const scanBusy = useRef(false);
+  const rowsRef = useRef<BillLine[]>([]);
   const [rows, setRows] = useState<BillLine[]>(() => {
     const gstOn = isGstBillingEnabled(null);
     const name = prefillProductName(initialPrefill);
@@ -502,6 +510,71 @@ export function CreateUnifiedBillModal({
       return;
     }
     applyProduct(idx, p);
+  };
+
+  rowsRef.current = rows;
+
+  const addScannedProduct = (p: Product) => {
+    if (isProductExpired(p.expiryDate)) {
+      toast(expiredProductSaleError(p.name), 'error');
+      return;
+    }
+    setProducts(prev => (prev.some(x => x.id === p.id) ? prev : [...prev, p]));
+    const ps = packSizeOf(p);
+    const result = placeScannedProduct(rowsRef.current, p.id, ps, qty => {
+      const catalog = resolveCatalogPrice(p, priceRules, vendorId || null, qty);
+      const hint = p.hsnCode ? suggestHsnRate(p.hsnCode) : null;
+      const withGst = gstBilling;
+      const gstPercent = withGst ? (p.gstRate ?? hint?.rate ?? defaultGstRate) : 0;
+      const rate = displayUnitPriceForGst(catalog, {
+        withGst,
+        priceIncludesGst: !!p.priceIncludesGst,
+        gstRate: p.gstRate || defaultGstRate,
+      });
+      return {
+        ...emptyRow(gstBilling, defaultBillUnit(billUnits)),
+        productId: p.id,
+        description: p.name,
+        hsnSac: withGst ? p.hsnCode || '' : '',
+        qty,
+        packs: ps > 1 ? 1 : 0,
+        loosePieces: 0,
+        rate,
+        withGst,
+        gstPercent,
+      };
+    });
+    rowsRef.current = result.rows;
+    setRows(result.rows);
+    resolveRowPrice(result.index, p.id, vendorId || null, result.quantity);
+    toast(result.added ? `Added ${p.name}` : `${p.name} × ${result.units}`, 'success');
+  };
+
+  const drainScans = async () => {
+    if (scanBusy.current) return;
+    scanBusy.current = true;
+    try {
+      while (scanQueue.current.length) {
+        const code = scanQueue.current.shift();
+        if (!code) continue;
+        try {
+          addScannedProduct(await api.products.getByBarcode(code));
+        } catch (err) {
+          toast(err instanceof Error && err.message ? err.message : `No item for ${code}`, 'error');
+        }
+      }
+    } finally {
+      scanBusy.current = false;
+      scanInputRef.current?.focus();
+    }
+  };
+
+  const enqueueScan = (raw: string) => {
+    const code = raw.trim();
+    if (!code) return;
+    setScanCode('');
+    scanQueue.current.push(code);
+    void drainScans();
   };
 
   const updateRowQty = (idx: number, qty: number) => {
@@ -1114,8 +1187,32 @@ export function CreateUnifiedBillModal({
 
               <FormSection
                 title="Line Items"
-                description="Type to match inventory, add a new product, or keep as a custom line (no stock)"
+                description="Scan a barcode or QR and the item is added. Scan it again to raise the quantity. Or type a name."
               >
+                <div className="flex gap-2">
+                  <input
+                    ref={scanInputRef}
+                    value={scanCode}
+                    onChange={e => setScanCode(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key !== 'Enter') return;
+                      e.preventDefault();
+                      enqueueScan(scanCode);
+                    }}
+                    placeholder="Scan barcode or QR"
+                    aria-label="Scan barcode or QR"
+                    autoComplete="off"
+                    className={formControlClass}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setScannerOpen(true)}
+                    className="shrink-0 px-3 py-2 rounded-lg border border-gray-200 text-gray-700 hover:border-brand hover:text-brand"
+                    aria-label="Open camera scanner"
+                  >
+                    <Camera size={18} />
+                  </button>
+                </div>
                 <div className="border border-gray-200 rounded-xl overflow-hidden overflow-x-auto mb-1">
                   <table className="w-full text-left table-fixed min-w-[1080px]">
                     <thead>
@@ -1492,6 +1589,7 @@ export function CreateUnifiedBillModal({
           }}
         />
       )}
+      {scannerOpen && <BarcodeScanner continuous onScan={enqueueScan} onClose={() => setScannerOpen(false)} />}
       {ConfirmRenderer}
     </>
   );
