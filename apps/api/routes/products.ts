@@ -6,7 +6,13 @@ import path from 'path';
 import { pool, setTenantContext } from '../pg-db';
 import { uid, mapProduct, logAudit } from '../utils/helpers';
 import { handleApiError } from '../utils/http-error';
-import { barcodeExists, expandBarcodeRange, generateBarcodesFromPrefix, isBarcodeAddonOn } from '../utils/barcode';
+import {
+  barcodeExists,
+  expandBarcodeRange,
+  generateBarcodesFromPrefix,
+  isBarcodeAddonOn,
+  normalizeShelfBarcode,
+} from '../utils/barcode';
 import { requireAdmin, blockVendors, AuthRequest, vendorScopeId, assertVendorLinked } from '../middleware/auth';
 import { checkPlanLimit } from '../utils/planLimits';
 import { withTenantClient } from '../pg-db';
@@ -847,6 +853,12 @@ router.post('/api/products', blockVendors, async (req: AuthRequest, res) => {
       imageBase64: imageBase64Raw,
     } = req.body;
     if (!name || !name.trim()) return res.status(400).json({ error: 'Product name is required' });
+    const shelf = normalizeShelfBarcode(barcode);
+    if (shelf.error) return res.status(400).json({ error: shelf.error });
+    if (shelf.barcode && (await barcodeExists(pool, tenantId, shelf.barcode))) {
+      return res.status(400).json({ error: `Packet barcode ${shelf.barcode} is already used` });
+    }
+    const shelfBarcode = shelf.barcode;
     const parsedImage = parseProductImage(imageBase64Raw);
     if ('error' in parsedImage) return res.status(400).json({ error: parsedImage.error });
     const imageBase64 = parsedImage.value ?? null;
@@ -874,7 +886,7 @@ router.post('/api/products', blockVendors, async (req: AuthRequest, res) => {
           [
             id,
             name,
-            null,
+            shelfBarcode,
             description || null,
             rewardPointsValue ?? 0,
             manufacturingDate || null,
@@ -1007,7 +1019,7 @@ router.post('/api/products', blockVendors, async (req: AuthRequest, res) => {
           [
             id,
             name,
-            barcode || null,
+            shelfBarcode,
             description || null,
             rewardPointsValue ?? 0,
             manufacturingDate || null,
@@ -1233,7 +1245,15 @@ router.put('/api/products/:id', blockVendors, async (req: AuthRequest, res) => {
       ).rows[0];
       if (dup) return res.status(400).json({ error: `Product "${name}" already exists` });
     }
-    const newBarcode = barcode === undefined ? row.barcode : barcode || null;
+    let newBarcode: unknown = row.barcode;
+    if (barcode !== undefined) {
+      const shelf = normalizeShelfBarcode(barcode);
+      if (shelf.error) return res.status(400).json({ error: shelf.error });
+      if (shelf.barcode && shelf.barcode !== row.barcode && (await barcodeExists(pool, tenantId, shelf.barcode))) {
+        return res.status(400).json({ error: `Packet barcode ${shelf.barcode} is already used` });
+      }
+      newBarcode = shelf.barcode;
+    }
     await pool.query(
       `
       UPDATE products SET

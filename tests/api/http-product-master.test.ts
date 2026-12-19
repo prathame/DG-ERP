@@ -79,4 +79,43 @@ describe('HTTP: product master without opening stock', () => {
     );
     expect(Number(inv.rows[0].c)).toBe(0);
   });
+
+  it('saves a brand packet barcode and finds the product when that code is scanned', async () => {
+    const created = await api().post('/api/products').set(authHeaders(token, TENANT)).send({
+      name: 'Parle-G 100g',
+      barcode: '8901719100014',
+      barcodeMode: 'none',
+      quantity: 24,
+      price: 10,
+      packName: 'Nos',
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.barcode).toBe('8901719100014');
+
+    const scanned = await api().get('/api/products/by-barcode/8901719100014').set(authHeaders(token, TENANT));
+    expect(scanned.status).toBe(200);
+    expect(scanned.body.name).toBe('Parle-G 100g');
+    expect(scanned.body.id).toBe(created.body.id);
+
+    const duplicate = await api().post('/api/products').set(authHeaders(token, TENANT)).send({
+      name: 'Parle-G duplicate',
+      barcode: '8901719100014',
+      barcodeMode: 'none',
+      quantity: 1,
+      price: 10,
+    });
+    expect(duplicate.status).toBe(400);
+
+    const updated = await api().put(`/api/products/${created.body.id}`).set(authHeaders(token, TENANT)).send({
+      barcode: '8901030561234',
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.body.barcode).toBe('8901030561234');
+
+    const cleared = await api().put(`/api/products/${created.body.id}`).set(authHeaders(token, TENANT)).send({
+      barcode: '',
+    });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.barcode).toBeNull();
+  });
 });

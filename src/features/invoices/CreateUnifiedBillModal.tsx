@@ -1187,7 +1187,7 @@ export function CreateUnifiedBillModal({
 
               <FormSection
                 title="Line Items"
-                description="Scan a barcode or QR and the item is added. Scan it again to raise the quantity. Or type a name."
+                description="Scan the brand barcode on the pack, or a label you printed. The item is added. Scan it again to raise the quantity. Or type a name."
               >
                 <div className="flex gap-2">
                   <input
