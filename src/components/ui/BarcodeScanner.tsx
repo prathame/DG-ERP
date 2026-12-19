@@ -4,19 +4,25 @@ import { Camera, X } from 'lucide-react';
 interface BarcodeScannerProps {
   onScan: (barcode: string) => void;
   onClose: () => void;
+  /** Keep the camera open and report each new code. Same code is ignored for a moment so one hold does not add the item many times. */
+  continuous?: boolean;
 }
 
-export function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps) {
+export function BarcodeScanner({ onScan, onClose, continuous = false }: BarcodeScannerProps) {
   const [error, setError] = useState('');
   const [scanning, setScanning] = useState(false);
   const scannerRef = useRef<{ stop: () => Promise<void> } | null>(null);
   const scannedRef = useRef(false);
+  const lastCodeRef = useRef('');
+  const lastAtRef = useRef(0);
   const onScanRef = useRef(onScan);
+  const continuousRef = useRef(continuous);
   const containerId = 'barcode-scanner-container';
 
   useEffect(() => {
     onScanRef.current = onScan;
-  }, [onScan]);
+    continuousRef.current = continuous;
+  }, [onScan, continuous]);
 
   const stopScanner = () => {
     if (scannerRef.current) {
@@ -62,10 +68,20 @@ export function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps) {
             aspectRatio: 1,
           },
           decodedText => {
+            const code = decodedText.trim();
+            if (!code) return;
+            if (continuousRef.current) {
+              const now = Date.now();
+              if (lastCodeRef.current === code && now - lastAtRef.current < 1200) return;
+              lastCodeRef.current = code;
+              lastAtRef.current = now;
+              onScanRef.current(code);
+              return;
+            }
             if (scannedRef.current) return;
             scannedRef.current = true;
             stopScanner();
-            onScanRef.current(decodedText);
+            onScanRef.current(code);
           },
           () => {},
         );
@@ -119,7 +135,9 @@ export function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps) {
           ) : (
             <>
               <div id={containerId} className="rounded-xl overflow-hidden bg-black min-h-[240px]" />
-              <p className="text-[11px] text-gray-400 text-center mt-2">Point at a barcode or QR code</p>
+              <p className="text-[11px] text-gray-400 text-center mt-2">
+                {continuous ? 'Keep scanning. Each new code adds the item.' : 'Point at a barcode or QR code'}
+              </p>
             </>
           )}
         </div>
