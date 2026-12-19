@@ -17,82 +17,15 @@ import {
   Upload,
   Warehouse,
 } from 'lucide-react';
-import { cn } from '../../lib/utils';
-import type { Product } from '../../types';
-import { TableSkeleton } from '../../components/ui';
-import { ColumnPickerButton } from '../../components/ui/ColumnPicker';
-import { ProductThumb } from './ProductThumb';
-import { packUnitWord, stockUnitLabel } from '../../../shared/qtyStock';
+import { cn } from '../../../../../src/lib/utils';
+import { TableSkeleton } from '../../../../../src/components/ui';
+import { ColumnPickerButton } from '../../../../../src/components/ui/ColumnPicker';
+import { ProductThumb } from '../../../../../src/features/inventory/ProductThumb';
+import { packUnitWord, stockUnitLabel } from '../../../../../shared/qtyStock';
 
-export type StockFilter = 'all' | 'low' | 'out';
+import type { InventoryPanelProps as Props, StockFilter, SortKey } from '../../../../../packages/design/inventory';
 
-type SortKey = 'name' | 'price' | 'stock';
-
-type Props = {
-  title: string;
-  products: Product[];
-  loading: boolean;
-  canEdit: boolean;
-  inventoryTrackingEnabled: boolean;
-  barcodeSystemEnabled?: boolean;
-  metalMode: boolean;
-  barcodeSearch: string;
-  onBarcodeSearch: (v: string) => void;
-  stockFilter: StockFilter;
-  onStockFilter: (f: StockFilter) => void;
-  sortBy: SortKey;
-  sortOrder: 'asc' | 'desc';
-  onToggleSort: (field: SortKey) => void;
-  colVisible: Set<string>;
-  colToggle: (key: string) => void;
-  colShow: (key: string) => boolean;
-  invCols: { key: string; label: string; default?: boolean }[];
-  onExport: () => void;
-  onDeleteAll: () => void;
-  onImportCsv: () => void;
-  onMetalIntake: () => void;
-  onAddProduct: () => void;
-  onBarcodeDetails: (p: Product) => void;
-  onAddStock: (p: Product) => void;
-  onEdit: (p: Product) => void;
-  onDelete: (p: Product) => void;
-  onToggleGst: (p: Product) => void;
-};
-
-function skuLabel(p: Product): string | null {
-  if (p.barcodeRange?.first) {
-    if (p.barcodeRange.last && p.barcodeRange.last !== p.barcodeRange.first) {
-      return `${p.barcodeRange.first} – ${p.barcodeRange.last}`;
-    }
-    return p.barcodeRange.first;
-  }
-  if (p.barcode) return p.barcode;
-  return null;
-}
-
-function remainingOf(p: Product): number {
-  return p.remainingInventory ?? p.stock ?? 0;
-}
-
-function totalOf(p: Product): number {
-  return p.totalInventory ?? p.stock ?? 0;
-}
-
-function pricePair(p: Product): { primary: number; secondary: number; secondaryLabel: string } {
-  const rate = (p.gstRate ?? 18) / 100;
-  if (p.priceIncludesGst) {
-    const excl = rate > 0 ? p.price / (1 + rate) : p.price;
-    return { primary: p.price, secondary: excl, secondaryLabel: 'Excl. GST' };
-  }
-  const incl = p.price * (1 + rate);
-  return { primary: p.price, secondary: incl, secondaryLabel: 'Incl. GST' };
-}
-
-function stockStatus(remaining: number): 'ok' | 'low' | 'out' {
-  if (remaining <= 0) return 'out';
-  if (remaining < 10) return 'low';
-  return 'ok';
-}
+import { skuLabel, remainingOf, totalOf, pricePair, stockStatus } from '../../../../../packages/design/inventory';
 
 const fmt = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 

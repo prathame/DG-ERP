@@ -28,8 +28,8 @@ export function MobilePillTabs({
             className={cn(
               // Same size active/idle — border always on, fixed height, equal min width
               'dg-pill-tab dg-compact shrink-0 inline-flex items-center justify-center gap-1 rounded-full',
-              'box-border h-8 min-h-8 max-h-8 !min-h-8 min-w-[5.75rem] px-3 py-0 leading-none',
-              'text-[11px] font-bold border border-solid transition-colors',
+              'box-border h-11 min-h-11 max-h-11 !min-h-11 min-w-[5.75rem] px-3 py-0 leading-none',
+              'text-[13px] font-semibold border border-solid transition-colors',
               active ? 'bg-brand text-white border-brand' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50',
             )}
           >
@@ -140,7 +140,7 @@ export function MobileEmptyState({
         <button
           type="button"
           onClick={onAction}
-          className="mt-3 inline-flex items-center gap-0.5 h-6 px-2 rounded-full bg-brand text-white text-[10px] font-bold"
+          className="mt-3 inline-flex items-center gap-0.5 min-h-11 px-4 rounded-full bg-brand text-white text-sm font-bold"
         >
           <Plus size={10} strokeWidth={1.5} absoluteStrokeWidth /> {actionLabel}
         </button>
@@ -172,7 +172,7 @@ export function MobileFab({
         'right-3 bottom-[calc(var(--app-bottom-nav)+var(--safe-bottom)+0.75rem)]',
         'inline-flex items-center justify-center rounded-full',
         'bg-brand text-white font-bold shadow-md shadow-brand/20',
-        iconOnly ? 'h-11 w-11' : 'gap-0.5 h-6 px-2 text-[10px]',
+        iconOnly ? 'h-11 w-11' : 'gap-2 min-h-11 px-4 text-sm',
         className,
       )}
     >
@@ -208,8 +208,8 @@ export function MobileListRow({
         </div>
       ) : null}
       <div className="min-w-0 flex-1">
-        <div className="text-[13px] font-bold text-gray-900 truncate">{title}</div>
-        {subtitle ? <div className="text-[11px] text-gray-500 truncate mt-0.5">{subtitle}</div> : null}
+        <div className="text-sm font-semibold text-gray-900 truncate">{title}</div>
+        {subtitle ? <div className="text-xs text-gray-500 truncate mt-0.5">{subtitle}</div> : null}
       </div>
       {(trailing || meta) && (
         <div className="shrink-0 text-right">

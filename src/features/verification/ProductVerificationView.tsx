@@ -33,7 +33,7 @@ import {
   DesktopSearchVerifyPanel,
   type DesktopPartyDetail,
   type DesktopVerificationResult,
-} from './DesktopSearchVerifyPanel';
+} from '../../../apps/desktop/src/features/verification/DesktopSearchVerifyPanel';
 
 function esc(t: unknown): string {
   return String(t ?? '')

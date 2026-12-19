@@ -4,44 +4,21 @@
  */
 import React from 'react';
 import { Clock, FileSpreadsheet, IndianRupee, MessageCircle, Plus, Printer, Search, Send, X } from 'lucide-react';
-import { cn, formatDate } from '../../lib/utils';
-import { LoadingSpinner, PaidBadge, PartialBadge, isBillFullyPaid, isBillPartiallyPaid } from '../../components/ui';
-import { canSendPaymentReminder, type CompanyReminderSettings } from '../../lib/paymentReminders';
+import { cn, formatDate } from '../../../../../src/lib/utils';
+import {
+  LoadingSpinner,
+  PaidBadge,
+  PartialBadge,
+  isBillFullyPaid,
+  isBillPartiallyPaid,
+} from '../../../../../src/components/ui';
+import { canSendPaymentReminder, type CompanyReminderSettings } from '../../../../../src/lib/paymentReminders';
 
-export type DesktopVendorSummaryRow = {
-  vendorId: string;
-  vendorName: string;
-  vendorPhone: string;
-  totalDistributedValue: number;
-  totalPaid: number;
-  balance: number;
-  unitsDistributed: number;
-  reminder: { enabled: boolean; days: number; lastSent: string | null };
-};
-
-/** Never distributed / no payments / no balance — hide from finance lists (not the same as Settled). */
-export function isEmptyVendorFinanceRow(
-  v: Pick<DesktopVendorSummaryRow, 'totalDistributedValue' | 'totalPaid' | 'balance'>,
-) {
-  return v.totalDistributedValue === 0 && v.totalPaid === 0 && v.balance === 0;
-}
-
-export type DesktopVendorDetail = {
-  vendor: { id: string; name: string; phone?: string; email?: string; address?: string; contactPerson?: string };
-  totalDistributedValue: number;
-  totalPaid: number;
-  balance: number;
-  payments: {
-    id: string;
-    amount: number;
-    paymentDate: string;
-    paymentMethod: string;
-    referenceNumber?: string;
-    notes?: string;
-  }[];
-  distributions: { date: string; productName: string; unitPrice: number; quantity: number; total: number }[];
-  reminder: { enabled: boolean; days: number; lastSent: string | null };
-};
+import {
+  isEmptyVendorFinanceRow,
+  type VendorSummaryRow,
+  type VendorFinanceDetail,
+} from '../../../../../packages/design/vendorFinance';
 
 type ReminderDue = {
   vendorId: string;
@@ -55,7 +32,7 @@ type Props = {
   isAdmin: boolean;
   isVendor: boolean;
   loading: boolean;
-  summaryData: DesktopVendorSummaryRow[];
+  summaryData: VendorSummaryRow[];
   paymentFilter: 'unpaid' | 'paid';
   onPaymentFilter: (tab: 'unpaid' | 'paid') => void;
   finSearch: string;
@@ -64,14 +41,14 @@ type Props = {
   totalReceived: number;
   totalOutstanding: number;
   selectedVendorId: string | null;
-  detail: DesktopVendorDetail | null;
+  detail: VendorFinanceDetail | null;
   remindersDue: ReminderDue[];
   reminderSettings: CompanyReminderSettings;
   onSelectVendor: (vendorId: string) => void;
   onClearSelection: () => void;
   onOpenPayment: () => void;
   onSendReminder: (v: ReminderDue) => void;
-  onOpenReminderModal: (row: DesktopVendorSummaryRow) => void;
+  onOpenReminderModal: (row: VendorSummaryRow) => void;
   onPrintStatement: () => void;
   onBankFile: (file: File) => void;
   onRemindAll: (() => void) | null;

@@ -4,9 +4,9 @@
  */
 import React, { useMemo, useState } from 'react';
 import { Search, type LucideIcon } from 'lucide-react';
-import { MobileFab } from '../../components/ui';
-import { asMasterCount } from '../../lib/masterCount';
-import type { MasterType } from './MastersView';
+import { MobileFab } from '../../../../../src/components/ui';
+import { asMasterCount } from '../../../../../src/lib/masterCount';
+import type { MasterType } from '../../../../../src/features/masters/MastersView';
 
 export type MobileMasterTile = {
   id: MasterType;

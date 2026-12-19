@@ -116,7 +116,7 @@ import {
 } from '../../components/ui';
 import { useEscapeKey } from '../../lib/useEscapeKey';
 import { useConfirm } from '../../hooks/useConfirm';
-import { DesktopPurchasesModule } from './DesktopPurchasesModule';
+import { DesktopPurchasesModule } from '../../../apps/desktop/src/features/purchases/DesktopPurchasesModule';
 import { BooksExpensesHint } from './BooksExpensesHint';
 import type { CreateLaunch } from '../../lib/quickAdd';
 import { matchByName, parsePrefillQty, prefillProductName, prefillSupplierName } from '../../lib/aiFormPrefill';

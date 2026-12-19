@@ -15,8 +15,8 @@ import {
   Printer,
   Search,
 } from 'lucide-react';
-import { cn, formatDate } from '../../lib/utils';
-import { LoadingSpinner, PaidBadge, isBillFullyPaid } from '../../components/ui';
+import { cn, formatDate } from '../../../../../src/lib/utils';
+import { LoadingSpinner, PaidBadge, isBillFullyPaid } from '../../../../../src/components/ui';
 
 export type DesktopVendorCard = {
   vendorId: string;

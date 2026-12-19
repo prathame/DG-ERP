@@ -20,9 +20,9 @@ import {
   Upload,
   UserPlus,
 } from 'lucide-react';
-import { cn, formatDate } from '../../lib/utils';
-import { PaidBadge, isBillFullyPaid } from '../../components/ui';
-import { BooksExpensesHint } from './BooksExpensesHint';
+import { cn, formatDate } from '../../../../../src/lib/utils';
+import { PaidBadge, isBillFullyPaid } from '../../../../../src/components/ui';
+import { BooksExpensesHint } from '../../../../../src/features/purchases/BooksExpensesHint';
 
 export type DesktopExpenseRow = {
   id: string;

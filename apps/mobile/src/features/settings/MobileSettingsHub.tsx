@@ -4,14 +4,14 @@
  */
 import React from 'react';
 import { ChevronRight, type LucideIcon } from 'lucide-react';
-import { cn } from '../../lib/utils';
-import { useTranslation } from '../../i18n';
-import { isServicePhoneUx } from '../../platforms/service-cloud/mode';
-import { getBusinessConfig } from '../../lib/businessTypeConfig';
-import type { DesktopSettingsTabId } from './DesktopSettingsPanel';
+import { cn } from '../../../../../src/lib/utils';
+import { useTranslation } from '../../../../../src/i18n';
+import { isServicePhoneUx } from '../../../../../src/platforms/service-cloud/mode';
+import { getBusinessConfig } from '../../../../../src/lib/businessTypeConfig';
+import type { SettingsTabId } from '../../../../../packages/design/settings';
 
 export type MobileSettingsModule = {
-  id: DesktopSettingsTabId;
+  id: SettingsTabId;
   label: string;
   blurb: string;
   icon: LucideIcon;
@@ -23,10 +23,10 @@ type Props = {
   userEmail?: string;
   userRole?: string;
   modules: MobileSettingsModule[];
-  onOpen: (id: DesktopSettingsTabId) => void;
+  onOpen: (id: SettingsTabId) => void;
 };
 
-const BLURB_KEYS: Partial<Record<DesktopSettingsTabId, string>> = {
+const BLURB_KEYS: Partial<Record<SettingsTabId, string>> = {
   personal: 'settings.blurbPersonal',
   company: 'settings.blurbCompany',
   gst: 'settings.blurbGst',
@@ -37,7 +37,7 @@ const BLURB_KEYS: Partial<Record<DesktopSettingsTabId, string>> = {
   users: 'settings.blurbUsers',
 };
 
-export function moduleBlurb(id: DesktopSettingsTabId, t: (key: string) => string, fallback = ''): string {
+export function moduleBlurb(id: SettingsTabId, t: (key: string) => string, fallback = ''): string {
   const key = BLURB_KEYS[id];
   return key ? t(key) : fallback;
 }

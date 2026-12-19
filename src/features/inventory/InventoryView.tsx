@@ -1,3 +1,6 @@
+import { WebInventoryPanel } from '../../../apps/web/features/inventory/WebInventoryPanel';
+import { isElectronAppShell } from '../../lib/mobileAppShell';
+import type { StockFilter } from '../../../packages/design/inventory';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -37,8 +40,8 @@ import { isDesktopGlassUi } from '../../lib/desktopGlass';
 import { isMobileAppShell } from '../../lib/mobileAppShell';
 
 import { MetalIntakeModal } from './MetalIntakeModal';
-import { DesktopInventoryPanel, type StockFilter } from './DesktopInventoryPanel';
-import { MobileInventoryPanel } from './MobileInventoryPanel';
+import { DesktopInventoryPanel } from '../../../apps/desktop/src/features/inventory/DesktopInventoryPanel';
+import { MobileInventoryPanel } from '../../../apps/mobile/src/features/inventory/MobileInventoryPanel';
 import { ProductThumb } from './ProductThumb';
 import { fileToProductImageDataUrl } from '../../lib/productImage';
 import type { CreateLaunch } from '../../lib/quickAdd';
@@ -83,6 +86,7 @@ export function InventoryView({
   const { toast } = useToast();
   const { confirm, ConfirmRenderer } = useConfirm();
   const bizCfg = useBusinessConfig();
+  const InventoryPanel = isElectronAppShell() ? DesktopInventoryPanel : WebInventoryPanel;
   const desktopGlass = isDesktopGlassUi(bizCfg.type);
   /** Cap non-service immersive inventory — leave service phone layout alone */
   const capMobileGlass = isMobileAppShell() && !isServicePhoneUx(bizCfg.type);
@@ -313,7 +317,7 @@ export function InventoryView({
       className={cn('space-y-6', desktopGlass && 'space-y-0')}
     >
       {desktopGlass ? (
-        <DesktopInventoryPanel
+        <InventoryPanel
           title={getTabLabel('inventory', 'Inventory Management')}
           products={sortedProducts}
           loading={loading}
