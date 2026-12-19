@@ -1347,14 +1347,17 @@ export function CreateUnifiedBillModal({
                                 type="number"
                                 min={0}
                                 value={row.rate || ''}
-                                onChange={e =>
-                                  setRows(prev =>
-                                    prev.map((r, i) =>
-                                      i === idx ? { ...r, rate: parseFloat(e.target.value) || 0 } : r,
-                                    ),
-                                  )
-                                }
-                                className="w-full px-2 py-2 border border-gray-200 rounded-lg text-sm text-center"
+                                disabled={!!row.productId}
+                                title={row.productId ? 'Rate comes from the product' : undefined}
+                                onChange={e => {
+                                  if (row.productId) return;
+                                  const rate = parseFloat(e.target.value) || 0;
+                                  setRows(prev => prev.map((r, i) => (i === idx ? { ...r, rate } : r)));
+                                }}
+                                className={cn(
+                                  'w-full px-2 py-2 border border-gray-200 rounded-lg text-sm text-center',
+                                  row.productId && 'bg-gray-50 text-gray-600 cursor-not-allowed',
+                                )}
                               />
                               {!row.withGst && !!p?.priceIncludesGst && (
                                 <p className="text-[10px] text-amber-600 mt-0.5">excl. GST billed</p>
