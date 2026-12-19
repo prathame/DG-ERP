@@ -1,5 +1,15 @@
 import { Pool } from 'pg';
 
+/** Brand code already printed on a packet (EAN/UPC). Empty means the product has none. */
+export function normalizeShelfBarcode(value: unknown): { barcode: string | null; error?: string } {
+  if (value === undefined || value === null) return { barcode: null };
+  if (typeof value !== 'string' && typeof value !== 'number') return { barcode: null };
+  const barcode = String(value).trim();
+  if (!barcode) return { barcode: null };
+  if (barcode.length > 64) return { barcode: null, error: 'Packet barcode is too long' };
+  return { barcode };
+}
+
 /** Check if barcode exists anywhere - no overlap across all products (single round-trip) */
 export async function barcodeExists(pool: Pool, tenantId: string, barcode: string): Promise<boolean> {
   const result = await pool.query(

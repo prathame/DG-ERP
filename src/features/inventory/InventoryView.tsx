@@ -23,6 +23,7 @@ import { appClientHeader } from '../../lib/deviceId';
 import { serviceCloudClientHeader, isServicePhoneUx } from '../../platforms/service-cloud/mode';
 import type { Product } from '../../types';
 import { useToast, TableSkeleton } from '../../components/ui';
+import { BarcodeScanner } from '../../components/ui/BarcodeScanner';
 import { CsvImport } from '../../components/ui/CsvImport';
 import { BarcodeLabelPrinter } from '../../components/ui/BarcodeLabelPrinter';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -46,6 +47,7 @@ import { isQtyStockUnit, packUnitWord, stockUnitLabel } from '../../../shared/qt
 const emptyAddForm = () => ({
   name: '',
   barcodePrefix: '',
+  shelfBarcode: '',
   quantity: 0,
   packs: 0,
   loosePieces: 0,
@@ -136,6 +138,7 @@ export function InventoryView({
   const [addForm, setAddForm] = useState(emptyAddForm);
   const [addSubmitting, setAddSubmitting] = useState(false);
   const [scanningPhoto, setScanningPhoto] = useState(false);
+  const [shelfScanOpen, setShelfScanOpen] = useState(false);
 
   useEffect(() => {
     if (launchCreate !== 'product') return;
@@ -155,6 +158,7 @@ export function InventoryView({
   const closeAddModal = () => {
     setAddModalOpen(false);
     setEditingProductId(null);
+    setShelfScanOpen(false);
     setAddForm(emptyAddForm());
   };
 
@@ -170,6 +174,7 @@ export function InventoryView({
       ...emptyAddForm(),
       name: p.name,
       barcodePrefix: '',
+      shelfBarcode: p.barcode || '',
       description: p.description || '',
       rewardPointsValue: p.rewardPointsValue ?? 0,
       warrantyApplicable: p.warrantyApplicable !== false && (p.warrantyMonths ?? 0) > 0,
@@ -202,6 +207,10 @@ export function InventoryView({
     }
     if (csvImportOpen) {
       setCsvImportOpen(false);
+      return true;
+    }
+    if (shelfScanOpen) {
+      setShelfScanOpen(false);
       return true;
     }
     if (addModalOpen) {
@@ -873,6 +882,7 @@ export function InventoryView({
                     if (isEdit && editingProductId) {
                       await api.products.update(editingProductId, {
                         name: addForm.name,
+                        barcode: addForm.shelfBarcode.trim() || null,
                         description: addForm.description || undefined,
                         rewardPointsValue: addForm.rewardPointsValue,
                         warrantyMonths,
@@ -889,6 +899,7 @@ export function InventoryView({
                     } else {
                       await api.products.create({
                         name: addForm.name,
+                        barcode: addForm.shelfBarcode.trim() || undefined,
                         barcodeMode: mintBarcodes ? 'prefix' : 'none',
                         barcodePrefix: mintBarcodes ? addForm.barcodePrefix.trim() : undefined,
                         quantity: totalQty,
@@ -1010,7 +1021,12 @@ export function InventoryView({
                                     gstRate: data.gstRate ?? f.gstRate,
                                     packSize: data.packSize || f.packSize,
                                     packName: data.packName || f.packName,
-                                    barcodePrefix: data.barcodeNumber || f.barcodePrefix,
+                                    barcodePrefix: /^\d{8,14}$/.test((data.barcodeNumber || '').trim())
+                                      ? f.barcodePrefix
+                                      : data.barcodeNumber || f.barcodePrefix,
+                                    shelfBarcode: /^\d{8,14}$/.test((data.barcodeNumber || '').trim())
+                                      ? (data.barcodeNumber || '').trim()
+                                      : f.shelfBarcode,
                                   }));
                                   toast('Product details filled from photo', 'success');
                                 } catch (err) {
@@ -1031,6 +1047,34 @@ export function InventoryView({
                     </div>
                   </div>
                 </div>
+                <div>
+                  <label className="text-xs font-bold text-gray-400 uppercase">Packet barcode</label>
+                  <div className="mt-1 flex gap-2">
+                    <input
+                      value={addForm.shelfBarcode}
+                      onChange={e => setAddForm({ ...addForm, shelfBarcode: e.target.value })}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') e.preventDefault();
+                      }}
+                      placeholder="Scan the pack, or type the number"
+                      className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand font-mono"
+                      autoComplete="off"
+                      aria-label="Packet barcode"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShelfScanOpen(true)}
+                      className="shrink-0 px-3 border border-gray-200 rounded-lg text-gray-600 hover:text-brand hover:border-brand"
+                      aria-label="Scan packet barcode with camera"
+                    >
+                      <ScanLine size={18} />
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-gray-400 mt-1">
+                    The barcode the brand printed, such as Parle or Chick shampoo. Save it once. Scanning that pack on a
+                    bill adds this product.
+                  </p>
+                </div>
                 {!editingProductId &&
                   inventoryTrackingEnabled &&
                   barcodeSystemEnabled &&
@@ -1049,7 +1093,8 @@ export function InventoryView({
                   )}
                 {editingProductId && (
                   <p className="text-xs text-gray-500 bg-gray-50 px-3 py-2 rounded-lg">
-                    Stock and barcodes are unchanged here — use Add Stock to increase quantity.
+                    Stock and printed labels stay as they are. Use Add Stock to increase quantity. The packet barcode
+                    can be changed here.
                   </p>
                 )}
                 <div>
@@ -1747,6 +1792,15 @@ export function InventoryView({
               };
             }
           }}
+        />
+      )}
+      {shelfScanOpen && (
+        <BarcodeScanner
+          onScan={code => {
+            setAddForm(f => ({ ...f, shelfBarcode: code.trim() }));
+            setShelfScanOpen(false);
+          }}
+          onClose={() => setShelfScanOpen(false)}
         />
       )}
       {ConfirmRenderer}
