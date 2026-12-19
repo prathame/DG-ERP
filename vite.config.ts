@@ -2,10 +2,9 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import { existsSync } from 'node:fs';
-import { defineConfig, loadEnv, type PluginOption } from 'vite';
+import { defineConfig, type PluginOption } from 'vite';
 
 export default defineConfig(({ mode }) => {
-  loadEnv(mode, process.cwd(), '');
   const analyze = mode === 'analyze';
   const serviceMobile = mode === 'service-mobile';
   /** Online Cap shell — relative base like Offline; must NOT set VITE_DEPLOYMENT_MODE=service-mobile */
@@ -38,6 +37,9 @@ export default defineConfig(({ mode }) => {
   plugins.unshift(sharedTsResolve);
   return {
     base: capacitorShell ? './' : '/',
+    // The selected build must boot its intended shell even in a clean checkout
+    // without local .env files (or with a stale deployment mode in .env).
+    define: capacitorShell ? { 'import.meta.env.VITE_DEPLOYMENT_MODE': JSON.stringify(mode) } : {},
     plugins,
     // PGlite ships its own WASM/data URLs — Vite prebundle breaks them (blank DB / WASM compile errors).
     optimizeDeps: {

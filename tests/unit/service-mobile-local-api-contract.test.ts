@@ -339,6 +339,31 @@ describe('service-mobile local API contract — Masters', () => {
   });
 });
 
+describe('service-mobile local API - optional invoice due dates', () => {
+  beforeEach(async () => { await setupDb(); });
+  afterEach(async () => { await db?.close(); });
+
+  it('normalizes blank due dates on creation and editing while preserving omitted dates', async () => {
+    const items = [{ description: 'Service', qty: 1, rate: 23, gstPercent: 0 }];
+    const created = await api('POST', '/invoices', { customerName: 'Due Date Client', status: 'draft', invoiceDate: '2026-07-19', dueDate: '', items });
+    expect(created.status).toBe(201);
+    const id = (created.json as { id: string }).id;
+    const storedDueDate = async () => (await db.query<{ due_date: string | null }>('SELECT due_date::text AS due_date FROM standalone_invoices WHERE id=$1', [id])).rows[0]?.due_date;
+    expect(await storedDueDate()).toBeNull();
+
+    const dated = await api('PUT', `/invoices/${id}`, { items, dueDate: '2026-08-01' });
+    expect(dated.status).toBe(200);
+    expect(await storedDueDate()).toBe('2026-08-01');
+
+    const unchanged = await api('PUT', `/invoices/${id}`, { items });
+    expect(unchanged.status).toBe(200);
+    expect(await storedDueDate()).toBe('2026-08-01');
+
+    const cleared = await api('PUT', `/invoices/${id}`, { items, dueDate: '' });
+    expect(cleared.status).toBe(200);
+    expect(await storedDueDate()).toBeNull();
+  });
+});
 describe('service-mobile local API — Mark Paid + Client payment does not double-count', () => {
   beforeEach(async () => {
     await setupDb();
