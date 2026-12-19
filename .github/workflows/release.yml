@@ -70,6 +70,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Verify Mac apps are ad-hoc signed
+        run: bash scripts/verify-mac-desktop-signature.sh dist-electron/desktop
+
       - name: List built artifacts
         run: ls -lh dist-electron/desktop/*.dmg
 
@@ -93,7 +96,7 @@ jobs:
 
             One installer. At first launch, choose **Online** (cloud) or **Offline** (on-prem) once.
 
-            > Apps are unsigned. Mac: right-click → Open. Windows: SmartScreen may warn.
+            > Mac build is ad-hoc signed (no Developer ID): first open may require right-click → Open. Windows is unsigned: SmartScreen may warn.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
