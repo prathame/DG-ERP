@@ -68,3 +68,46 @@ test('web master directory searches permitted categories and opens the selected 
   await page.getByLabel('Find a record category').fill('missing');
   await expect(page.getByRole('heading', { name: 'No matching categories' })).toBeVisible();
 });
+
+for (const platform of ['web', 'mobile', 'desktop']) {
+  test(`${platform} billing list preserves actions and document selection`, async ({ page }, testInfo) => {
+    if (platform === 'mobile') await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${fixture}?billing=${platform}`);
+    await page.screenshot({ path: testInfo.outputPath(`${platform}-billing.png`), fullPage: true });
+    const scope =
+      platform === 'desktop' ? page.getByRole('region', { name: 'Selected invoice' }) : page.locator('main');
+    await scope.getByRole('button', { name: 'Record Payment', exact: true }).first().click();
+    await expect(page.getByLabel('Last action')).toHaveText('action:0');
+    if (platform === 'desktop') {
+      await page.getByRole('button', { name: 'Hide first document' }).click();
+      await expect(scope).toContainText('Second Client');
+      await scope.getByRole('button', { name: 'Open invoice' }).click();
+      await expect(page.getByLabel('Last action')).toHaveText('open:1');
+      await expect(scope.getByRole('button', { name: 'Share document' })).toBeDisabled();
+    } else {
+      await page.getByText('More actions', { exact: true }).first().click();
+      await expect(page.getByRole('button', { name: 'Share document' }).first()).toBeDisabled();
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
+test('quotations show validity without presenting an outstanding balance', async ({ page }) => {
+  await page.goto(`${fixture}?billing=web&quotation`);
+  await expect(page.getByRole('columnheader', { name: 'Valid until' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Balance', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: /Q-001 First Client/ }).click();
+  await expect(page.getByLabel('Last action')).toHaveText('open:0');
+});
+
+test('mobile sales keeps entered values when switching between entry and history', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${fixture}?sales=mobile`);
+  await page.getByLabel('Customer name').fill('Walk-in customer');
+  await page.getByRole('tab', { name: 'New sale' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'History (2)' })).toBeFocused();
+  await expect(page.getByRole('tabpanel')).toContainText('Two completed sales');
+  await page.keyboard.press('Home');
+  await expect(page.getByLabel('Customer name')).toHaveValue('Walk-in customer');
+});

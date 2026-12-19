@@ -1,3 +1,10 @@
+import { WebBillingDocumentList } from '../../../apps/web/features/billing/WebBillingDocumentList';
+import { DesktopBillingDocumentList } from '../../../apps/desktop/src/features/billing/DesktopBillingDocumentList';
+import { MobileBillingDocumentList } from '../../../apps/mobile/src/features/billing/MobileBillingDocumentList';
+import { WebSalesWorkspace } from '../../../apps/web/features/sales/WebSalesWorkspace';
+import { DesktopSalesWorkspace } from '../../../apps/desktop/src/features/sales/DesktopSalesWorkspace';
+import { MobileSalesWorkspace } from '../../../apps/mobile/src/features/sales/MobileSalesWorkspace';
+import type { BillingDocumentRow } from '../../../packages/design/billingDocuments';
 import { WebMastersHub } from '../../../apps/web/features/masters/WebMastersHub';
 import { LanguageProvider } from '../../../src/i18n';
 import React, { useState } from 'react';
@@ -16,6 +23,7 @@ const params = new URLSearchParams(location.search);
 if (params.has('dark')) document.documentElement.classList.add('dark');
 function Fixture() {
   const [event, setEvent] = useState('');
+  const [hideFirst, setHideFirst] = useState(false);
   const [search, setSearch] = useState('');
   const [stock, setStock] = useState<StockFilter>('all');
   const [visible, setVisible] = useState(new Set(columns.map(c => c.key)));
@@ -72,6 +80,74 @@ function Fixture() {
     onDelete: p => setEvent(`delete:${p.id}`),
     onToggleGst: p => setEvent(`gst:${p.id}`),
   };
+  if (params.has('billing')) {
+    const kind = params.has('quotation') ? 'quotation' : 'invoice';
+    const rows: BillingDocumentRow[] = ['First Client', 'Second Client']
+      .map((party, index) => ({
+        id: String(index),
+        number: `${kind === 'quotation' ? 'Q' : 'INV'}-00${index + 1}`,
+        party,
+        date: '19 Dec 2026',
+        dueDate: '31 Dec 2026',
+        total: '₹900',
+        balance: '₹500',
+        showBalance: kind === 'invoice',
+        overdue: false,
+        status: <span>Sent</span>,
+        onOpen: () => setEvent(`open:${index}`),
+        actions: [
+          {
+            id: 'pay',
+            label: kind === 'quotation' ? 'Print quotation' : 'Record Payment',
+            primary: true,
+            onSelect: () => setEvent(`action:${index}`),
+          },
+          { id: 'share', label: 'Share document', disabled: true, onSelect: () => setEvent('unexpected') },
+        ],
+      }))
+      .filter((_, index) => !hideFirst || index > 0);
+    const List =
+      params.get('billing') === 'desktop'
+        ? DesktopBillingDocumentList
+        : params.get('billing') === 'mobile'
+          ? MobileBillingDocumentList
+          : WebBillingDocumentList;
+    return (
+      <main style={{ padding: 24 }}>
+        <List kind={kind} rows={rows} emptyTitle="No documents" emptyDescription="Create your first document." />
+        <button type="button" onClick={() => setHideFirst(true)}>
+          Hide first document
+        </button>
+        <output aria-label="Last action">{event}</output>
+      </main>
+    );
+  }
+  if (params.has('sales')) {
+    const Workspace =
+      params.get('sales') === 'mobile'
+        ? MobileSalesWorkspace
+        : params.get('sales') === 'desktop'
+          ? DesktopSalesWorkspace
+          : WebSalesWorkspace;
+    return (
+      <main style={{ padding: 24 }}>
+        <Workspace
+          title="Sales"
+          notice="Test company"
+          historyCount={2}
+          entry={
+            <div>
+              <label>
+                Customer name
+                <input defaultValue="" />
+              </label>
+            </div>
+          }
+          history={<div>Two completed sales</div>}
+        />
+      </main>
+    );
+  }
   if (params.has('masters'))
     return (
       <LanguageProvider>

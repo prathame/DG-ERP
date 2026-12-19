@@ -27,7 +27,9 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | Purchases | Desktop module moved | Separate web/mobile presentations and purchase/return review |
 | Product verification | Desktop panel moved | Dedicated web/mobile presentations and scanner review |
 | Analytics | Existing separate mobile panel; web still uses desktop presentation | Independent web reporting layout |
-| Invoices / quotations / sales / orders | Existing shared workflows retained | Extract platform views without changing tax, stock, price-lock or payment rules |
+| Invoices / quotations | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract | Creation/edit forms, detail dialogs and filter/header presentation still shared; GST-on and cloud/native workflow review pending |
+| Sales | Web entry/history flow, desktop side-by-side panes, mobile entry/history tabs; entered values survive tab changes | Form internals, transaction controller and sale-sharing actions still shared; real vendor/metal workflows need review |
+| Orders | Existing shared workflow retained | Extract platform presentation while preserving status transitions and imports |
 | Books / rewards / warranty / replacements | Existing workflows retained | Redesign and separate presentation |
 | Hospitality | Existing floor, waiter, kitchen, queue, parcels, menu, members and reports retained | Role-appropriate tablet/desktop/mobile layouts and operational testing |
 | Super-admin | Existing workflows retained | Separate administrative screen review; preserve tenant boundaries |
@@ -51,4 +53,13 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 
 ## Next implementation batch
 
-Start with invoice, quotation and sales presentation because they share billing interactions. Extract explicit view models and callbacks from the existing controllers, then give web, Electron and native phone separate compositions. Keep scanner integration, fixed catalog rates, tax mode, due-date handling, payment cache invalidation and access checks unchanged. Extend the invoice regression rather than duplicating accounting calculations in new views. Continue the table above; do not call the whole redesign complete until each workflow has been implemented and reviewed.
+The invoice/quotation lists and sales workspace compositions are now separated. Next extract billing create/edit forms and detail dialogs using shared typed controllers; then continue orders, accounts/finance and master record screens. Keep scanner integration, fixed catalog rates, tax mode, due-date handling, payment cache invalidation and access checks unchanged. Extend the invoice regression rather than duplicating accounting calculations in new views. Continue the table above; do not call the whole redesign complete until each workflow has been implemented and reviewed.
+
+## Billing continuation checkpoint
+
+- `packages/design/billingDocuments.tsx` contains a display-only row/action contract. It does not fetch data or calculate tax/outstanding balances. Controllers provide formatted values and already-authorized callbacks.
+- `apps/*/features/billing` (under `src` for desktop/mobile) owns the three document-list compositions. Quotations show validity, not invoice balances. Web now exposes the same print/share actions available on mobile.
+- Desktop selection is keyed by record ID and falls back to a surviving row when filtering/removal hides the selected document. Mobile has direct print/payment actions and an expandable secondary-action group.
+- Sales compositions live in platform `features/sales` folders. Mobile tab switching keeps form DOM mounted, supports keyboard arrow/Home/End navigation, and preserves entered customer details. The existing camera scanner and sale mutation/sharing behavior remain in `SalesEntryView`.
+- Ten UI fixture tests passed, including all three billing layouts, selection recovery, disabled actions, quotation validity and mobile sales draft preservation. Three offline smoke tests passed, extended to verify first-quotation creation remains reachable from an empty mobile list. These fixtures are not proof of native-device or cloud backend behavior.
+- Shared invoice/quotation headers, filters, create/edit forms and detail dialogs still need platform adaptation. This checkpoint does not finish the full redesign.
