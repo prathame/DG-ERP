@@ -1,6 +1,10 @@
 # Dhandho redesign checkpoint
 
-Resume on `codex/billing-redesign`. Find this checkpoint with `git log -1 -- docs/REDESIGN-HANDOFF.md`. The user requested a pause during build verification. This is work in progress.
+The local checkout is `/Users/apple/personal/DG-ERP` on branch `codex/billing-redesign`. The redesign and platform move are in `c5b0b786`. The latest verified implementation is `ce13cb7b`. At handoff, both implementation commits were local. An AI working from GitHub alone needs a checkout or transfer containing `ce13cb7b`. Run `git log -3 --oneline` and `git status --short --branch` before editing.
+
+## Prompt to paste into the next AI
+
+> Continue the Dhandho billing app redesign from commit `ce13cb7b` on `codex/billing-redesign`. Read `docs/REDESIGN-HANDOFF.md`. The landing page and login film are approved. Start in an authenticated test company and follow one invoice through line entry, GST calculation, save, reload, print and payment. Compare amounts and outstanding balances at each step. Start with the web workflow, then check desktop and mobile, including offline recovery. Fix issues you reproduce, preserve tenant permissions and accounting rules, and record exactly which platforms and steps you verified. Continue the remaining screen reviews from there.
 
 ## Implemented
 
@@ -22,4 +26,13 @@ Resume on `codex/billing-redesign`. Find this checkpoint with `git log -1 -- doc
 
 Start with an authenticated review of the invoice workflow, from line entry and tax calculation through saving, printing and payment. Cover web, desktop and native phone layouts, keyboard and touch, both themes and offline recovery. Then review the remaining business modules, tenant and super-admin sessions, PWA installation and release packaging for macOS and Windows. Measure sign-in and dashboard startup on representative devices.
 
-Keep React, Electron, Capacitor and the existing API unless a concrete performance, security or maintenance benefit justifies a change. Preserve financial calculations, tenant authorization and offline behaviour. No deployment is part of this checkpoint.
+The last mobile smoke assertion checks that the New Invoice dialog opens. Saving an invoice, generating its printout and applying a payment are the first outstanding checks. Use `src/features/invoices/InvoicesView.tsx` for the UI, `packages/api-client/index.ts` for transport, `apps/api/routes/invoices.ts` for cloud persistence, and `src/platforms/service-mobile/local/router.ts` for offline persistence. Use a disposable company and test database for financial writes.
+
+## Reproducing the previous checks
+
+- Run `npm run typecheck`. Then run `npm run tsc:electron`, `npm run build`, `npm run build:service-phone` and `npm run build:service-mobile` in that order. Leave the emitted JavaScript in place to exercise the Vite resolution regression fixed in `ce13cb7b`.
+- After the offline build, run `npm run test:e2e:service-mobile`. See `tests/e2e/service-mobile-smoke.spec.ts` for the local provisioning flow. The previous run used installed Chrome because the pinned Playwright Chromium executable was missing on this Mac.
+- With a disposable PostgreSQL database configured, run `npx vitest run tests/unit/gst-rounding.test.ts tests/unit/tabAccess.test.ts tests/unit/service-mobile-sync-state.test.ts tests/unit/opsToBooks.test.ts tests/unit/nav-position.test.ts` to repeat the 100 focused tests.
+- Preserve the unrelated untracked root image and research notes reported by Git. The checkout already contained these at handoff.
+
+Keep React, Electron, Capacitor and the existing API unless a concrete performance, security or maintenance benefit justifies a change. Preserve financial calculations, tenant authorization and offline behaviour.
