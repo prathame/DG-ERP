@@ -8,9 +8,7 @@ dotenv.config();
 function requireEnv(name: string): string {
   const v = process.env[name]?.trim();
   if (!v) {
-    throw new Error(
-      `${name} is required for tests. Copy .env.example → .env (or set CI env) before running vitest.`,
-    );
+    throw new Error(`${name} is required for tests. Copy .env.example → .env (or set CI env) before running vitest.`);
   }
   return v;
 }
@@ -19,6 +17,6 @@ requireEnv('DATABASE_URL');
 requireEnv('JWT_SECRET');
 
 export async function setup() {
-  const { initDatabase } = await import('../server/pg-db');
+  const { initDatabase } = await import('../apps/api/pg-db');
   await initDatabase();
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildUpiPayLink, generateUpiQrBase64 } from '../../server/utils/upiQr';
+import { buildUpiPayLink, generateUpiQrBase64 } from '../../apps/api/utils/upiQr';
 
 describe('server upiQr', () => {
   it('builds UPI pay link with encoded params', () => {

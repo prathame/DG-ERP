@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isWhatsAppSendMode, normalizeWhatsAppTo, resolveWhatsAppCreds } from '../../server/utils/whatsappBusiness';
+import { isWhatsAppSendMode, normalizeWhatsAppTo, resolveWhatsAppCreds } from '../../apps/api/utils/whatsappBusiness';
 
 describe('whatsappBusiness resolveWhatsAppCreds', () => {
   const company = {

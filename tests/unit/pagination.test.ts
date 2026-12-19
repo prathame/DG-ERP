@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parsePagination, assertBulkSize } from '../../server/utils/pagination';
+import { parsePagination, assertBulkSize } from '../../apps/api/utils/pagination';
 
 describe('parsePagination', () => {
   it('applies defaults and clamps limit', () => {

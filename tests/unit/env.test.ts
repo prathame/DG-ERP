@@ -9,7 +9,7 @@ describe('assertCriticalEnv', () => {
   it('exits when DATABASE_URL missing', async () => {
     const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { assertCriticalEnv } = await import('../../server/utils/env');
+    const { assertCriticalEnv } = await import('../../apps/api/utils/env');
     assertCriticalEnv({ NODE_ENV: 'development', JWT_SECRET: 'x'.repeat(32) } as NodeJS.ProcessEnv);
     expect(exit).toHaveBeenCalledWith(1);
     expect(err.mock.calls.some(c => String(c[0]).includes('DATABASE_URL'))).toBe(true);
@@ -18,7 +18,7 @@ describe('assertCriticalEnv', () => {
   it('exits in production when ALLOWED_ORIGINS missing', async () => {
     const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { assertCriticalEnv } = await import('../../server/utils/env');
+    const { assertCriticalEnv } = await import('../../apps/api/utils/env');
     assertCriticalEnv({
       NODE_ENV: 'production',
       DATABASE_URL: 'postgresql://u:StrongPass99@db.example.com/app',
@@ -32,7 +32,7 @@ describe('assertCriticalEnv', () => {
   it('exits in production on weak DB password', async () => {
     const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { assertCriticalEnv } = await import('../../server/utils/env');
+    const { assertCriticalEnv } = await import('../../apps/api/utils/env');
     assertCriticalEnv({
       NODE_ENV: 'production',
       DATABASE_URL: 'postgresql://u:postgres@db.example.com/app',
@@ -46,7 +46,7 @@ describe('assertCriticalEnv', () => {
 
   it('passes a valid production config', async () => {
     const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
-    const { assertCriticalEnv } = await import('../../server/utils/env');
+    const { assertCriticalEnv } = await import('../../apps/api/utils/env');
     assertCriticalEnv({
       NODE_ENV: 'production',
       DATABASE_URL: 'postgresql://u:StrongPass99@db.example.com/app',
@@ -60,7 +60,7 @@ describe('assertCriticalEnv', () => {
 
   it('allows rejectUnauthorized=false on Neon managed Postgres', async () => {
     const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
-    const { assertCriticalEnv } = await import('../../server/utils/env');
+    const { assertCriticalEnv } = await import('../../apps/api/utils/env');
     assertCriticalEnv({
       NODE_ENV: 'production',
       RENDER: 'true',
@@ -77,7 +77,7 @@ describe('assertCriticalEnv', () => {
   it('rejects rejectUnauthorized=false on non-managed hosts', async () => {
     const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { assertCriticalEnv } = await import('../../server/utils/env');
+    const { assertCriticalEnv } = await import('../../apps/api/utils/env');
     assertCriticalEnv({
       NODE_ENV: 'production',
       DATABASE_URL: 'postgresql://u:StrongPass99@db.example.com/app',

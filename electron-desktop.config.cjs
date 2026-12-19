@@ -8,7 +8,8 @@ module.exports = {
   directories: { output: 'dist-electron/desktop' },
   files: [
     'dist/**',
-    'server/**',
+    'apps/api/**',
+    'packages/domain/**',
     'shared/**', // server imports tabPresets / mobileFeatures / etc.
     'electron/desktop/**',
     'electron/cloud/**',
@@ -29,21 +30,7 @@ module.exports = {
   ],
   // Stable evergreen names for /download
   artifactName: 'dhandho-desktop-${os}-${arch}.${ext}',
-  win: {
-    target: [{ target: 'nsis', arch: ['x64'] }],
-    icon: 'public/icons/icon.ico',
-  },
-  mac: {
-    target: [{ target: 'dmg', arch: ['x64', 'arm64'] }],
-    icon: 'public/icons/icon.icns',
-    category: 'public.app-category.business',
-  },
-  nsis: {
-    oneClick: false,
-    allowToChangeInstallationDirectory: true,
-    installerIcon: 'public/icons/icon.ico',
-    createDesktopShortcut: true,
-    createStartMenuShortcut: true,
-  },
+  ...require('./apps/desktop/windows/packaging.cjs'),
+  ...require('./apps/desktop/macos/packaging.cjs'),
   publish: [{ provider: 'github', owner: 'prathame', repo: 'DG-ERP' }],
 };

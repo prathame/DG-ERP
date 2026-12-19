@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pinFromAddress, estimatePinDistanceKm } from '../../server/utils/pincode';
+import { pinFromAddress, estimatePinDistanceKm } from '../../apps/api/utils/pincode';
 
 describe('pinFromAddress', () => {
   it('extracts first 6-digit pincode', () => {

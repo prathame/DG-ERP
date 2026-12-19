@@ -10,13 +10,18 @@ export default defineConfig({
     // Prefer .ts over stale compiled .js siblings under server/
     server: {
       deps: {
-        inline: [/server\//],
+        inline: [/apps\/api\//],
       },
     },
     coverage: {
       provider: 'v8',
-      include: ['server/utils/**/*.ts', 'server/services/**/*.ts'],
-      exclude: ['**/*.test.ts', '**/*.js', 'server/services/miracleExport.ts', 'server/services/whatsappWebSession.ts'],
+      include: ['apps/api/utils/**/*.ts', 'apps/api/services/**/*.ts'],
+      exclude: [
+        '**/*.test.ts',
+        '**/*.js',
+        'apps/api/services/miracleExport.ts',
+        'apps/api/services/whatsappWebSession.ts',
+      ],
       thresholds: {
         statements: 87,
         branches: 73,

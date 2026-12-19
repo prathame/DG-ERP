@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { pool, cleanupTestData } from '../helpers';
-import { DISTRIBUTION_BILL_UNIT_SQL } from '../../server/utils/helpers';
+import { DISTRIBUTION_BILL_UNIT_SQL } from '../../apps/api/utils/helpers';
 
 const TEST_TENANT = 'T-TEST-FIN2';
 const OTHER_TENANT = 'T-TEST-FIN2-OT';
@@ -14,13 +14,13 @@ describe('Vendor Finance', () => {
       `INSERT INTO tenants (id, company_name, slug, admin_email, admin_name, status)
        VALUES ($1, 'Fin2 Co', 'test-fin2', 'fin2@test.com', 'Fin', 'active')
        ON CONFLICT (id) DO NOTHING`,
-      [TEST_TENANT]
+      [TEST_TENANT],
     );
     await pool.query(
       `INSERT INTO tenants (id, company_name, slug, admin_email, admin_name, status)
        VALUES ($1, 'Other Fin', 'test-fin2-ot', 'fin2ot@test.com', 'Other', 'active')
        ON CONFLICT (id) DO NOTHING`,
-      [OTHER_TENANT]
+      [OTHER_TENANT],
     );
 
     await pool.query(
@@ -29,18 +29,18 @@ describe('Vendor Finance', () => {
               ('V-FIN-2', $1, 'Finance Vendor B', '9000000002'),
               ('OWNER', $1, 'Owner', NULL)
        ON CONFLICT DO NOTHING`,
-      [TEST_TENANT]
+      [TEST_TENANT],
     );
     await pool.query(
       `INSERT INTO vendors (id, tenant_id, name)
        VALUES ('V-FIN-OT', $1, 'Other Vendor') ON CONFLICT DO NOTHING`,
-      [OTHER_TENANT]
+      [OTHER_TENANT],
     );
 
     await pool.query(
       `INSERT INTO products (id, tenant_id, name, price)
        VALUES ('P-FIN-1', $1, 'Fin Product', 1000) ON CONFLICT DO NOTHING`,
-      [TEST_TENANT]
+      [TEST_TENANT],
     );
 
     // Two batches for V-FIN-1 — ₹1000 billed each unit (2 units batch1, 1 unit batch2)
@@ -52,14 +52,14 @@ describe('Vendor Finance', () => {
       await pool.query(
         `INSERT INTO product_inventory (id, tenant_id, product_id, barcode, status)
          VALUES ($1, $2, 'P-FIN-1', $3, 'Distributed') ON CONFLICT DO NOTHING`,
-        [`I-${id}`, TEST_TENANT, barcode]
+        [`I-${id}`, TEST_TENANT, barcode],
       );
       await pool.query(
         `INSERT INTO product_distribution
            (id, tenant_id, product_id, barcode, vendor_id, batch_id, distribution_date, status, net_price, billed_price)
          VALUES ($1, $2, 'P-FIN-1', $3, 'V-FIN-1', $4, CURRENT_DATE, 'Distributed', $5, $5)
          ON CONFLICT DO NOTHING`,
-        [id, TEST_TENANT, barcode, batch, price]
+        [id, TEST_TENANT, barcode, batch, price],
       );
     }
   });
@@ -73,7 +73,9 @@ describe('Vendor Finance', () => {
 
   describe('GET /api/vendor-finance/summary', () => {
     it('computes distributed value, paid, and balance per vendor', async () => {
-      const vendors = (await pool.query(`
+      const vendors = (
+        await pool.query(
+          `
         SELECT v.id, v.name, v.phone,
           COALESCE((SELECT SUM(${DISTRIBUTION_BILL_UNIT_SQL}) FROM product_distribution pd
             JOIN products p ON pd.product_id = p.id WHERE pd.vendor_id = v.id AND pd.tenant_id = $1), 0) as total_distributed_value,
@@ -81,7 +83,10 @@ describe('Vendor Finance', () => {
           (SELECT COUNT(*) FROM product_distribution WHERE vendor_id = v.id AND tenant_id = $1) as units_distributed
         FROM vendors v WHERE v.id != 'OWNER' AND v.tenant_id = $1
         ORDER BY v.name
-      `, [TEST_TENANT])).rows;
+      `,
+          [TEST_TENANT],
+        )
+      ).rows;
 
       const a = vendors.find((v: { id: string }) => v.id === 'V-FIN-1');
       expect(a).toBeTruthy();
@@ -99,31 +104,29 @@ describe('Vendor Finance', () => {
           totalPaid: paidVal,
         };
       });
-      const row = summary.find((s) => s.vendorId === 'V-FIN-1')!;
+      const row = summary.find(s => s.vendorId === 'V-FIN-1')!;
       expect(row.balance).toBe(2500);
     });
 
     it('excludes OWNER from summary', async () => {
-      const { rows } = await pool.query(
-        `SELECT id FROM vendors WHERE tenant_id = $1 AND id != 'OWNER'`,
-        [TEST_TENANT]
-      );
+      const { rows } = await pool.query(`SELECT id FROM vendors WHERE tenant_id = $1 AND id != 'OWNER'`, [TEST_TENANT]);
       expect(rows.every((r: { id: string }) => r.id !== 'OWNER')).toBe(true);
     });
 
     it('is tenant-isolated', async () => {
-      const { rows } = await pool.query(
-        `SELECT v.id FROM vendors v WHERE v.tenant_id = $1 AND v.id != 'OWNER'`,
-        [TEST_TENANT]
-      );
+      const { rows } = await pool.query(`SELECT v.id FROM vendors v WHERE v.tenant_id = $1 AND v.id != 'OWNER'`, [
+        TEST_TENANT,
+      ]);
       expect(rows.find((r: { id: string }) => r.id === 'V-FIN-OT')).toBeUndefined();
     });
 
     it('attaches default reminder when none configured', async () => {
-      const rem = (await pool.query(
-        'SELECT * FROM vendor_reminder_settings WHERE vendor_id = $1 AND tenant_id = $2',
-        ['V-FIN-1', TEST_TENANT]
-      )).rows[0];
+      const rem = (
+        await pool.query('SELECT * FROM vendor_reminder_settings WHERE vendor_id = $1 AND tenant_id = $2', [
+          'V-FIN-1',
+          TEST_TENANT,
+        ])
+      ).rows[0];
       const reminder = rem
         ? { enabled: !!rem.enabled, days: rem.reminder_days, lastSent: rem.last_reminder_date }
         : { enabled: false, days: 7, lastSent: null };
@@ -136,19 +139,26 @@ describe('Vendor Finance', () => {
 
   describe('GET /api/vendor-finance/:vendorId', () => {
     it('returns vendor detail with distributions grouped', async () => {
-      const vendor = (await pool.query(
-        'SELECT id, name, phone FROM vendors WHERE id = $1 AND tenant_id = $2',
-        ['V-FIN-1', TEST_TENANT]
-      )).rows[0];
+      const vendor = (
+        await pool.query('SELECT id, name, phone FROM vendors WHERE id = $1 AND tenant_id = $2', [
+          'V-FIN-1',
+          TEST_TENANT,
+        ])
+      ).rows[0];
       expect(vendor.name).toBe('Finance Vendor A');
 
-      const distributions = (await pool.query(`
+      const distributions = (
+        await pool.query(
+          `
         SELECT pd.batch_id, SUM(${DISTRIBUTION_BILL_UNIT_SQL}) as line_total, COUNT(*) as qty
         FROM product_distribution pd JOIN products p ON pd.product_id = p.id AND p.tenant_id = $2
         WHERE pd.vendor_id = $1 AND pd.tenant_id = $2
         GROUP BY pd.batch_id
         ORDER BY pd.batch_id
-      `, ['V-FIN-1', TEST_TENANT])).rows;
+      `,
+          ['V-FIN-1', TEST_TENANT],
+        )
+      ).rows;
 
       expect(distributions.length).toBe(2);
       const b1 = distributions.find((d: { batch_id: string }) => d.batch_id === 'BATCH-F1');
@@ -157,10 +167,9 @@ describe('Vendor Finance', () => {
     });
 
     it('404 when vendor missing', async () => {
-      const vendor = (await pool.query(
-        'SELECT id FROM vendors WHERE id = $1 AND tenant_id = $2',
-        ['V-NOPE', TEST_TENANT]
-      )).rows[0];
+      const vendor = (
+        await pool.query('SELECT id FROM vendors WHERE id = $1 AND tenant_id = $2', ['V-NOPE', TEST_TENANT])
+      ).rows[0];
       expect(vendor).toBeUndefined();
     });
   });
@@ -181,23 +190,31 @@ describe('Vendor Finance', () => {
 
     it('records batch payment within remaining balance', async () => {
       const batchId = 'BATCH-F1';
-      const bill = Number((await pool.query(
-        `SELECT SUM(COALESCE(billed_price, net_price, 0)) as t FROM product_distribution
+      const bill = Number(
+        (
+          await pool.query(
+            `SELECT SUM(COALESCE(billed_price, net_price, 0)) as t FROM product_distribution
          WHERE batch_id = $1 AND vendor_id = $2 AND tenant_id = $3`,
-        [batchId, 'V-FIN-1', TEST_TENANT]
-      )).rows[0].t);
+            [batchId, 'V-FIN-1', TEST_TENANT],
+          )
+        ).rows[0].t,
+      );
       expect(bill).toBe(2000);
 
       await pool.query(
         `INSERT INTO vendor_payments (id, tenant_id, vendor_id, amount, payment_date, payment_method, batch_id)
          VALUES ('VP-F1', $1, 'V-FIN-1', 500, CURRENT_DATE, 'UPI', $2)`,
-        [TEST_TENANT, batchId]
+        [TEST_TENANT, batchId],
       );
-      const paid = Number((await pool.query(
-        `SELECT COALESCE(SUM(amount),0) as t FROM vendor_payments
+      const paid = Number(
+        (
+          await pool.query(
+            `SELECT COALESCE(SUM(amount),0) as t FROM vendor_payments
          WHERE batch_id = $1 AND vendor_id = $2 AND tenant_id = $3`,
-        [batchId, 'V-FIN-1', TEST_TENANT]
-      )).rows[0].t);
+            [batchId, 'V-FIN-1', TEST_TENANT],
+          )
+        ).rows[0].t,
+      );
       expect(paid).toBe(500);
       const remaining = bill - paid;
       expect(remaining).toBe(1500);
@@ -205,22 +222,26 @@ describe('Vendor Finance', () => {
 
     it('detects overpay against batch remaining', async () => {
       const batchId = 'BATCH-F1';
-      const due = (await pool.query(
-        `SELECT
+      const due = (
+        await pool.query(
+          `SELECT
            SUM(COALESCE(pd.billed_price, pd.net_price, 0)) as bill_value,
            COALESCE((SELECT SUM(vp.amount) FROM vendor_payments vp
              WHERE vp.batch_id = $1 AND vp.vendor_id = $2 AND vp.tenant_id = $3), 0) as paid
          FROM product_distribution pd
          WHERE pd.batch_id = $1 AND pd.vendor_id = $2 AND pd.tenant_id = $3`,
-        [batchId, 'V-FIN-1', TEST_TENANT]
-      )).rows[0];
+          [batchId, 'V-FIN-1', TEST_TENANT],
+        )
+      ).rows[0];
       const remaining = Number(due.bill_value) - Number(due.paid);
       const parsedAmount = remaining + 100;
       expect(parsedAmount > remaining + 0.01).toBe(true);
     });
 
     it('detects overpay against total vendor due', async () => {
-      const batches = (await pool.query(`
+      const batches = (
+        await pool.query(
+          `
         SELECT pd.batch_id,
           SUM(COALESCE(pd.billed_price, pd.net_price, 0)) as bill_value,
           COALESCE((SELECT SUM(vp.amount) FROM vendor_payments vp
@@ -228,7 +249,10 @@ describe('Vendor Finance', () => {
         FROM product_distribution pd
         WHERE pd.vendor_id = $1 AND pd.tenant_id = $2 AND pd.batch_id IS NOT NULL
         GROUP BY pd.batch_id
-      `, ['V-FIN-1', TEST_TENANT])).rows as { bill_value: number; paid: number }[];
+      `,
+          ['V-FIN-1', TEST_TENANT],
+        )
+      ).rows as { bill_value: number; paid: number }[];
 
       const totalDue = batches.reduce((sum, b) => sum + (Number(b.bill_value) - Number(b.paid)), 0);
       // paid 500 on BATCH-F1 → due = 2000-500 + 500 = 2000
@@ -238,7 +262,9 @@ describe('Vendor Finance', () => {
 
     it('allocates all-batch payment across unpaid batches FIFO', async () => {
       // Pay remaining 1500 on F1 + 500 on F2 = 2000
-      const batches = (await pool.query(`
+      const batches = (
+        await pool.query(
+          `
         SELECT pd.batch_id,
           SUM(COALESCE(pd.billed_price, pd.net_price, 0)) as bill_value,
           COALESCE((SELECT SUM(vp.amount) FROM vendor_payments vp
@@ -250,7 +276,10 @@ describe('Vendor Finance', () => {
           COALESCE((SELECT SUM(vp.amount) FROM vendor_payments vp
             WHERE vp.batch_id = pd.batch_id AND vp.vendor_id = $1 AND vp.tenant_id = $2), 0)
         ORDER BY MIN(pd.distribution_date), pd.batch_id
-      `, ['V-FIN-1', TEST_TENANT])).rows as { batch_id: string; bill_value: number; paid: number }[];
+      `,
+          ['V-FIN-1', TEST_TENANT],
+        )
+      ).rows as { batch_id: string; bill_value: number; paid: number }[];
 
       let remaining = 2000;
       let i = 0;
@@ -261,28 +290,40 @@ describe('Vendor Finance', () => {
         await pool.query(
           `INSERT INTO vendor_payments (id, tenant_id, vendor_id, amount, payment_date, payment_method, batch_id)
            VALUES ($1, $2, 'V-FIN-1', $3, CURRENT_DATE, 'Cash', $4)`,
-          [`VP-ALLOC-${i++}`, TEST_TENANT, pay, b.batch_id]
+          [`VP-ALLOC-${i++}`, TEST_TENANT, pay, b.batch_id],
         );
         remaining -= pay;
       }
       expect(remaining).toBe(0);
 
-      const balance = Number((await pool.query(`
+      const balance = Number(
+        (
+          await pool.query(
+            `
         SELECT
           COALESCE((SELECT SUM(${DISTRIBUTION_BILL_UNIT_SQL}) FROM product_distribution pd
             JOIN products p ON pd.product_id = p.id WHERE pd.vendor_id = $1 AND pd.tenant_id = $2), 0)
           - COALESCE((SELECT SUM(amount) FROM vendor_payments WHERE vendor_id = $1 AND tenant_id = $2), 0) as bal
-      `, ['V-FIN-1', TEST_TENANT])).rows[0].bal);
+      `,
+            ['V-FIN-1', TEST_TENANT],
+          )
+        ).rows[0].bal,
+      );
       expect(balance).toBe(0);
     });
 
     it('rejects payment when already fully paid', async () => {
-      const due = (await pool.query(`
+      const due = (
+        await pool.query(
+          `
         SELECT
           COALESCE((SELECT SUM(COALESCE(pd.billed_price, pd.net_price, 0)) FROM product_distribution pd
             WHERE pd.vendor_id = $1 AND pd.tenant_id = $2), 0) as bill_value,
           COALESCE((SELECT SUM(amount) FROM vendor_payments WHERE vendor_id = $1 AND tenant_id = $2), 0) as paid
-      `, ['V-FIN-1', TEST_TENANT])).rows[0];
+      `,
+          ['V-FIN-1', TEST_TENANT],
+        )
+      ).rows[0];
       const remaining = Number(due.bill_value) - Number(due.paid);
       expect(remaining).toBe(0);
     });
@@ -296,12 +337,14 @@ describe('Vendor Finance', () => {
         `INSERT INTO vendor_reminder_settings (vendor_id, tenant_id, enabled, reminder_days)
          VALUES ('V-FIN-2', $1, true, 14)
          ON CONFLICT (vendor_id, tenant_id) DO UPDATE SET enabled = true, reminder_days = 14`,
-        [TEST_TENANT]
+        [TEST_TENANT],
       );
-      const row = (await pool.query(
-        'SELECT enabled, reminder_days FROM vendor_reminder_settings WHERE vendor_id = $1 AND tenant_id = $2',
-        ['V-FIN-2', TEST_TENANT]
-      )).rows[0];
+      const row = (
+        await pool.query(
+          'SELECT enabled, reminder_days FROM vendor_reminder_settings WHERE vendor_id = $1 AND tenant_id = $2',
+          ['V-FIN-2', TEST_TENANT],
+        )
+      ).rows[0];
       expect(row.enabled).toBe(true);
       expect(Number(row.reminder_days)).toBe(14);
     });
@@ -310,18 +353,20 @@ describe('Vendor Finance', () => {
       await pool.query(
         `INSERT INTO vendor_reminder_settings (vendor_id, tenant_id, enabled, reminder_days)
          VALUES ('V-FIN-2', $1, true, 14) ON CONFLICT DO NOTHING`,
-        [TEST_TENANT]
+        [TEST_TENANT],
       );
       await pool.query(
         `UPDATE vendor_reminder_settings SET last_reminder_date = CURRENT_DATE
          WHERE vendor_id = $1 AND tenant_id = $2`,
-        ['V-FIN-2', TEST_TENANT]
+        ['V-FIN-2', TEST_TENANT],
       );
-      const row = (await pool.query(
-        `SELECT last_reminder_date::text as d FROM vendor_reminder_settings
+      const row = (
+        await pool.query(
+          `SELECT last_reminder_date::text as d FROM vendor_reminder_settings
          WHERE vendor_id = $1 AND tenant_id = $2`,
-        ['V-FIN-2', TEST_TENANT]
-      )).rows[0];
+          ['V-FIN-2', TEST_TENANT],
+        )
+      ).rows[0];
       const dbToday = (await pool.query('SELECT CURRENT_DATE::text as d')).rows[0].d;
       expect(row.d).toBe(dbToday);
     });
@@ -331,23 +376,25 @@ describe('Vendor Finance', () => {
       await pool.query(
         `INSERT INTO product_inventory (id, tenant_id, product_id, barcode, status)
          VALUES ('I-PD-F4', $1, 'P-FIN-1', 'BC-F4', 'Distributed') ON CONFLICT DO NOTHING`,
-        [TEST_TENANT]
+        [TEST_TENANT],
       );
       await pool.query(
         `INSERT INTO product_distribution
            (id, tenant_id, product_id, barcode, vendor_id, batch_id, distribution_date, status, net_price, billed_price)
          VALUES ('PD-F4', $1, 'P-FIN-1', 'BC-F4', 'V-FIN-2', 'BATCH-F3', CURRENT_DATE, 'Distributed', 800, 800)
          ON CONFLICT DO NOTHING`,
-        [TEST_TENANT]
+        [TEST_TENANT],
       );
       await pool.query(
         `UPDATE vendor_reminder_settings SET last_reminder_date = CURRENT_DATE - 20, enabled = true, reminder_days = 7
          WHERE vendor_id = $1 AND tenant_id = $2`,
-        ['V-FIN-2', TEST_TENANT]
+        ['V-FIN-2', TEST_TENANT],
       );
 
       const today = new Date().toISOString().slice(0, 10);
-      const rows = (await pool.query(`
+      const rows = (
+        await pool.query(
+          `
         SELECT vrs.vendor_id, vrs.reminder_days, vrs.last_reminder_date, v.name,
           COALESCE((SELECT SUM(${DISTRIBUTION_BILL_UNIT_SQL}) FROM product_distribution pd
             JOIN products p ON pd.product_id = p.id WHERE pd.vendor_id = v.id AND pd.tenant_id = $1), 0) as total_value,
@@ -355,7 +402,10 @@ describe('Vendor Finance', () => {
         FROM vendor_reminder_settings vrs
         JOIN vendors v ON vrs.vendor_id = v.id
         WHERE vrs.enabled = true AND vrs.tenant_id = $1
-      `, [TEST_TENANT])).rows;
+      `,
+          [TEST_TENANT],
+        )
+      ).rows;
 
       const due = rows.filter((r: Record<string, unknown>) => {
         const balance = Number(r.total_value) - Number(r.total_paid);

@@ -17,7 +17,7 @@ import { cn, formatDate, getTabLabel } from '../../lib/utils';
 import { useBusinessConfig } from '../../lib/businessTypeConfig';
 import { isServicePhoneUx, isServiceProductUx } from '../../platforms/service-cloud/mode';
 import { isDesktopGlassUi } from '../../lib/desktopGlass';
-import { isMobileAppShell } from '../../lib/mobileAppShell';
+import { isElectronAppShell, isMobileAppShell } from '../../lib/mobileAppShell';
 import { api } from '../../api';
 import { useTranslation } from '../../i18n';
 import { tb } from '../../i18n/businessLabels';
@@ -31,8 +31,8 @@ import {
   dateControlClass,
   FinancialYearSelect,
 } from '../../components/ui';
-import { DesktopAnalyticsDashboard } from './DesktopAnalyticsDashboard';
-import { MobileAnalyticsDashboard } from './MobileAnalyticsDashboard';
+import { DesktopAnalyticsDashboard } from '../../../apps/desktop/src/DesktopAnalyticsDashboard';
+import { MobileAnalyticsDashboard } from '../../../apps/mobile/src/MobileAnalyticsDashboard';
 import { MetricInfoTip } from './MetricInfoTip';
 import { TransactionCalendar } from './TransactionCalendar';
 import {
@@ -376,8 +376,9 @@ export function AnalyticsView({
   };
 
   if (desktopGlass) {
+    const dashboardClass = isElectronAppShell() ? 'desktop-report' : 'web-overview';
     return (
-      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+      <motion.div className={dashboardClass} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
         <DesktopAnalyticsDashboard
           range={range}
           rangePresets={rangePresets}

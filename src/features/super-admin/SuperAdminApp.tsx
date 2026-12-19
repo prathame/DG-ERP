@@ -122,7 +122,7 @@ export function SuperAdminApp({ user, onLogout }: SuperAdminAppProps) {
 
   return (
     <ToastProvider>
-      <div className="min-h-[100dvh] bg-gray-50 flex">
+      <div className="admin-workspace min-h-[100dvh] bg-gray-50 flex">
         {mobileNavOpen && (
           <div
             className="fixed inset-0 bg-black/40 z-40 lg:hidden backdrop-blur-[1px]"

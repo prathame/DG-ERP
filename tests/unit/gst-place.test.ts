@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { gstinStateCode, isInterstateSupply, splitGstTax } from '../../server/utils/gst-place';
+import { gstinStateCode, isInterstateSupply, splitGstTax } from '../../apps/api/utils/gst-place';
 
 describe('gstinStateCode', () => {
   it('reads first two chars', () => {

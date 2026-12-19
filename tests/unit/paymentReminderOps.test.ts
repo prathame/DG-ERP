@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { pool, cleanupTestData } from '../helpers';
-import { uid } from '../../server/utils/helpers';
-import { encryptSecret } from '../../server/utils/secret-crypto';
+import { uid } from '../../apps/api/utils/helpers';
+import { encryptSecret } from '../../apps/api/utils/secret-crypto';
 import {
   formatVendorPaymentReminderText,
   listRemindersDue,
   runAutoWhatsAppReminders,
-} from '../../server/services/paymentReminderOps';
+} from '../../apps/api/services/paymentReminderOps';
 
 const TENANT = 'T-TEST-AUTO-REMIND';
 

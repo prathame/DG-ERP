@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resolveShipToGstin } from '../../server/utils/helpers';
+import { resolveShipToGstin } from '../../apps/api/utils/helpers';
 
 describe('resolveShipToGstin', () => {
   it('uses override when provided', () => {

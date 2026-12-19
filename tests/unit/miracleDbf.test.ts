@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { findDbf, readDbf } from '../../server/utils/dbf';
-import { locateCompanyDir } from '../../server/services/miracleImport';
+import { findDbf, readDbf } from '../../apps/api/utils/dbf';
+import { locateCompanyDir } from '../../apps/api/services/miracleImport';
 
 /** Minimal dBase III table with one C(20) field and N records. */
 function writeMinimalDbf(filePath: string, fieldName: string, values: string[]) {

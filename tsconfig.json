@@ -27,5 +27,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "exclude": ["server/demo", "docs", "engineering-academy"]
+  "exclude": ["dist", "dist-*", "coverage", "apps/mobile/android", "apps/mobile/ios", "apps/api/demo", "docs", "engineering-academy"]
 }

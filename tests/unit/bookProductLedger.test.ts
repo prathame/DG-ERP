@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool, cleanupTestData } from '../helpers';
-import { uid } from '../../server/utils/helpers';
-import { getProductLedger, getBooksStockSummary, stockQtySign } from '../../server/services/bookProductLedger';
+import { uid } from '../../apps/api/utils/helpers';
+import { getProductLedger, getBooksStockSummary, stockQtySign } from '../../apps/api/services/bookProductLedger';
 
 const TENANT = 'T-TEST-BOOK-PRODUCT-LEDGER';
 

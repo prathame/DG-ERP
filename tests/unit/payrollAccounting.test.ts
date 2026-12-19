@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildStaffPaymentBookPosting } from '../../server/services/opsToBooks';
+import { buildStaffPaymentBookPosting } from '../../apps/api/services/opsToBooks';
 
 describe('staff payment Books posting', () => {
   it('posts salary as expense debit and cash credit', () => {

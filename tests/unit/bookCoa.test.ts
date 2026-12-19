@@ -11,9 +11,9 @@ import {
   setBookLedgerOpening,
   updateBookGroup,
   updateBookLedger,
-} from '../../server/services/bookCoa';
-import { createBookVoucher } from '../../server/services/bookVouchers';
-import { uid } from '../../server/utils/helpers';
+} from '../../apps/api/services/bookCoa';
+import { createBookVoucher } from '../../apps/api/services/bookVouchers';
+import { uid } from '../../apps/api/utils/helpers';
 
 const TENANT = 'T-TEST-BOOK-COA';
 

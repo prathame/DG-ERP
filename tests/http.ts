@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { createApp } from '../server/app';
+import { createApp } from '../apps/api/app';
 import type { Express } from 'express';
 
 let app: Express | null = null;

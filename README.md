@@ -157,23 +157,30 @@ Accessible at `/admin` (or `/super-admin` depending on deploy) with the platform
 ## Project Structure
 
 ```
-src/
-  platforms/        — shared + desktop (see platforms/README.md)
-  features/         — one folder per module (analytics, inventory, sales, …)
-  lib/              — shared helpers (session, bills, businessTypeConfig, …)
-  api.ts            — typed API client
+apps/
+  web/              — browser navigation and public landing page
+  mobile/
+    src/            — touch navigation and mobile analytics
+    android/        — Gradle project and native tab bar
+    ios/            — Xcode project and native tab bar
+  desktop/
+    src/            — module filter and desktop analytics
+    macos/          — DMG packaging
+    windows/        — Windows installer packaging
+  api/              — Express routes, authorization, migrations and database
 
-server/
-  routes/           — domain routes (+ onprem.ts, super-admin.ts)
-  middleware/       — auth.ts (JWT)
-  utils/            — tenant.ts, barcode.ts, …
-  pg-db.ts          — pool + schema init
-  index.ts / app.ts — Express entry
+packages/
+  design/           — workspace themes, navigation types and post-login video player
+  domain/           — GST rounding and price calculations
+  contracts/        — shared business record types
+  api-client/       — HTTP requests and offline transport selection
+  sync/             — synchronization status and subscriptions
 
-electron/
-  cloud/            — desktop · online
-  onprem/           — desktop · offline
-  shared/
+src/features/       — business workflows shared by the platform interfaces
+src/platforms/      — cloud and offline adapters, local database and synchronization
+shared/             — additional domain rules used by the client and server
+electron/           — Electron host, cloud connection and on-prem database
+public/brand/       — offline-capable portrait and landscape sign-in films
 
 docs/
 

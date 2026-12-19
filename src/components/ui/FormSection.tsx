@@ -13,7 +13,7 @@ export function FormSection({
   className?: string;
 }) {
   return (
-    <section className={cn('space-y-3', className)}>
+    <section className={cn('workspace-form-section space-y-3', className)}>
       {(title || description) && (
         <div>
           {title ? <h4 className="text-sm font-bold text-gray-800">{title}</h4> : null}
@@ -47,7 +47,7 @@ export function FormField({
 }) {
   return (
     <div className={cn('min-w-0', className)}>
-      <label htmlFor={htmlFor} className="text-xs font-bold text-gray-400 uppercase block mb-1">
+      <label htmlFor={htmlFor} className="text-xs font-semibold text-gray-600 block mb-1.5">
         {label}
         {required ? ' *' : ''}
       </label>

@@ -109,7 +109,7 @@ test.describe('offline service-mobile smoke', () => {
     await page.locator('#login-password').fill(ADMIN_PASSWORD);
     await page.getByRole('button', { name: /^Login$/i }).click();
 
-    // App shutter intro (~5s) then phone shell
+    // After the sign-in film, the primary phone navigation is available.
     await expect(bottomNav().getByRole('button', { name: 'Masters' })).toBeVisible({ timeout: 60_000 });
 
     await bottomNav().getByRole('button', { name: 'Masters' }).click();
@@ -136,6 +136,6 @@ test.describe('offline service-mobile smoke', () => {
 
     await bottomNav().getByRole('button', { name: 'Invoice' }).click();
     await page.getByRole('button', { name: /New Invoice/i }).click();
-    await expect(page.getByText(/Party|Customer|Client/i).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('dialog', { name: 'New Invoice' })).toBeVisible({ timeout: 20_000 });
   });
 });

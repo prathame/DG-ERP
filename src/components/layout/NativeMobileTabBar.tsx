@@ -46,7 +46,9 @@ export function NativeMobileTabBar({
           return;
         }
         await nativeTabs.setItems({ items: nativeItems, selectedId: selectedIdRef.current });
+        if (!active) return;
         await nativeTabs.setVisible({ visible: true });
+        if (active) document.documentElement.classList.add('has-native-tabs');
       } catch {
         // The plugin is intentionally native-only; the web and PWA shells keep their own navigation.
       }
@@ -54,6 +56,7 @@ export function NativeMobileTabBar({
 
     return () => {
       active = false;
+      document.documentElement.classList.remove('has-native-tabs');
       void listener?.remove();
       void nativeTabs.setVisible({ visible: false }).catch(() => {});
     };

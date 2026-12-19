@@ -18,9 +18,9 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { splitGstTax } from '../../server/utils/gst-place';
+import { splitGstTax } from '../../apps/api/utils/gst-place';
 import { round2 as sharedRound2 } from '../../shared/gstRound';
-import { unitPricesAfterDiscount } from '../../server/utils/price-resolve';
+import { unitPricesAfterDiscount } from '../../apps/api/utils/price-resolve';
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;

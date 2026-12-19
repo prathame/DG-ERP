@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { api, authHeaders } from '../http';
 import { createTestToken, pool, cleanupTestData } from '../helpers';
 
-vi.mock('../../server/services/whatsappWebSession', () => ({
+vi.mock('../../apps/api/services/whatsappWebSession', () => ({
   getSessionStatus: vi.fn(() => ({ status: 'disconnected', qrDataUrl: null, phoneNumber: null })),
   connectSession: vi.fn().mockResolvedValue(undefined),
   disconnectSession: vi.fn().mockResolvedValue(undefined),

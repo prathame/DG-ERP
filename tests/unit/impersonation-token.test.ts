@@ -8,7 +8,7 @@ describe('impersonation token TTL', () => {
 
   it('signs short-lived tokens with impersonatedBy claim', async () => {
     // Dynamic import after env is set (auth module reads JWT_SECRET at load)
-    const { generateToken } = await import('../../server/middleware/auth');
+    const { generateToken } = await import('../../apps/api/middleware/auth');
     const token = generateToken(
       {
         userId: 'U1',

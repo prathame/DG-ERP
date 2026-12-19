@@ -7,11 +7,11 @@ dist-service-phone/
 dist-electron/
 dist-apk/
 .android-sdk/
-android/.gradle/
-android/app/build/
-android/local.properties
-ios/App/Pods/
-ios/DerivedData/
+apps/mobile/android/.gradle/
+apps/mobile/android/app/build/
+apps/mobile/android/local.properties
+apps/mobile/ios/App/Pods/
+apps/mobile/ios/DerivedData/
 coverage/
 data/
 .DS_Store
@@ -43,3 +43,8 @@ shared/*.js
 test-results/
 playwright-report/
 blob-report/
+
+packages/domain/*.js
+
+apps/api/**/*.js
+apps/api/**/*.js.map

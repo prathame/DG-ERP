@@ -1,4 +1,5 @@
 {
+  "workspace": {"filter": "Filter modules", "empty": "No matching modules"},
   "nav": {
     "dashboard": "Dashboard",
     "sales": "Sales Entry",

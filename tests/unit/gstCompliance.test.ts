@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { GST_PINCODE_DISTANCE_URL } from '../../shared/gstEwbValidation';
-import { checkEinvoiceEligibility, lookupTransportDistance } from '../../server/services/gstCompliance';
+import { checkEinvoiceEligibility, lookupTransportDistance } from '../../apps/api/services/gstCompliance';
 
 describe('checkEinvoiceEligibility', () => {
   it('treats valid GSTIN as enabled in mock mode', async () => {

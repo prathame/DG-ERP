@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { withBooks } from '../../server/utils/booksStrict';
+import { withBooks } from '../../apps/api/utils/booksStrict';
 
 // ─── Books dual-write failure logging ─────────────────────────────────────────
 
@@ -67,7 +67,7 @@ describe('Books dual-write failure — alert logging', () => {
 
 describe('Log format safety', () => {
   it('logger serializes errors without exposing passwords', async () => {
-    const { logger } = await import('../../server/utils/logger');
+    const { logger } = await import('../../apps/api/utils/logger');
     const consoleSpy = vi.spyOn(console, 'error');
 
     const sensitiveError = new Error('Auth failed: password=secret123 token=abc.def.ghi');
@@ -87,7 +87,7 @@ describe('Log format safety', () => {
   });
 
   it('log entries include service name and hostname', async () => {
-    const { logger } = await import('../../server/utils/logger');
+    const { logger } = await import('../../apps/api/utils/logger');
     const consoleSpy = vi.spyOn(console, 'info');
 
     logger.info('Test observability entry');
@@ -102,7 +102,7 @@ describe('Log format safety', () => {
   });
 
   it('fatal log level exists and is structured', async () => {
-    const { logger } = await import('../../server/utils/logger');
+    const { logger } = await import('../../apps/api/utils/logger');
     const consoleSpy = vi.spyOn(console, 'error');
 
     logger.fatal('Fatal test', { code: 'TEST_FATAL', testOnly: true });

@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool, cleanupTestData } from '../helpers';
-import { uid } from '../../server/utils/helpers';
+import { uid } from '../../apps/api/utils/helpers';
 import {
   clearBooksCreditNoteStockIn,
   clearBooksSaleStockOut,
   upsertCreditNoteStockIn,
   upsertSaleStockOut,
-} from '../../server/services/salesStockOps';
-import { upsertPurchaseStockIn } from '../../server/services/purchaseStockOps';
+} from '../../apps/api/services/salesStockOps';
+import { upsertPurchaseStockIn } from '../../apps/api/services/purchaseStockOps';
 
 const TENANT = 'T-TEST-SALES-STOCK-OPS';
 

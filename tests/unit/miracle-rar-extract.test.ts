@@ -33,7 +33,7 @@ vi.mock('node-unrar-js', () => ({
   })),
 }));
 
-const { extractArchive, extractRarJs, locateCompanyDir } = await import('../../server/services/miracleImport');
+const { extractArchive, extractRarJs, locateCompanyDir } = await import('../../apps/api/services/miracleImport');
 
 describe('Miracle RAR extract (JS fallback)', () => {
   const tmpDirs: string[] = [];

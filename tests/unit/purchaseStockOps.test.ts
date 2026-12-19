@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool, cleanupTestData } from '../helpers';
-import { uid } from '../../server/utils/helpers';
+import { uid } from '../../apps/api/utils/helpers';
 import {
   clearBooksPurchaseStockIn,
   expandPurchaseStockUnits,
@@ -8,7 +8,7 @@ import {
   resolveSupplierForBookLedger,
   upsertPurchaseStockIn,
   upsertPurchaseStockReturn,
-} from '../../server/services/purchaseStockOps';
+} from '../../apps/api/services/purchaseStockOps';
 
 const TENANT = 'T-TEST-PUR-STOCK-OPS';
 

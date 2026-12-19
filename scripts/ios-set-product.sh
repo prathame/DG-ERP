@@ -21,8 +21,8 @@ case "$PRODUCT" in
     ;;
 esac
 
-PBX="$ROOT/ios/App/App.xcodeproj/project.pbxproj"
-PLIST="$ROOT/ios/App/App/Info.plist"
+PBX="$ROOT/apps/mobile/ios/App/App.xcodeproj/project.pbxproj"
+PLIST="$ROOT/apps/mobile/ios/App/App/Info.plist"
 
 if [[ ! -f "$PBX" || ! -f "$PLIST" ]]; then
   echo "ios/ project missing — run npx cap add ios first" >&2

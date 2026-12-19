@@ -9,8 +9,8 @@ export default tseslint.config(
     ignores: [
       'dist/**',
       'dist-service-mobile/**',
-      'android/**',
-      'ios/**',
+      'apps/mobile/android/**',
+      'apps/mobile/ios/**',
       'capacitor.config.ts',
       'electron/**',
       'coverage/**',

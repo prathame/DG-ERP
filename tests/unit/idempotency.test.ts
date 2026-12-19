@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readIdempotencyKey } from '../../server/utils/idempotency';
+import { readIdempotencyKey } from '../../apps/api/utils/idempotency';
 import type { Request } from 'express';
 
 function fakeReq(partial: { headers?: Record<string, string>; body?: unknown }): Request {

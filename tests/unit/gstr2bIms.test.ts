@@ -10,8 +10,8 @@ import {
   loadGstr2bImsActionMap,
   mergeImsActionsIntoRows,
   upsertGstr2bImsAction,
-} from '../../server/services/gstr2bIms';
-import type { Gstr2bReconRow } from '../../server/services/gstr2bReconcile';
+} from '../../apps/api/services/gstr2bIms';
+import type { Gstr2bReconRow } from '../../apps/api/services/gstr2bReconcile';
 
 const TENANT = 'T-TEST-GSTR2B-IMS';
 

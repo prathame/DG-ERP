@@ -7,6 +7,7 @@ import { initPlatform } from './platforms';
 import { installGlobalErrorHandlers } from './lib/logger';
 import { isServiceMobileMode } from './platforms/service-mobile/mode';
 import './index.css';
+import '../packages/design/workspace.css';
 
 // No-ops when VITE_SENTRY_DSN is unset.
 if (import.meta.env.VITE_SENTRY_DSN) {

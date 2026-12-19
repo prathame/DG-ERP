@@ -6,6 +6,8 @@ import type { CapacitorConfig } from '@capacitor/cli';
  */
 const config: CapacitorConfig = {
   appId: 'in.dhandho.service',
+  ios: { path: 'apps/mobile/ios' },
+  android: { path: 'apps/mobile/android' },
   appName: 'Dhandho Service',
   webDir: 'dist-service-phone',
   server: {

@@ -25,13 +25,13 @@ export function isNavHorizontal(pos: NavPosition): boolean {
   return pos === 'top' || pos === 'bottom';
 }
 
-/** Default top — horizontal nav bar. */
+/** New workspaces start with the module directory on the left. */
 export function getNavPositionPref(): NavPosition {
   try {
     const v = localStorage.getItem(navPositionStorageKey());
-    return isNavPosition(v) ? v : 'top';
+    return isNavPosition(v) ? v : 'left';
   } catch {
-    return 'top';
+    return 'left';
   }
 }
 

@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import bcrypt from 'bcrypt';
 import { pool, cleanupTestData, createTestToken, createSuperAdminToken } from '../helpers';
 import { api, authHeaders } from '../http';
-import { uid } from '../../server/utils/helpers';
+import { uid } from '../../apps/api/utils/helpers';
 
 const TENANT = 'T-TEST-HTTP-NOTIF';
 const USER = 'U-HTTP-NOTIF';

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import bcrypt from 'bcrypt';
 import { api, authHeaders } from '../http';
 import { pool, createTestToken, cleanupTestData } from '../helpers';
-import { seedHospitalityCatalog } from '../../server/utils/hospitalitySeed';
+import { seedHospitalityCatalog } from '../../apps/api/utils/hospitalitySeed';
 
 const HOSP_TENANT = 'T-TEST-HOSP';
 const MFG_TENANT = 'T-TEST-HOSP-MFG';

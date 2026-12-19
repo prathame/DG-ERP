@@ -4,13 +4,13 @@ import {
   isSalaryLikeLedgerName,
   staffNameFromSalaryVoucher,
   syncBooksSalaryToStaff,
-} from '../../server/services/booksSalaryToStaff';
+} from '../../apps/api/services/booksSalaryToStaff';
 import {
   booksDeskHasData,
   isStaffPayrollExpenseCategory,
   sumBooksExpenses,
   sumTenantExpenses,
-} from '../../server/services/booksExpenses';
+} from '../../apps/api/services/booksExpenses';
 
 function mockPool(impl: (sql: string, params: unknown[]) => { rows: unknown[] }): Pool {
   return {

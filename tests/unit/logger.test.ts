@@ -5,7 +5,7 @@ import {
   captureCaller,
   runWithRequestContext,
   getRequestContext,
-} from '../../server/utils/logger';
+} from '../../apps/api/utils/logger';
 
 describe('serializeError', () => {
   it('includes stack, code, and nested cause', () => {

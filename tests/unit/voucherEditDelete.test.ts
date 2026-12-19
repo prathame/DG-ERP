@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool, cleanupTestData } from '../helpers';
-import { uid } from '../../server/utils/helpers';
+import { uid } from '../../apps/api/utils/helpers';
 import {
   BookVoucherNotFoundError,
   BookVoucherValidationError,
   createBookVoucher,
   deleteBookVoucher,
   updateBookVoucher,
-} from '../../server/services/bookVouchers';
+} from '../../apps/api/services/bookVouchers';
 
 const TENANT = 'T-TEST-VOUCHER-EDIT';
 

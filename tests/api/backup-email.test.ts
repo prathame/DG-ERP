@@ -42,7 +42,7 @@ beforeAll(async () => {
     [U2, T, hash],
   );
   // Seed email settings so sendMail can be called
-  const { encryptSecret } = await import('../../server/utils/secret-crypto');
+  const { encryptSecret } = await import('../../apps/api/utils/secret-crypto');
   await pool.query(
     `INSERT INTO email_settings (tenant_id, smtp_host, smtp_port, smtp_user, smtp_password, from_name, from_email, use_ssl)
      VALUES ($1,'smtp.gmail.com',587,'test@gmail.com',$2,'Test Corp','test@gmail.com',false)
@@ -87,7 +87,7 @@ describe('POST /api/backup/email', () => {
     expect(r.status).toBe(500);
     expect(r.body.error).toMatch(/SMTP not configured/i);
     // Restore
-    const { encryptSecret } = await import('../../server/utils/secret-crypto');
+    const { encryptSecret } = await import('../../apps/api/utils/secret-crypto');
     await pool.query(
       `INSERT INTO email_settings (tenant_id, smtp_host, smtp_port, smtp_user, smtp_password, from_name, from_email, use_ssl)
        VALUES ($1,'smtp.gmail.com',587,'test@gmail.com',$2,'Test Corp','test@gmail.com',false)`,

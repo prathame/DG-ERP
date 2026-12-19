@@ -52,7 +52,7 @@ async function startExpressServer(dbUrl: string): Promise<void> {
     process.env.JWT_SECRET = jwtSecret;
   }
   // Dynamically import the server (avoids top-level side effects)
-  await import('../../server/index');
+  await import('../../apps/api/index');
 }
 
 async function waitForServer(maxWait = 15000): Promise<void> {
@@ -443,7 +443,7 @@ export async function bootOffline(): Promise<void> {
   app.on('window-all-closed', async () => {
     if (heartbeatTimer) clearInterval(heartbeatTimer);
     try {
-      const { pool } = await import('../../server/pg-db');
+      const { pool } = await import('../../apps/api/pg-db');
       await pool.end();
     } catch {
       /* ignore */

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool, cleanupTestData } from '../helpers';
-import { uid } from '../../server/utils/helpers';
-import { BookVoucherValidationError, createBookVoucher, realisePdcVoucher } from '../../server/services/bookVouchers';
-import { upsertPurchaseStockIn } from '../../server/services/purchaseStockOps';
+import { uid } from '../../apps/api/utils/helpers';
+import { BookVoucherValidationError, createBookVoucher, realisePdcVoucher } from '../../apps/api/services/bookVouchers';
+import { upsertPurchaseStockIn } from '../../apps/api/services/purchaseStockOps';
 
 const TENANT = 'T-TEST-BOOK-VOUCHERS';
 

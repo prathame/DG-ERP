@@ -8,7 +8,7 @@ import {
   replaceSuperAdminSession,
   replaceUserSession,
   touchUserSession,
-} from '../../server/utils/userSessions';
+} from '../../apps/api/utils/userSessions';
 
 const TEST_TENANT = 'T-TEST-USER-SESS';
 const SA_ID = 'SA-USER-SESS-TEST';

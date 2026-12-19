@@ -11,7 +11,7 @@ const waMocks = {
   sendImageViaWeb: vi.fn().mockResolvedValue(undefined),
 };
 
-vi.mock('../../server/services/whatsappWebSession', () => ({
+vi.mock('../../apps/api/services/whatsappWebSession', () => ({
   getSessionStatus: vi.fn(() => ({ status: 'disconnected', qrDataUrl: null, phoneNumber: null })),
   connectSession: vi.fn().mockResolvedValue(undefined),
   disconnectSession: vi.fn().mockResolvedValue(undefined),

@@ -2,10 +2,10 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import bcrypt from 'bcrypt';
 import { pool, createTestToken, cleanupTestData } from '../helpers';
 import { api, authHeaders } from '../http';
-import { ensureAiToolsRegistered, getTool } from '../../server/ai';
-import { prepareInvoice } from '../../server/ai/tools';
-import { sanitizeToolArgs } from '../../server/ai/authz';
-import type { ToolContext } from '../../server/ai/types';
+import { ensureAiToolsRegistered, getTool } from '../../apps/api/ai';
+import { prepareInvoice } from '../../apps/api/ai/tools';
+import { sanitizeToolArgs } from '../../apps/api/ai/authz';
+import type { ToolContext } from '../../apps/api/ai/types';
 
 const T = 'T-AI-AGENT-001';
 const T2 = 'T-AI-AGENT-002';

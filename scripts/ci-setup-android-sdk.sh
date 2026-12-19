@@ -37,7 +37,7 @@ sdkmanager --sdk_root="$SDK_ROOT" \
 
 # Capacitor / Gradle look for local.properties next to android/
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-printf 'sdk.dir=%s\n' "$SDK_ROOT" >"$ROOT/android/local.properties"
+printf 'sdk.dir=%s\n' "$SDK_ROOT" >"$ROOT/apps/mobile/android/local.properties"
 
 echo "ANDROID_SDK_ROOT=$SDK_ROOT"
 echo "ANDROID_HOME=$SDK_ROOT"

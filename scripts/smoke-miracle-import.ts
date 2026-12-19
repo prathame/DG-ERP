@@ -1,6 +1,6 @@
-import { pool, initSchema } from '../server/pg-db';
-import { uid } from '../server/utils/helpers';
-import { importMiracleCompany, locateCompanyDir } from '../server/services/miracleImport';
+import { pool, initSchema } from '../apps/api/pg-db';
+import { uid } from '../apps/api/utils/helpers';
+import { importMiracleCompany, locateCompanyDir } from '../apps/api/services/miracleImport';
 
 async function main() {
   const root = process.argv[2] || '/tmp/miracle-cmp0001';

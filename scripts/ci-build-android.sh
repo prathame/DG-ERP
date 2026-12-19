@@ -38,13 +38,13 @@ bash scripts/android-set-product.sh offline
 
 log "./gradlew assembleDebug"
 (
-  cd android
+  cd apps/mobile/android
   chmod +x gradlew
   ./gradlew assembleDebug --no-daemon
 )
 
 mkdir -p "$OUT_DIR"
-SRC="$(ls android/app/build/outputs/apk/debug/*.apk | head -1)"
+SRC="$(ls apps/mobile/android/app/build/outputs/apk/debug/*.apk | head -1)"
 cp "$SRC" "$OUT_DIR/dhandho-mobile-debug.apk"
 # Transitional alias for older docs/scripts
 cp "$OUT_DIR/dhandho-mobile-debug.apk" "$OUT_DIR/offline-mobile-service-debug.apk"

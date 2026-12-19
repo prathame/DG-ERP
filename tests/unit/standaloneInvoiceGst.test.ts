@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool, cleanupTestData } from '../helpers';
-import { uid } from '../../server/utils/helpers';
+import { uid } from '../../apps/api/utils/helpers';
 import {
   generateStandaloneInvoiceEwb,
   generateStandaloneInvoiceEwbByIrn,
   generateStandaloneInvoiceIrn,
   generateStandaloneInvoiceIrnAndEwb,
   StandaloneInvoiceGstError,
-} from '../../server/services/standaloneInvoiceGst';
-import { NicApiClient } from '../../server/services/nic-api';
+} from '../../apps/api/services/standaloneInvoiceGst';
+import { NicApiClient } from '../../apps/api/services/nic-api';
 
 const TENANT = 'T-TEST-SI-GST-IRN';
 
