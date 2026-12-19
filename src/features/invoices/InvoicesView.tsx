@@ -2400,10 +2400,17 @@ export function CreateInvoiceModal({
             min={0}
             inputMode="decimal"
             value={row.rate || ''}
-            onChange={e =>
-              setRows(rows.map((r, i) => (i === idx ? { ...r, rate: parseFloat(e.target.value) || 0 } : r)))
-            }
-            className={formControlClass}
+            disabled={!editingInvoice && !!row.productId}
+            title={!editingInvoice && row.productId ? 'Rate comes from the product' : undefined}
+            onChange={e => {
+              if (!editingInvoice && row.productId) return;
+              const rate = parseFloat(e.target.value) || 0;
+              setRows(rows.map((r, i) => (i === idx ? { ...r, rate } : r)));
+            }}
+            className={cn(
+              formControlClass,
+              !editingInvoice && row.productId && 'bg-gray-50 text-gray-600 cursor-not-allowed',
+            )}
           />
         ),
       },
@@ -2833,14 +2840,17 @@ export function CreateInvoiceModal({
                                   type="number"
                                   min={0}
                                   value={row.rate || ''}
-                                  onChange={e =>
-                                    setRows(
-                                      rows.map((r, i) =>
-                                        i === idx ? { ...r, rate: parseFloat(e.target.value) || 0 } : r,
-                                      ),
-                                    )
-                                  }
-                                  className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                                  disabled={!editingInvoice && !!row.productId}
+                                  title={!editingInvoice && row.productId ? 'Rate comes from the product' : undefined}
+                                  onChange={e => {
+                                    if (!editingInvoice && row.productId) return;
+                                    const rate = parseFloat(e.target.value) || 0;
+                                    setRows(rows.map((r, i) => (i === idx ? { ...r, rate } : r)));
+                                  }}
+                                  className={cn(
+                                    'w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center',
+                                    !editingInvoice && row.productId && 'bg-gray-50 text-gray-600 cursor-not-allowed',
+                                  )}
                                 />
                               </td>
                               <td className="px-3 py-2">
