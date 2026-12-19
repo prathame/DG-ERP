@@ -1,10 +1,10 @@
 # Dhandho redesign checkpoint
 
-The local checkout is `/Users/apple/personal/DG-ERP` on branch `codex/billing-redesign`. The redesign and platform move are in `c5b0b786`. The latest verified implementation is `ce13cb7b`. At handoff, both implementation commits were local. An AI working from GitHub alone needs a checkout or transfer containing `ce13cb7b`. Run `git log -3 --oneline` and `git status --short --branch` before editing.
+The publication branch is `codex/platform-redesign`, based on main at `195d7885`. The redesign migration is `323cffb0` and its verified fixes are `f7ccb038`. The original implementation checkpoints remain on `codex/billing-redesign` as `c5b0b786` and `ce13cb7b`. The publication branch has the same implementation, with main's native tab additions consolidated into the migrated paths. Run `git log -5 --oneline` and `git status --short --branch` before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho billing app redesign from commit `ce13cb7b` on `codex/billing-redesign`. Read `docs/REDESIGN-HANDOFF.md`. The landing page and login film are approved. Start in an authenticated test company and follow one invoice through line entry, GST calculation, save, reload, print and payment. Compare amounts and outstanding balances at each step. Start with the web workflow, then check desktop and mobile, including offline recovery. Fix issues you reproduce, preserve tenant permissions and accounting rules, and record exactly which platforms and steps you verified. Continue the remaining screen reviews from there.
+> Continue the Dhandho billing app redesign from the latest commit on `codex/platform-redesign`. Read `docs/REDESIGN-HANDOFF.md`. The landing page and login film are approved. Start in an authenticated test company and follow one invoice through line entry, GST calculation, save, reload, print and payment. Compare amounts and outstanding balances at each step. Start with the web workflow, then check desktop and mobile, including offline recovery. Fix issues you reproduce, preserve tenant permissions and accounting rules, and record exactly which platforms and steps you verified. Continue the remaining screen reviews from there.
 
 ## Implemented
 
