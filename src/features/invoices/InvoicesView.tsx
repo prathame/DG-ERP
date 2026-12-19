@@ -1037,8 +1037,6 @@ export function InvoicesView({
                 icon={<FileText />}
                 title={customerFilter ? t('invoices.noMatching') : t('invoices.noInvoicesYet')}
                 subtitle={customerFilter ? t('invoices.noMatching') : t('invoices.emptySubtitle')}
-                actionLabel={canEdit ? t('invoices.newInvoice') : undefined}
-                onAction={canEdit ? () => setCreateOpen(true) : undefined}
               />
             </div>
             <div className="hidden sm:block bg-white rounded-2xl border border-gray-100 shadow-sm p-12 text-center">

@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import { existsSync } from 'node:fs';
 import { defineConfig, loadEnv, type PluginOption } from 'vite';
 
 export default defineConfig(({ mode }) => {
@@ -26,28 +27,12 @@ export default defineConfig(({ mode }) => {
     name: 'dg-shared-ts-resolve',
     enforce: 'pre',
     resolveId(source, importer) {
-      // Relative imports between shared/ modules (e.g. ./tabPresets from shared/mobileFeatures.ts)
-      if (importer && importer.includes('/shared/') && source.startsWith('./')) {
-        const filename = source.replace('./', '').replace(/\.js$/, '');
-        const sharedFiles = [
-          'mobileFeatures',
-          'tabPresets',
-          'metal',
-          'hospPricing',
-          'hospAnalytics',
-          'hotelMasters',
-          'billUnits',
-        ];
-        if (sharedFiles.includes(filename)) {
-          return path.resolve(__dirname, `shared/${filename}.ts`);
-        }
-      }
-      // Direct shared/* imports (e.g. shared/tabPresets or shared/tabPresets.js)
-      const m = source.match(
-        /(?:^|[/.])shared\/(mobileFeatures|tabPresets|metal|hospPricing|hospAnalytics|hotelMasters|billUnits)(?:\.js)?$/,
-      );
-      if (!m) return null;
-      return path.resolve(__dirname, `shared/${m[1]}.ts`);
+      if (!importer || !source.startsWith('.')) return null;
+      const target = path.resolve(path.dirname(importer), source.replace(/\.js$/, ''));
+      const roots = ['shared', 'packages/domain'];
+      if (!roots.some(root => target.startsWith(path.resolve(__dirname, root) + path.sep))) return null;
+      const tsFile = target + '.ts';
+      return existsSync(tsFile) ? tsFile : null;
     },
   };
   plugins.unshift(sharedTsResolve);

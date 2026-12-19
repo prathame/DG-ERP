@@ -23,6 +23,7 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.navigation.NavigationBarView;
 
 import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -58,7 +59,7 @@ public final class DhandhoNativeTabsPlugin extends Plugin {
             itemIds.clear();
             for (int index = 0; index < Math.min(items.length(), 5); index++) {
                 try {
-                    JSObject item = items.getJSONObject(index);
+                    JSONObject item = items.getJSONObject(index);
                     if (item == null) continue;
                     String id = item.getString("id");
                     String label = item.getString("label");
