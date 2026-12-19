@@ -6,6 +6,7 @@ import { formControlClass } from './FormSection';
 export type LineItemCardField = {
   key: string;
   label: string;
+  controlId?: string;
   /** Full-width row (product select, description) */
   wide?: boolean;
   node: ReactNode;
@@ -69,7 +70,9 @@ export function LineItemCard({
         <div className="p-3 grid grid-cols-2 gap-3">
           {fields.map(f => (
             <div key={f.key} className={cn('min-w-0', f.wide && 'col-span-2')}>
-              <label className="text-[10px] font-bold text-gray-400 uppercase block mb-1">{f.label}</label>
+              <label htmlFor={f.controlId} className="text-[10px] font-bold text-gray-400 uppercase block mb-1">
+                {f.label}
+              </label>
               {f.node}
             </div>
           ))}

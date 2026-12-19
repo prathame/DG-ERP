@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Plus,
@@ -1602,8 +1602,11 @@ export function InvoicesView({
             className="space-y-3"
           >
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">{t('finance.amount')} (₹)</label>
+              <label htmlFor="invoice-payment-amount" className="block text-xs font-medium text-gray-600 mb-1">
+                {t('finance.amount')} (₹)
+              </label>
               <input
+                id="invoice-payment-amount"
                 type="number"
                 min="0.01"
                 step="0.01"
@@ -1615,8 +1618,11 @@ export function InvoicesView({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">{t('finance.paymentDate')}</label>
+                <label htmlFor="invoice-payment-date" className="block text-xs font-medium text-gray-600 mb-1">
+                  {t('finance.paymentDate')}
+                </label>
                 <input
+                  id="invoice-payment-date"
                   type="date"
                   value={payForm.paymentDate}
                   onChange={e => setPayForm({ ...payForm, paymentDate: e.target.value })}
@@ -1624,8 +1630,11 @@ export function InvoicesView({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">{t('finance.paymentMethod')}</label>
+                <label htmlFor="invoice-payment-method" className="block text-xs font-medium text-gray-600 mb-1">
+                  {t('finance.paymentMethod')}
+                </label>
                 <select
+                  id="invoice-payment-method"
                   value={payForm.paymentMethod}
                   onChange={e => setPayForm({ ...payForm, paymentMethod: e.target.value })}
                   className={formControlClass}
@@ -1639,8 +1648,11 @@ export function InvoicesView({
               </div>
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">{t('finance.reference')}</label>
+              <label htmlFor="invoice-payment-reference" className="block text-xs font-medium text-gray-600 mb-1">
+                {t('finance.reference')}
+              </label>
               <input
+                id="invoice-payment-reference"
                 type="text"
                 value={payForm.referenceNumber}
                 onChange={e => setPayForm({ ...payForm, referenceNumber: e.target.value })}
@@ -1649,8 +1661,11 @@ export function InvoicesView({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">{t('finance.notes')}</label>
+              <label htmlFor="invoice-payment-notes" className="block text-xs font-medium text-gray-600 mb-1">
+                {t('finance.notes')}
+              </label>
               <input
+                id="invoice-payment-notes"
                 type="text"
                 value={payForm.notes}
                 onChange={e => setPayForm({ ...payForm, notes: e.target.value })}
@@ -2259,6 +2274,7 @@ export function CreateInvoiceModal({
       );
     });
 
+  const lineFieldPrefix = useId();
   const renderLineItemFields = (row: InvoiceLineRow, idx: number): LineItemCardField[] => {
     const catalogPrice =
       row.productId && products.find(p => p.id === row.productId)
@@ -2274,9 +2290,11 @@ export function CreateInvoiceModal({
         key: 'product',
         label: serviceProductUx ? 'Price List item' : 'Product',
         wide: true as const,
+        controlId: `${lineFieldPrefix}-${idx}-product`,
         node: (
           <>
             <select
+              id={`${lineFieldPrefix}-${idx}-product`}
               value={row.productId}
               onChange={e => applyCatalogItem(idx, e.target.value)}
               className={formControlClass}
@@ -2306,8 +2324,10 @@ export function CreateInvoiceModal({
         key: 'description',
         label: serviceProductUx ? 'Item name' : 'Description',
         wide: true as const,
+        controlId: `${lineFieldPrefix}-${idx}-description`,
         node: (
           <input
+            id={`${lineFieldPrefix}-${idx}-description`}
             value={row.description}
             onChange={e => setRows(rows.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))}
             className={formControlClass}
@@ -2320,8 +2340,10 @@ export function CreateInvoiceModal({
       fields.push({
         key: 'hsn',
         label: 'HSN/SAC',
+        controlId: `${lineFieldPrefix}-${idx}-hsn`,
         node: (
           <input
+            id={`${lineFieldPrefix}-${idx}-hsn`}
             value={row.hsnSac}
             onChange={e => {
               const v = e.target.value;
@@ -2348,8 +2370,10 @@ export function CreateInvoiceModal({
       {
         key: 'qty',
         label: 'Quantity',
+        controlId: `${lineFieldPrefix}-${idx}-qty`,
         node: (
           <input
+            id={`${lineFieldPrefix}-${idx}-qty`}
             type="number"
             min={0.001}
             step="any"
@@ -2368,8 +2392,10 @@ export function CreateInvoiceModal({
       {
         key: 'rate',
         label: 'Rate',
+        controlId: `${lineFieldPrefix}-${idx}-rate`,
         node: (
           <input
+            id={`${lineFieldPrefix}-${idx}-rate`}
             type="number"
             min={0}
             inputMode="decimal"
@@ -2384,8 +2410,10 @@ export function CreateInvoiceModal({
       {
         key: 'disc',
         label: 'Discount %',
+        controlId: `${lineFieldPrefix}-${idx}-disc`,
         node: (
           <input
+            id={`${lineFieldPrefix}-${idx}-disc`}
             type="number"
             min={0}
             max={100}
@@ -2413,8 +2441,10 @@ export function CreateInvoiceModal({
       fields.push({
         key: 'gst',
         label: 'GST %',
+        controlId: `${lineFieldPrefix}-${idx}-gst`,
         node: (
           <input
+            id={`${lineFieldPrefix}-${idx}-gst`}
             type="number"
             min={0}
             max={40}

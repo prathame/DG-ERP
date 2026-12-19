@@ -1889,7 +1889,8 @@ export async function handleLocalApiRequest(
             b.notes ?? null,
             b.terms ?? null,
             b.invoiceDate ?? b.invoice_date ?? new Date().toISOString().slice(0, 10),
-            b.dueDate ?? null,
+            // Date inputs submit an empty string when the optional date is cleared.
+            b.dueDate === '' ? null : (b.dueDate ?? null),
             taxCgst,
             taxSgst,
             taxIgst,
@@ -2029,7 +2030,8 @@ export async function handleLocalApiRequest(
       const customerGstin = (b.customerGstin as string) || null;
       const interstate = gstEnabled ? isInterstateSupply(sellerGstin, customerGstin) : false;
       const { taxCgst, taxSgst, taxIgst } = splitGstTax(built.taxTotal, interstate);
-      const invDate = String(b.invoiceDate ?? b.invoice_date ?? current.invoice_date ?? '').slice(0, 10);
+      const rawInvDate = b.invoiceDate ?? b.invoice_date ?? current.invoice_date;
+      const invDate = rawInvDate instanceof Date ? rawInvDate.toISOString().slice(0, 10) : String(rawInvDate ?? '').slice(0, 10);
 
       await localQuery(
         `UPDATE standalone_invoices SET
@@ -2053,7 +2055,7 @@ export async function handleLocalApiRequest(
           b.notes !== undefined ? b.notes : current.notes,
           b.terms !== undefined ? b.terms : current.terms,
           invDate || current.invoice_date,
-          b.dueDate !== undefined ? b.dueDate : current.due_date,
+          b.dueDate === '' ? null : b.dueDate !== undefined ? b.dueDate : current.due_date,
           taxCgst,
           taxSgst,
           taxIgst,

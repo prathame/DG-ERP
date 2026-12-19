@@ -1,6 +1,6 @@
 /**
  * Offline service-mobile web smoke (dist-service-mobile + PGlite in browser).
- * Mocks cloud license APIs; exercises activate → provision → client → invoice modal.
+ * Mocks cloud license APIs; exercises activate → provision → client → invoice → payment.
  *
  * Prereq: npm run build:service-mobile (webServer starts preview only).
  */
@@ -85,7 +85,9 @@ test.describe('offline service-mobile smoke', () => {
     await expect(page.getByText('E2E Service Co')).toBeVisible();
   });
 
-  test('activate → provision → client → invoice modal', async ({ page }) => {
+  test('activate → provision → client → invoice → payment', async ({ page }) => {
+    await page.addLocatorHandler(page.getByRole('dialog', { name: 'Install app' }), async dialog => dialog.getByRole('button', { name: 'Not now' }).click());
+
     // "Masters"/"Invoice" also exist in an off-screen desktop-style sidebar in the DOM —
     // scope to the phone shell's bottom nav (aria-label="Primary") to avoid strict-mode
     // violations from matching both.
@@ -116,7 +118,7 @@ test.describe('offline service-mobile smoke', () => {
     await expect(page.getByText('Clients & rates')).toBeVisible({ timeout: 30_000 });
 
     const addClient = page.getByRole('button', { name: /Add Client/i });
-    if (await addClient.isVisible().catch(() => false)) {
+    if (await addClient.waitFor({ state: 'visible', timeout: 30_000 }).then(() => true).catch(() => false)) {
       await addClient.click();
     } else {
       await page.getByRole('button', { name: 'Clients' }).click();
@@ -136,6 +138,50 @@ test.describe('offline service-mobile smoke', () => {
 
     await bottomNav().getByRole('button', { name: 'Invoice' }).click();
     await page.getByRole('button', { name: /New Invoice/i }).click();
-    await expect(page.getByRole('dialog', { name: 'New Invoice' })).toBeVisible({ timeout: 20_000 });
+    const invoice = page.getByRole('dialog', { name: 'New Invoice' });
+    await expect(invoice).toBeVisible({ timeout: 20_000 });
+    await invoice.getByPlaceholder('Type client name…').fill('E2E Test Client');
+    await page.getByRole('button', { name: /E2E Test Client.*9876543210/ }).click();
+    await invoice.getByRole('button', { name: 'Next', exact: true }).click();
+    await invoice.getByLabel('Item name', { exact: true }).fill('Consulting session');
+    await invoice.getByLabel('Quantity', { exact: true }).fill('2');
+    await invoice.getByLabel('Rate', { exact: true }).fill('500');
+    await invoice.getByLabel('Discount %', { exact: true }).fill('10');
+    await invoice.getByRole('button', { name: 'Next', exact: true }).click();
+    // Service companies start with GST disabled: 2 × 500 less 10% = 900.
+    await expect(invoice.getByText('₹900', { exact: true }).filter({ visible: true })).toBeVisible();
+    await invoice.getByRole('button', { name: 'Create & Send', exact: true }).click();
+    const created = page.getByRole('dialog', { name: 'Invoice Created' });
+    await expect(created.getByText(/is ready/)).toBeVisible();
+    await expect(created.getByText('E2E Test Client · ₹900')).toBeVisible();
+    await created.getByRole('button', { name: 'Print', exact: true }).click();
+    const preview = page.getByRole('dialog', { name: 'Print preview', exact: true });
+    await expect(preview).toBeVisible();
+    const printBody = page.frameLocator('iframe[title="Print preview"]').locator('body');
+    await expect(printBody).toContainText('E2E Test Client');
+    await expect(printBody).toContainText('Consulting session');
+    await expect(printBody).toContainText('900');
+    await preview.getByRole('button', { name: 'Close', exact: true }).click();
+    await created.getByRole('button', { name: 'Done', exact: true }).click();
+
+    const bill = () => page.getByRole('button', { name: /E2E Test Client.*₹900/ });
+    await expect(bill()).toContainText('Balance due ₹900');
+    await page.getByRole('button', { name: 'Record Payment', exact: true }).filter({ visible: true }).click();
+    const payment = page.getByRole('dialog', { name: 'Record Payment' });
+    await payment.getByLabel('Amount (₹)', { exact: true }).fill('400');
+    await payment.getByRole('button', { name: 'Record Payment', exact: true }).click();
+    await expect(payment).toBeHidden();
+    await expect(bill()).toContainText('Balance due ₹500');
+
+    // Reload the local database, not only React state, before checking the remaining balance.
+    await page.reload();
+    await bottomNav().getByRole('button', { name: 'Invoice', exact: true }).click();
+    await expect(bill()).toContainText('Balance due ₹500');
+    await page.getByRole('button', { name: 'Record Payment', exact: true }).filter({ visible: true }).click();
+    await expect(payment.getByLabel('Amount (₹)', { exact: true })).toHaveValue('500');
+    await payment.getByRole('button', { name: 'Record Payment', exact: true }).click();
+    await expect(payment).toBeHidden();
+    await expect(bill()).toContainText(/paid/i);
+    await expect(bill()).not.toContainText('Balance due');
   });
 });
