@@ -5,10 +5,10 @@
  */
 import React from 'react';
 import { BarChart3, Download, Search, type LucideIcon } from 'lucide-react';
-import { cn } from '../../lib/utils';
-import { PeriodPresetChips, type PeriodPresetChip, FinancialYearSelect } from '../../components/ui';
-import type { ReportingPeriodPreset } from '../../lib/reportingPeriod';
-import { AccountsHelpButton } from './AccountsGuideModal';
+import { cn } from '../../../../../src/lib/utils';
+import { PeriodPresetChips, type PeriodPresetChip, FinancialYearSelect } from '../../../../../src/components/ui';
+import type { ReportingPeriodPreset } from '../../../../../src/lib/reportingPeriod';
+import { AccountsHelpButton } from '../../../../../src/features/accounts/AccountsGuideModal';
 
 export type MobileAccountChip = {
   key: string;

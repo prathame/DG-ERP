@@ -46,8 +46,11 @@ import { isDesktopGlassUi } from '../../lib/desktopGlass';
 import { isMobileAppShell } from '../../lib/mobileAppShell';
 import { isServicePhoneUx } from '../../platforms/service-cloud/mode';
 import { localDateISO } from '../../lib/reportingPeriod';
-import { DesktopVendorFinance } from './DesktopVendorFinance';
-import { MobileVendorFinance, type MobileFinanceChip } from './MobileVendorFinance';
+import { DesktopVendorFinance } from '../../../apps/desktop/src/features/finance/DesktopVendorFinance';
+import {
+  MobileVendorFinance,
+  type MobileFinanceChip,
+} from '../../../apps/mobile/src/features/finance/MobileVendorFinance';
 import { consumeAnalyticsDeepLink } from '../../lib/analyticsDeepLink';
 
 function esc(t: unknown): string {

@@ -15,10 +15,10 @@ import {
   Plus,
   Truck,
 } from 'lucide-react';
-import { cn, formatDate } from '../../lib/utils';
-import { PaidBadge, isBillFullyPaid } from '../../components/ui';
-import type { DistributionBatch } from '../../api';
-import { deliveryDocKind, deliveryDocLabel, deliveryDocNos } from '../../lib/deliveryDocKind';
+import { cn, formatDate } from '../../../../../src/lib/utils';
+import { PaidBadge, isBillFullyPaid } from '../../../../../src/components/ui';
+import type { DistributionBatch } from '../../../../../src/api';
+import { deliveryDocKind, deliveryDocLabel, deliveryDocNos } from '../../../../../src/lib/deliveryDocKind';
 
 const fmt = (n: number) => `₹${Number(n).toLocaleString('en-IN')}`;
 

@@ -1,0 +1,183 @@
+import { WebBillingDocumentList } from '../../../apps/web/features/billing/WebBillingDocumentList';
+import { DesktopBillingDocumentList } from '../../../apps/desktop/src/features/billing/DesktopBillingDocumentList';
+import { MobileBillingDocumentList } from '../../../apps/mobile/src/features/billing/MobileBillingDocumentList';
+import { WebSalesWorkspace } from '../../../apps/web/features/sales/WebSalesWorkspace';
+import { DesktopSalesWorkspace } from '../../../apps/desktop/src/features/sales/DesktopSalesWorkspace';
+import { MobileSalesWorkspace } from '../../../apps/mobile/src/features/sales/MobileSalesWorkspace';
+import type { BillingDocumentRow } from '../../../packages/design/billingDocuments';
+import { WebMastersHub } from '../../../apps/web/features/masters/WebMastersHub';
+import { LanguageProvider } from '../../../src/i18n';
+import React, { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { WebInventoryPanel } from '../../../apps/web/features/inventory/WebInventoryPanel';
+import { WebSettingsNavigation } from '../../../apps/web/features/settings/WebSettingsNavigation';
+import { MobileFab } from '../../../src/components/ui/MobileShell';
+import { Package, User } from 'lucide-react';
+import type { InventoryPanelProps, StockFilter } from '../../../packages/design/inventory';
+import type { SettingsTabId } from '../../../packages/design/settings';
+import '../../../src/index.css';
+import '../../../packages/design/workspace.css';
+
+const columns = ['price', 'total', 'admin', 'vendors', 'sold'].map(key => ({ key, label: key }));
+const params = new URLSearchParams(location.search);
+if (params.has('dark')) document.documentElement.classList.add('dark');
+function Fixture() {
+  const [event, setEvent] = useState('');
+  const [hideFirst, setHideFirst] = useState(false);
+  const [search, setSearch] = useState('');
+  const [stock, setStock] = useState<StockFilter>('all');
+  const [visible, setVisible] = useState(new Set(columns.map(c => c.key)));
+  const [tab, setTab] = useState<SettingsTabId>('personal');
+  const props: InventoryPanelProps = {
+    title: 'Inventory',
+    products: [
+      {
+        id: 'p1',
+        name: 'Copper fittings',
+        barcode: '890000000001',
+        warrantyMonths: 0,
+        price: 118,
+        gstRate: 18,
+        priceIncludesGst: true,
+        stock: 24,
+        packSize: 12,
+        packName: 'Box',
+        withVendors: 5,
+        soldCount: 3,
+      },
+      { id: 'p2', name: 'Service kit', warrantyMonths: 0, price: 500, stock: 0 },
+    ].filter(p => `${p.name} ${p.barcode || ''}`.toLowerCase().includes(search.toLowerCase())),
+    loading: false,
+    canEdit: !params.has('readonly'),
+    inventoryTrackingEnabled: true,
+    barcodeSystemEnabled: true,
+    metalMode: true,
+    barcodeSearch: search,
+    onBarcodeSearch: setSearch,
+    stockFilter: stock,
+    onStockFilter: setStock,
+    sortBy: 'name',
+    sortOrder: 'asc',
+    onToggleSort: field => setEvent(`sort:${field}`),
+    colVisible: visible,
+    colShow: key => visible.has(key),
+    colToggle: key =>
+      setVisible(old => {
+        const next = new Set(old);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      }),
+    invCols: columns,
+    onExport: () => setEvent('export'),
+    onDeleteAll: () => setEvent('delete-all'),
+    onImportCsv: () => setEvent('import'),
+    onMetalIntake: () => setEvent('metal'),
+    onAddProduct: () => setEvent('create'),
+    onBarcodeDetails: p => setEvent(`barcode:${p.id}`),
+    onAddStock: p => setEvent(`stock:${p.id}`),
+    onEdit: p => setEvent(`edit:${p.id}`),
+    onDelete: p => setEvent(`delete:${p.id}`),
+    onToggleGst: p => setEvent(`gst:${p.id}`),
+  };
+  if (params.has('billing')) {
+    const kind = params.has('quotation') ? 'quotation' : 'invoice';
+    const rows: BillingDocumentRow[] = ['First Client', 'Second Client']
+      .map((party, index) => ({
+        id: String(index),
+        number: `${kind === 'quotation' ? 'Q' : 'INV'}-00${index + 1}`,
+        party,
+        date: '19 Dec 2026',
+        dueDate: '31 Dec 2026',
+        total: '₹900',
+        balance: '₹500',
+        showBalance: kind === 'invoice',
+        overdue: false,
+        status: <span>Sent</span>,
+        onOpen: () => setEvent(`open:${index}`),
+        actions: [
+          {
+            id: 'pay',
+            label: kind === 'quotation' ? 'Print quotation' : 'Record Payment',
+            primary: true,
+            onSelect: () => setEvent(`action:${index}`),
+          },
+          { id: 'share', label: 'Share document', disabled: true, onSelect: () => setEvent('unexpected') },
+        ],
+      }))
+      .filter((_, index) => !hideFirst || index > 0);
+    const List =
+      params.get('billing') === 'desktop'
+        ? DesktopBillingDocumentList
+        : params.get('billing') === 'mobile'
+          ? MobileBillingDocumentList
+          : WebBillingDocumentList;
+    return (
+      <main style={{ padding: 24 }}>
+        <List kind={kind} rows={rows} emptyTitle="No documents" emptyDescription="Create your first document." />
+        <button type="button" onClick={() => setHideFirst(true)}>
+          Hide first document
+        </button>
+        <output aria-label="Last action">{event}</output>
+      </main>
+    );
+  }
+  if (params.has('sales')) {
+    const Workspace =
+      params.get('sales') === 'mobile'
+        ? MobileSalesWorkspace
+        : params.get('sales') === 'desktop'
+          ? DesktopSalesWorkspace
+          : WebSalesWorkspace;
+    return (
+      <main style={{ padding: 24 }}>
+        <Workspace
+          title="Sales"
+          notice="Test company"
+          historyCount={2}
+          entry={
+            <div>
+              <label>
+                Customer name
+                <input defaultValue="" />
+              </label>
+            </div>
+          }
+          history={<div>Two completed sales</div>}
+        />
+      </main>
+    );
+  }
+  if (params.has('masters'))
+    return (
+      <LanguageProvider>
+        <main style={{ padding: 24 }}>
+          <WebMastersHub
+            masters={[
+              { id: 'item', name: 'Products', count: 2, icon: Package },
+              { id: 'customer', name: 'Customers', count: 1, icon: User },
+            ]}
+            onOpen={id => setEvent(id)}
+          />
+          <output aria-label="Last action">{event}</output>
+        </main>
+      </LanguageProvider>
+    );
+  return (
+    <main style={{ padding: 24, minHeight: '100vh', background: 'var(--workspace-canvas)' }}>
+      <WebInventoryPanel {...props} />
+      <WebSettingsNavigation
+        tabs={[
+          { id: 'personal', label: 'Personal', icon: User },
+          { id: 'company', label: 'Company', icon: Package },
+          { id: 'users', label: 'Users', icon: User, hidden: true },
+        ]}
+        activeTab={tab}
+        onTabChange={setTab}
+      />
+      <output aria-label="Last action">{event}</output>
+      {params.has('mobile') && <MobileFab label="New record" onClick={() => setEvent('mobile-create')} />}
+    </main>
+  );
+}
+createRoot(document.getElementById('root')!).render(<Fixture />);

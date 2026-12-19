@@ -48,12 +48,12 @@ import { useEscapeKey } from '../../lib/useEscapeKey';
 import { session } from '../../lib/session';
 import { useConfirm } from '../../hooks/useConfirm';
 import { CreateDistributionModal } from './CreateDistributionModal';
-import { DesktopDistributionPanel } from './DesktopDistributionPanel';
+import { DesktopDistributionPanel } from '../../../apps/desktop/src/features/distribution/DesktopDistributionPanel';
 import {
   DesktopBatchDetailGlass,
   DesktopProductBarcodeGlass,
   DesktopVendorSummaryGlass,
-} from './DesktopDistributionDetails';
+} from '../../../apps/desktop/src/features/distribution/DesktopDistributionDetails';
 import { isDesktopGlassUi } from '../../lib/desktopGlass';
 import {
   DEFAULT_REMINDER_SETTINGS,

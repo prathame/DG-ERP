@@ -1,3 +1,5 @@
+import { WebMastersHub } from '../../../apps/web/features/masters/WebMastersHub';
+import { isElectronAppShell } from '../../lib/mobileAppShell';
 import React, { useState, useEffect, lazy, Suspense, Fragment } from 'react';
 import { motion } from 'motion/react';
 import {
@@ -27,8 +29,8 @@ import type { Tab, Vendor, Customer, Bank, Product } from '../../types';
 import { LoadingSpinner, MobilePillTabs, MobileListRow, MobileFab, MobileEmptyState } from '../../components/ui';
 import { useEscapeKey } from '../../lib/useEscapeKey';
 import { asMasterCount } from '../../lib/masterCount';
-import { DesktopMastersHub } from './DesktopMastersHub';
-import { MobileMastersHub } from './MobileMastersHub';
+import { DesktopMastersHub } from '../../../apps/desktop/src/features/masters/DesktopMastersHub';
+import { MobileMastersHub } from '../../../apps/mobile/src/features/masters/MobileMastersHub';
 import {
   filterMastersForBusinessType,
   isHotelRestaurantBusiness,
@@ -548,9 +550,10 @@ export function MastersView({
       </Suspense>
     );
   if (desktopGlass) {
+    const MastersHub = isElectronAppShell() ? DesktopMastersHub : WebMastersHub;
     return (
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
-        <DesktopMastersHub masters={masters} onOpen={handleMasterClick} />
+        <MastersHub masters={masters} onOpen={handleMasterClick} />
       </motion.div>
     );
   }

@@ -3,11 +3,11 @@
  */
 import React from 'react';
 import { Plus, type LucideIcon } from 'lucide-react';
-import type { MasterType } from './MastersView';
-import { useTranslation } from '../../i18n';
-import { useBusinessConfig } from '../../lib/businessTypeConfig';
-import { isServiceProductUx } from '../../platforms/service-cloud/mode';
-import { asMasterCount, openMasterCta } from '../../lib/masterCount';
+import type { MasterType } from '../../../../../src/features/masters/MastersView';
+import { useTranslation } from '../../../../../src/i18n';
+import { useBusinessConfig } from '../../../../../src/lib/businessTypeConfig';
+import { isServiceProductUx } from '../../../../../src/platforms/service-cloud/mode';
+import { asMasterCount, openMasterCta } from '../../../../../src/lib/masterCount';
 
 export type DesktopMasterCard = {
   id: MasterType;

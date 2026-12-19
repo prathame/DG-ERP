@@ -57,8 +57,8 @@ import {
 } from '../../../shared/billUnits';
 import { useTranslation } from '../../i18n';
 import { tb } from '../../i18n/businessLabels';
-import { DesktopAccountsPanel } from './DesktopAccountsPanel';
-import { MobileAccountsPanel } from './MobileAccountsPanel';
+import { DesktopAccountsPanel } from '../../../apps/desktop/src/features/accounts/DesktopAccountsPanel';
+import { MobileAccountsPanel } from '../../../apps/mobile/src/features/accounts/MobileAccountsPanel';
 import {
   applyFinancialYear,
   applyReportingPreset,

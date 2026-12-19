@@ -86,7 +86,9 @@ test.describe('offline service-mobile smoke', () => {
   });
 
   test('activate → provision → client → invoice → payment', async ({ page }) => {
-    await page.addLocatorHandler(page.getByRole('dialog', { name: 'Install app' }), async dialog => dialog.getByRole('button', { name: 'Not now' }).click());
+    await page.addLocatorHandler(page.getByRole('dialog', { name: 'Install app' }), async dialog =>
+      dialog.getByRole('button', { name: 'Not now' }).click(),
+    );
 
     // "Masters"/"Invoice" also exist in an off-screen desktop-style sidebar in the DOM —
     // scope to the phone shell's bottom nav (aria-label="Primary") to avoid strict-mode
@@ -118,7 +120,12 @@ test.describe('offline service-mobile smoke', () => {
     await expect(page.getByText('Clients & rates')).toBeVisible({ timeout: 30_000 });
 
     const addClient = page.getByRole('button', { name: /Add Client/i });
-    if (await addClient.waitFor({ state: 'visible', timeout: 30_000 }).then(() => true).catch(() => false)) {
+    if (
+      await addClient
+        .waitFor({ state: 'visible', timeout: 30_000 })
+        .then(() => true)
+        .catch(() => false)
+    ) {
       await addClient.click();
     } else {
       await page.getByRole('button', { name: 'Clients' }).click();
@@ -183,5 +190,8 @@ test.describe('offline service-mobile smoke', () => {
     await expect(payment).toBeHidden();
     await expect(bill()).toContainText(/paid/i);
     await expect(bill()).not.toContainText('Balance due');
+    await bottomNav().getByRole('button', { name: 'Quotes', exact: true }).click();
+    await page.getByRole('button', { name: /New Quote/i }).click();
+    await expect(page.getByRole('dialog', { name: 'New Quotation' })).toBeVisible();
   });
 });

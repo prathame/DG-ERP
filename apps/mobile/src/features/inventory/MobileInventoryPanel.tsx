@@ -15,12 +15,12 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { cn } from '../../lib/utils';
-import type { Product } from '../../types';
-import { LoadingSpinner } from '../../components/ui';
-import type { StockFilter } from './DesktopInventoryPanel';
-import { ProductThumb } from './ProductThumb';
-import { packUnitWord, stockUnitLabel } from '../../../shared/qtyStock';
+import { cn } from '../../../../../src/lib/utils';
+import type { Product } from '../../../../../src/types';
+import { LoadingSpinner } from '../../../../../src/components/ui';
+import type { StockFilter } from '../../../../../packages/design/inventory';
+import { ProductThumb } from '../../../../../src/features/inventory/ProductThumb';
+import { packUnitWord, stockUnitLabel } from '../../../../../shared/qtyStock';
 
 type SortKey = 'name' | 'price' | 'stock';
 

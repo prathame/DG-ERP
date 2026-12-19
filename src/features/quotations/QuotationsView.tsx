@@ -1,4 +1,9 @@
-import React, { useState, useEffect, useRef, Fragment } from 'react';
+import { MobileBillingDocumentList } from '../../../apps/mobile/src/features/billing/MobileBillingDocumentList';
+import { DesktopBillingDocumentList } from '../../../apps/desktop/src/features/billing/DesktopBillingDocumentList';
+import { WebBillingDocumentList } from '../../../apps/web/features/billing/WebBillingDocumentList';
+import { isElectronAppShell, isMobileAppShell } from '../../lib/mobileAppShell';
+import type { BillingDocumentRow, BillingDocumentAction } from '../../../packages/design/billingDocuments';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   FileText,
@@ -8,7 +13,6 @@ import {
   Send,
   MessageCircle,
   Check,
-  X,
   Trash2,
   ArrowRight,
   Download,
@@ -34,8 +38,6 @@ import {
   type LineItemCardField,
   MobilePillTabs,
   MobileFab,
-  MobileEmptyState,
-  MobileListRow,
   BillLineUnitLabel,
 } from '../../components/ui';
 import { useEscapeKey } from '../../lib/useEscapeKey';
@@ -731,6 +733,58 @@ export function QuotationsView({
   );
   const filtered = statusFilter === 'all' ? quotations : quotations.filter(q => q.status === statusFilter);
 
+  const QuotationList = isMobileAppShell()
+    ? MobileBillingDocumentList
+    : isElectronAppShell()
+      ? DesktopBillingDocumentList
+      : WebBillingDocumentList;
+  const documentRows: BillingDocumentRow[] = filtered.map(q => {
+    const actions: BillingDocumentAction[] = [
+      {
+        id: 'print',
+        label: offlinePdf ? t('common.downloadPdf') : 'Print quotation',
+        icon: offlinePdf ? <Download size={16} /> : <Printer size={16} />,
+        primary: true,
+        onSelect: () => void printQuotation(q),
+      },
+    ];
+    if (q.status === 'Draft')
+      actions.push({
+        id: 'edit',
+        label: 'Edit draft quotation',
+        icon: <Pencil size={16} />,
+        primary: true,
+        onSelect: () => void openEditDraft(q),
+      });
+    actions.push({
+      id: 'whatsapp',
+      label: 'Share quotation on WhatsApp',
+      icon: <MessageCircle size={16} />,
+      disabled: whatsappBusyId === q.id,
+      onSelect: () => void shareQuotationWhatsApp(q),
+    });
+    return {
+      id: q.id,
+      number: q.quotationNumber,
+      party: q.customerName || q.vendorName || 'No customer',
+      date: formatDate(q.quotationDate),
+      dueDate: q.validUntil ? formatDate(q.validUntil) : undefined,
+      total: `₹${q.total.toLocaleString('en-IN')}`,
+      balance: '',
+      showBalance: false,
+      overdue: false,
+      detail: `${q.items.length} item${q.items.length === 1 ? '' : 's'}`,
+      status: statusBadge(q.status),
+      actions,
+      onOpen: () => {
+        setSelectedId(q.id);
+        fetchApi<Quotation>(`/quotations/${q.id}`)
+          .then(setSelected)
+          .catch(err => toast(err.message, 'error'));
+      },
+    };
+  });
+
   const detailPane =
     selectedId && selected ? (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
@@ -1003,131 +1057,14 @@ export function QuotationsView({
         ))}
       </div>
 
-      {filtered.length === 0 ? (
-        <>
-          <div className="sm:hidden">
-            <MobileEmptyState
-              icon={<FileText />}
-              title={quotations.length === 0 ? t('quotations.noQuotationsYet') : t('quotations.noMatching')}
-              actionLabel={quotations.length === 0 ? t('quotations.newQuote') : undefined}
-              onAction={quotations.length === 0 ? openCreate : undefined}
-            />
-          </div>
-          <div className="hidden sm:block bg-white rounded-2xl border border-gray-100 shadow-sm p-12 text-center text-gray-400">
-            <FileText size={48} className="mx-auto mb-3 opacity-30" />
-            <p className="font-medium">
-              {quotations.length === 0 ? t('quotations.noQuotationsYet') : t('quotations.noMatching')}
-            </p>
-          </div>
-        </>
-      ) : (
-        <>
-          {/* Phone cards with Print / WhatsApp (same pattern as Invoices) */}
-          <div className="sm:hidden space-y-2">
-            {filtered.map(q => (
-              <Fragment key={q.id}>
-                <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-                  <MobileListRow
-                    icon={<FileText />}
-                    title={
-                      <span className="flex items-center gap-1.5 min-w-0">
-                        <span className="truncate">{q.quotationNumber}</span>
-                        {statusBadge(q.status)}
-                      </span>
-                    }
-                    subtitle={`${q.customerName || q.vendorName || 'No customer'} · ${formatDate(q.quotationDate)}`}
-                    trailing={`₹${q.total.toLocaleString('en-IN')}`}
-                    onClick={() => {
-                      setSelectedId(q.id);
-                      fetchApi<Quotation>(`/quotations/${q.id}`)
-                        .then(setSelected)
-                        .catch(err => toast(err.message, 'error'));
-                    }}
-                  />
-                  <div className="flex items-center justify-end gap-0.5 border-t border-gray-50 px-1.5 py-0.5">
-                    {q.status === 'Draft' && (
-                      <button
-                        type="button"
-                        onClick={() => openEditDraft(q)}
-                        className="p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-gray-600 hover:bg-gray-50 rounded-lg"
-                        title="Edit Draft"
-                        aria-label="Edit draft quotation"
-                      >
-                        <Pencil size={14} />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void printQuotation(q)}
-                      className="p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-brand hover:bg-orange-50 rounded-lg"
-                      title={offlinePdf ? t('common.downloadPdf') : 'Print / PDF'}
-                      aria-label={offlinePdf ? t('common.downloadPdf') : 'Print quotation'}
-                    >
-                      {offlinePdf ? <Download size={14} /> : <Printer size={14} />}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={whatsappBusyId === q.id}
-                      onClick={() => void shareQuotationWhatsApp(q)}
-                      className="p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-green-600 hover:bg-green-50 rounded-lg disabled:opacity-50"
-                      title="Share on WhatsApp"
-                      aria-label="Share quotation on WhatsApp"
-                    >
-                      <MessageCircle size={14} />
-                    </button>
-                  </div>
-                </div>
-              </Fragment>
-            ))}
-          </div>
+      <QuotationList
+        rows={documentRows}
+        kind="quotation"
+        emptyTitle={quotations.length === 0 ? t('quotations.noQuotationsYet') : t('quotations.noMatching')}
+        emptyDescription="Create a quotation or adjust the status filter to find an existing one."
+      />
 
-          {/* Desktop list */}
-          <div className="hidden sm:block bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden divide-y divide-gray-100">
-            {filtered.map(q => (
-              <div
-                key={q.id}
-                className="w-full px-6 py-4 text-left hover:bg-gray-50 flex items-center justify-between gap-4 transition-colors"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedId(q.id);
-                    fetchApi<Quotation>(`/quotations/${q.id}`)
-                      .then(setSelected)
-                      .catch(err => toast(err.message, 'error'));
-                  }}
-                  className="min-w-0 flex-1 text-left"
-                >
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <p className="font-bold">{q.quotationNumber}</p>
-                    {statusBadge(q.status)}
-                  </div>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {q.customerName || q.vendorName || 'No customer'} • {formatDate(q.quotationDate)} • {q.items.length}{' '}
-                    item{q.items.length !== 1 ? 's' : ''}
-                  </p>
-                </button>
-                <div className="flex items-center gap-2 shrink-0">
-                  {q.status === 'Draft' && (
-                    <button
-                      type="button"
-                      onClick={() => openEditDraft(q)}
-                      className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg"
-                      title="Edit Draft"
-                      aria-label="Edit draft quotation"
-                    >
-                      <Pencil size={16} />
-                    </button>
-                  )}
-                  <span className="text-sm font-bold text-brand">₹{q.total.toLocaleString('en-IN')}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-
-      {quotations.length > 0 && <MobileFab label="Quote" onClick={openCreate} />}
+      <MobileFab label={t('quotations.newQuote')} onClick={openCreate} />
     </motion.div>
   );
 

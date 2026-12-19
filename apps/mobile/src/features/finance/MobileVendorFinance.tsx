@@ -4,14 +4,20 @@
  */
 import React from 'react';
 import { ArrowLeft, MessageCircle, Plus, Search } from 'lucide-react';
-import { cn, formatDate } from '../../lib/utils';
-import { LoadingSpinner, PaidBadge, PartialBadge, isBillFullyPaid, isBillPartiallyPaid } from '../../components/ui';
-import { canSendPaymentReminder, type CompanyReminderSettings } from '../../lib/paymentReminders';
+import { cn, formatDate } from '../../../../../src/lib/utils';
+import {
+  LoadingSpinner,
+  PaidBadge,
+  PartialBadge,
+  isBillFullyPaid,
+  isBillPartiallyPaid,
+} from '../../../../../src/components/ui';
+import { canSendPaymentReminder, type CompanyReminderSettings } from '../../../../../src/lib/paymentReminders';
 import {
   isEmptyVendorFinanceRow,
-  type DesktopVendorDetail,
-  type DesktopVendorSummaryRow,
-} from './DesktopVendorFinance';
+  type VendorFinanceDetail,
+  type VendorSummaryRow,
+} from '../../../../../packages/design/vendorFinance';
 
 export type MobileFinanceChip = 'all' | 'unpaid' | 'paid';
 
@@ -34,7 +40,7 @@ type ReminderDue = {
 type Props = {
   isAdmin: boolean;
   loading: boolean;
-  summaryData: DesktopVendorSummaryRow[];
+  summaryData: VendorSummaryRow[];
   chip: MobileFinanceChip;
   onChip: (c: MobileFinanceChip) => void;
   finSearch: string;
@@ -44,7 +50,7 @@ type Props = {
   onPay: (vendorId: string) => void;
   onSendReminder: (v: ReminderDue) => void;
   /** Cap glass detail — when set, list is hidden */
-  detail: DesktopVendorDetail | null;
+  detail: VendorFinanceDetail | null;
   unpaidBatches: MobileUnpaidBatch[];
   batchesLoading: boolean;
   onBack: () => void;

@@ -25,7 +25,7 @@ import {
   Wallet,
   XCircle,
 } from 'lucide-react';
-import { cn, formatDate } from '../../lib/utils';
+import { cn, formatDate } from '../../../../../src/lib/utils';
 
 export type DesktopVerificationResult = {
   found: boolean;

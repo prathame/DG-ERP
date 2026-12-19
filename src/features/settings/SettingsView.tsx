@@ -1,3 +1,5 @@
+import { WebSettingsNavigation } from '../../../apps/web/features/settings/WebSettingsNavigation';
+import type { SettingsTab, SettingsTabId } from '../../../packages/design/settings';
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -44,7 +46,7 @@ import { isGstBillingEnabled, isServicePhoneBillUx } from '../../lib/billSetting
 import { bugReportFeedbackMessage, shareBugReport } from '../../lib/bugReport';
 import { reportActionBlocked, reportActionFailed } from '../../lib/reportActionFailure';
 import { isNativeCapacitor, saveDhandhoFile } from '../../lib/dhandhoFiles';
-import { isMobileAppShell, offersBugReportShare } from '../../lib/mobileAppShell';
+import { isMobileAppShell, isElectronAppShell, offersBugReportShare } from '../../lib/mobileAppShell';
 import {
   canChangeDesktopMode,
   desktopModeLabel,
@@ -82,8 +84,12 @@ import {
   resolveCadenceDays,
   type CompanyReminderSettings,
 } from '../../lib/paymentReminders';
-import { DesktopSettingsTabNav, type DesktopSettingsTab, type DesktopSettingsTabId } from './DesktopSettingsPanel';
-import { MobileSettingsHub, MobileSettingsSheetChrome, moduleBlurb } from './MobileSettingsHub';
+import { DesktopSettingsTabNav } from '../../../apps/desktop/src/features/settings/DesktopSettingsPanel';
+import {
+  MobileSettingsHub,
+  MobileSettingsSheetChrome,
+  moduleBlurb,
+} from '../../../apps/mobile/src/features/settings/MobileSettingsHub';
 import { GstApiGuidePanel } from './GstApiGuidePanel';
 import { GstComplianceRulesPanel } from '../../components/gst/GstComplianceRulesPanel';
 import { BarcodeLabelTemplatesSection } from './barcodeLabels/BarcodeLabelTemplatesSection';
@@ -1528,9 +1534,9 @@ export function SettingsView({
   // Bumped on every toggle click so the switches below re-read localStorage immediately.
   const [, setTabPrefsTick] = useState(0);
   const [, setNavPosTick] = useState(0);
-  const [desktopTab, setDesktopTab] = useState<DesktopSettingsTabId>('personal');
+  const [desktopTab, setDesktopTab] = useState<SettingsTabId>('personal');
   /** Cap phone module sheet (incl. service) — null = hub */
-  const [mobileSheet, setMobileSheet] = useState<DesktopSettingsTabId | null>(null);
+  const [mobileSheet, setMobileSheet] = useState<SettingsTabId | null>(null);
   useEffect(() => {
     if (!user) setMobileSheet(null);
   }, [user]);
@@ -1881,14 +1887,14 @@ export function SettingsView({
   // Desktop service: keep the GST Settings tab (same as manufacturer) so GSTIN is editable.
   const hideGstModule = serviceProductSettingsUx && !desktopGlass;
 
-  const showTab = (id: DesktopSettingsTabId | DesktopSettingsTabId[]) => {
+  const showTab = (id: SettingsTabId | SettingsTabId[]) => {
     const ids = Array.isArray(id) ? id : [id];
     if (desktopGlass) return ids.includes(desktopTab);
     if (capMobileSettings) return mobileSheet != null && ids.includes(mobileSheet);
     return true;
   };
 
-  const desktopTabs: DesktopSettingsTab[] = [
+  const desktopTabs: SettingsTab[] = [
     { id: 'personal', label: st('settings.personalInfoShort'), icon: User },
     // Company Details also hosts Appearance (dark mode / language / nav toggles) for everyone —
     // stays reachable for non-admins, but the company identity form inside is Admin-only (below).
@@ -1980,10 +1986,17 @@ export function SettingsView({
         </>
       ) : null}
 
-      <div className={cn(desktopGlass ? 'flex gap-8 items-start' : 'contents')}>
-        {desktopGlass && (
-          <DesktopSettingsTabNav tabs={desktopTabs} activeTab={desktopTab} onTabChange={setDesktopTab} />
+      <div
+        className={cn(
+          desktopGlass ? (isElectronAppShell() ? 'flex gap-8 items-start' : 'web-settings-layout') : 'contents',
         )}
+      >
+        {desktopGlass &&
+          (isElectronAppShell() ? (
+            <DesktopSettingsTabNav tabs={desktopTabs} activeTab={desktopTab} onTabChange={setDesktopTab} />
+          ) : (
+            <WebSettingsNavigation tabs={desktopTabs} activeTab={desktopTab} onTabChange={setDesktopTab} />
+          ))}
         <div
           className={cn(
             desktopGlass && 'flex-1 min-w-0 min-h-[560px] dg-glass-card rounded-2xl p-6 sm:p-8 space-y-6',

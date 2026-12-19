@@ -3,25 +3,10 @@
  * Cap / phone keep the long-scroll SettingsView tree (display:contents wrappers).
  */
 import React from 'react';
-import type { LucideIcon } from 'lucide-react';
-import { cn } from '../../lib/utils';
-import { useTranslation } from '../../i18n';
+import { cn } from '../../../../../src/lib/utils';
+import { useTranslation } from '../../../../../src/i18n';
 
-export type DesktopSettingsTabId =
-  'personal' | 'company' | 'gst' | 'bill' | 'whatsapp' | 'data' | 'preferences' | 'guide' | 'users';
-
-export type DesktopSettingsTab = {
-  id: DesktopSettingsTabId;
-  label: string;
-  icon: LucideIcon;
-  hidden?: boolean;
-};
-
-type NavProps = {
-  tabs: DesktopSettingsTab[];
-  activeTab: DesktopSettingsTabId;
-  onTabChange: (id: DesktopSettingsTabId) => void;
-};
+import type { SettingsNavigationProps as NavProps } from '../../../../../packages/design/settings';
 
 export function DesktopSettingsTabNav({ tabs, activeTab, onTabChange }: NavProps) {
   const visible = tabs.filter(t => !t.hidden);
