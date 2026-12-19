@@ -1,10 +1,11 @@
 # Dhandho redesign checkpoint
 
-The publication branch is `codex/platform-redesign`, based on main at `195d7885`. The redesign migration is `323cffb0` and its verified fixes are `f7ccb038`. The original implementation checkpoints remain on `codex/billing-redesign` as `c5b0b786` and `ce13cb7b`. The publication branch has the same implementation, with main's native tab additions consolidated into the migrated paths. Run `git log -5 --oneline` and `git status --short --branch` before editing.
+The redesign and invoice fixes are now on `main` (PRs #526 and #528). The current continuation branch is `codex/redesign-continuation`, created from `origin/main` at `189ee6ef` after fetching the latest changes. That baseline also includes macOS ad-hoc signing (#529), invoice barcode scanning (#530), product packet barcodes (#531), and fixed catalog rates during bill creation (#532). Do not resume from the older `codex/platform-redesign` branch.
 
+Local continuation checkout: `/private/tmp/dhandho-redesign-pr`. The original `/Users/apple/personal/DG-ERP` checkout is being used for other work; preserve its branch and changes. Run `git log -5 --oneline` and `git status --short --branch` before editing. Other AI tools have also updated this repository during this session, so always inspect live Git state before acting.
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho billing app redesign from the latest commit on `codex/platform-redesign`. Read `docs/REDESIGN-HANDOFF.md`. The landing page and login film are approved. Start in an authenticated test company and follow one invoice through line entry, GST calculation, save, reload, print and payment. Compare amounts and outstanding balances at each step. Start with the web workflow, then check desktop and mobile, including offline recovery. Fix issues you reproduce, preserve tenant permissions and accounting rules, and record exactly which platforms and steps you verified. Continue the remaining screen reviews from there.
+> Continue the Dhandho billing app redesign from the latest commit on `codex/redesign-continuation` (or current `main` if that branch has merged). Read `docs/REDESIGN-HANDOFF.md`. The landing page and login film are approved. The browser-hosted offline GST-off invoice/payment smoke passes. Next use a disposable authenticated test company to verify GST-on line entry, save/edit, reload, print and payment. Compare amounts and outstanding balances at each step. Start with the web workflow, then check desktop and mobile, including offline recovery. Fix issues you reproduce, preserve tenant permissions and accounting rules, and record exactly which platforms and steps you verified. Continue the remaining screen reviews from there.
 
 ## Implemented
 
@@ -18,7 +19,7 @@ The publication branch is `codex/platform-redesign`, based on main at `195d7885`
 
 - Electron TypeScript compilation followed by web, unified phone and offline builds passed with generated CommonJS files still present. The frontend resolver selects TypeScript in shared and domain modules. Type checking excludes generated bundles and native project output.
 - Capacitor sync, Android debug APK assembly and unsigned iOS simulator compilation passed. Physical-device interaction and release signing remain pending. Xcode reported a local CoreSimulator service version mismatch.
-- All three offline mobile Chrome smoke tests passed, including provisioning, sign-in, creating a client and opening the New Invoice dialog. The phone invoice screen now has one create action in its empty state.
+- At the original checkpoint, three offline mobile Chrome smoke tests passed through opening the invoice dialog. See the continuation verification below for the expanded scenario. The phone invoice screen has one create action in its empty state.
 - All 100 focused tests for GST rounding, access, bookkeeping, sync status and navigation preferences passed with a disposable PostgreSQL database.
 - Browser checks of the production homepage and yearly quote selection passed at 390px and 1366px widths.
 
@@ -26,7 +27,7 @@ The publication branch is `codex/platform-redesign`, based on main at `195d7885`
 
 Start with an authenticated review of the invoice workflow, from line entry and tax calculation through saving, printing and payment. Cover web, desktop and native phone layouts, keyboard and touch, both themes and offline recovery. Then review the remaining business modules, tenant and super-admin sessions, PWA installation and release packaging for macOS and Windows. Measure sign-in and dashboard startup on representative devices.
 
-The last mobile smoke assertion checks that the New Invoice dialog opens. Saving an invoice, generating its printout and applying a payment are the first outstanding checks. Use `src/features/invoices/InvoicesView.tsx` for the UI, `packages/api-client/index.ts` for transport, `apps/api/routes/invoices.ts` for cloud persistence, and `src/platforms/service-mobile/local/router.ts` for offline persistence. Use a disposable company and test database for financial writes.
+The mobile smoke test now exercises an invoice through creation, HTML print preview, partial payment, reload, and final payment. It uses a disposable local PGlite company and mocked licensing; it does not send an invoice to a real customer. The scenario is GST-off: quantity 2 × rate ₹500 less 10% discount = ₹900, a ₹400 payment leaves ₹500, and the final ₹500 payment marks it paid. Native print dialogs, downloaded PDF contents, cloud persistence, GST-on scenarios and physical-device offline recovery remain outstanding. Use `src/features/invoices/InvoicesView.tsx` for the UI, `packages/api-client/index.ts` for transport, `apps/api/routes/invoices.ts` for cloud persistence, and `src/platforms/service-mobile/local/router.ts` for offline persistence. Use a disposable company and test database for financial writes.
 
 ## Reproducing the previous checks
 
@@ -36,3 +37,20 @@ The last mobile smoke assertion checks that the New Invoice dialog opens. Saving
 - Preserve the unrelated untracked root image and research notes reported by Git. The checkout already contained these at handoff.
 
 Keep React, Electron, Capacitor and the existing API unless a concrete performance, security or maintenance benefit justifies a change. Preserve financial calculations, tenant authorization and offline behaviour.
+
+## Continuation changes already merged into main
+
+- Optional blank invoice due dates are stored as NULL in the offline create/edit routes instead of failing PostgreSQL date parsing. API contract coverage includes creating and clearing dates.
+- Offline mutations invalidate cached GET responses, allowing invoice payments to refresh outstanding amounts immediately.
+- Mobile invoice line fields and payment inputs have associated labels for assistive technology and label-based browser testing.
+- Vite's selected Capacitor build mode determines the startup shell without depending on an untracked `.env` file. Cloud API origin configuration is still needed for real connected builds; never copy private server secrets into Vite environment variables.
+
+## Continuation verification and resumption
+
+- Latest-main type checking and offline production build passed at baseline `189ee6ef`.
+- All three expanded offline Chrome smoke tests passed in 35.5 seconds on `189ee6ef`: onboarding, activation, and provisioning → client → invoice saving → HTML print preview → partial payment → reload → final payment. Browser viewport was 390 × 844. This verifies the browser-hosted offline stack, not a physical native device.
+- The most recent earlier PR check inspection showed core build, lint, unit tests, dependency audit, secret detection and XSS checks passing. Native packaging jobs were cancelled before execution; they were not compiler failures. Recheck CI for the next PR rather than assuming these historical results apply.
+- Installed dependencies are temporarily linked from `/Users/apple/personal/DG-ERP/node_modules` in this worktree. Do not commit that symlink. On another machine use the lockfile installation workflow.
+- The local Chrome runner is `/private/tmp/dhandho-mobile-preview.config.cjs`; it points at this worktree, uses port 4877 and previews `dist-service-mobile`. The tracked Playwright configuration uses Chromium on port 4173. Build first with `npm run build:service-mobile`, then use `npm run test:e2e:service-mobile` with the required browser installed.
+- Temporary logs are `/private/tmp/dhandho-main-types.log`, `/private/tmp/dhandho-main-mobile-build.log`, and `/private/tmp/dhandho-mobile-preview-results/`. These are local evidence, not portable repository artifacts.
+- Next: verify GST-on creation/editing and totals, then cloud web and Electron invoice flows. Review remaining business modules and finish separating platform presentation. Current shared workflows in `src/features` mean the full platform UI migration is not complete. Measure performance and test both themes, keyboard navigation, reduced motion, native printing, synchronization recovery and signed release packaging before calling the product production-ready.
