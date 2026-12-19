@@ -8,8 +8,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { withBooks } from '../../server/utils/booksStrict';
-import { BooksPeriodLockedError } from '../../server/services/bookPeriodLock';
+import { withBooks } from '../../apps/api/utils/booksStrict';
+import { BooksPeriodLockedError } from '../../apps/api/services/bookPeriodLock';
 
 // ─── withBooks in strict mode (BOOKS_STRICT=1) ──────────────────────────────
 

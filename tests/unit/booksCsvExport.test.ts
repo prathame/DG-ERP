@@ -7,7 +7,7 @@ import {
   tradeRegisterCsv,
   tradingAccountCsv,
   trialBalanceCsv,
-} from '../../server/services/booksCsvExport';
+} from '../../apps/api/services/booksCsvExport';
 
 describe('booksCsvExport', () => {
   it('trialBalanceCsv includes headers, ledger rows, and totals', () => {

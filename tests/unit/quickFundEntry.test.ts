@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool, cleanupTestData } from '../helpers';
-import { uid } from '../../server/utils/helpers';
-import { createBookVoucher } from '../../server/services/bookVouchers';
-import { getFundBook } from '../../server/services/bookFinancialStatements';
+import { uid } from '../../apps/api/utils/helpers';
+import { createBookVoucher } from '../../apps/api/services/bookVouchers';
+import { getFundBook } from '../../apps/api/services/bookFinancialStatements';
 
 /** Quick cash/bank entry posts receipt/payment with fund as contra — same as Fund Book Quick entry UI. */
 const TENANT = 'T-TEST-QUICK-FUND';

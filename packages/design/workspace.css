@@ -1,0 +1,129 @@
+/* Warm paper surfaces for bookkeeping; orange and cream come from the launch film. */
+:root {
+  --workspace-canvas: #f7f4ee;
+  --workspace-sheet: #fffdf8;
+  --workspace-panel: #f1ede5;
+  --workspace-ink: #2b231c;
+  --workspace-muted: #685c50;
+  --workspace-rule: #ded7cb;
+  --workspace-accent: #974610;
+  --workspace-selected: #f9e5cd;
+  --workspace-focus: #ae571d;
+}
+:root.dark {
+  --workspace-canvas: #13100d;
+  --workspace-sheet: #201b16;
+  --workspace-panel: #2b241d;
+  --workspace-ink: #faf1e5;
+  --workspace-muted: #cabba8;
+  --workspace-rule: #483b30;
+  --workspace-accent: #ffbc76;
+  --workspace-selected: #442f1d;
+  --workspace-focus: #ffc785;
+}
+.login-film {
+  position:fixed; inset:0; z-index:110; background:#080604; display:grid; place-items:center;
+}
+.login-film video { width:100%; height:100%; object-fit:contain; min-height:0 }
+.login-film button {
+  position:absolute; right:max(24px,var(--safe-right)); bottom:calc(22px + var(--safe-bottom));
+  min-height:44px; border:1px solid #ffffff65; border-radius:2rem; padding:0 21px;
+  background:#21180fe6; color:#fff4e1; font-size:14px; cursor:pointer;
+}
+.brand-auth {
+  background:radial-gradient(ellipse at 12% 15%, #58301760, transparent 48%),
+    radial-gradient(ellipse at 90% 90%, #5a3c1740, transparent 50%),#100d0a;
+  color:#fff5e6;
+}
+.brand-auth h1 {font-family:Georgia,serif;font-weight:400;font-size:clamp(30px,4vw,46px);letter-spacing:-.035em}
+.brand-auth form label {color:#d0c1b1;letter-spacing:.04em}
+.brand-auth input:focus-visible {outline:2px solid #ffbc76;outline-offset:2px}
+.brand-auth .text-gray-500,.brand-auth .text-gray-600 {color:#bbaea1}
+.app-shell[data-platform],html.dark .app-shell[data-platform],.admin-workspace {
+  --dg-bg:var(--workspace-canvas); --dg-card:var(--workspace-sheet);
+  --dg-card-hover:var(--workspace-panel); --dg-card-border:var(--workspace-rule);
+  --dg-header:var(--workspace-sheet); --dg-ink:var(--workspace-ink);
+  --dg-muted:var(--workspace-muted); --dg-input:var(--workspace-panel);
+  color:var(--workspace-ink); background:var(--workspace-canvas);
+}
+.app-shell[data-platform]::before {background:none}
+.app-shell[data-platform] > aside,.admin-workspace aside {
+  background:var(--workspace-sheet)!important; border-color:var(--workspace-rule)!important;
+}
+.app-shell[data-platform] main > header {
+  background:var(--workspace-sheet)!important; border-bottom:1px solid var(--workspace-rule)!important;
+}
+.app-shell[data-platform] main > header h1,.admin-workspace main h1 {
+  font-family:Georgia,'Times New Roman',serif; font-weight:400; letter-spacing:-.035em;
+  font-size:clamp(1.35rem,2.2vw,2.1rem)!important;
+}
+.workspace-group + .workspace-group {border-top:1px solid var(--workspace-rule);margin-top:.75rem;padding-top:.65rem}
+.workspace-group-label,.workspace-link,.module-filter,.mobile-directory button {
+  display:flex; align-items:center; width:100%; text-align:start; gap:.65rem;
+}
+.workspace-group-label {
+  justify-content:space-between; min-height:35px; padding:.3rem .65rem;
+  color:var(--workspace-muted); font-size:.72rem; font-weight:600; letter-spacing:.045em;
+}
+.workspace-link,.mobile-directory button {
+  min-height:43px; padding:.55rem .65rem; border-radius:.7rem;
+  color:var(--workspace-ink); font-size:.86rem; line-height:1.25;
+}
+.workspace-link svg,.mobile-directory button svg {flex:none;color:var(--workspace-muted)}
+.workspace-link span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workspace-link:hover,.mobile-directory button:hover {background:var(--workspace-panel)}
+.workspace-link[aria-current=page],.mobile-directory button[aria-current=page]{
+  background:var(--workspace-selected);color:var(--workspace-accent)!important;font-weight:650;
+}
+.workspace-link[aria-current=page] svg,.mobile-directory button[aria-current=page] svg{color:var(--workspace-accent)!important}
+.module-filter {background:var(--workspace-panel);border:1px solid var(--workspace-rule);border-radius:8px;padding:0 9px;margin-bottom:16px}
+.module-filter input{background:transparent!important;color:var(--workspace-ink);width:100%;min-width:0;padding:8px 0;font-size:.8rem}
+.desktop-directory .workspace-link{min-height:34px;border-radius:6px}
+.desktop-directory [role=status]{font-size:.86rem;color:var(--workspace-muted)}
+.mobile-directory section+section {margin-top:16px}
+.mobile-directory h2 {font-size:13px;font-weight:650;margin:0 0 8px;color:var(--workspace-muted)}
+.mobile-module-grid {display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mobile-directory button {flex-direction:column;align-items:start;justify-content:center;min-height:54px;border:1px solid var(--workspace-rule);gap:6px;overflow-wrap:anywhere}
+:is(.app-shell,.admin-workspace,.login-film) :focus-visible {outline:2px solid var(--workspace-focus);outline-offset:2px}
+@media screen {
+  :is(.app-mobile-content,.admin-workspace) :is(.bg-white,.dg-glass-card):not(button):not(input) {
+    background-color:var(--workspace-sheet)!important;
+  }
+  .app-mobile-content :is(.border-gray-100,.border-gray-200){border-color:var(--workspace-rule)!important}
+  .app-mobile-content :is(input,textarea,select){accent-color:var(--workspace-accent)}
+  :is(.app-mobile-content,.admin-workspace) table {font-variant-numeric:tabular-nums}
+  :is(.app-mobile-content,.admin-workspace) table th {
+    color:var(--workspace-muted)!important;background-color:var(--workspace-panel)!important;letter-spacing:.025em;
+  }
+  .app-mobile-content tbody tr:hover {background-color:var(--workspace-panel)}
+  [data-platform=web] .app-mobile-content{max-width:112rem;margin-inline:auto}
+  [data-platform=desktop] .app-mobile-content{padding:clamp(12px,1.4vw,24px)}
+  [data-platform=desktop] .app-mobile-content table :is(td,th){padding-block:.55em}
+  [data-platform=mobile] .app-mobile-content {padding-inline:max(12px,var(--safe-left)) max(12px,var(--safe-right))}
+  [data-platform=mobile] .app-mobile-content :is(input:not([type=checkbox]):not([type=radio]),textarea,select){font-size:max(16px,1em)}
+  [data-platform=mobile] .app-bottom-nav button {min-height:48px}
+}
+@media screen {
+  .workspace-dialog {border:1px solid var(--workspace-rule);background:var(--workspace-sheet)!important}
+  .workspace-dialog > :first-child {background:var(--workspace-panel);border-bottom-color:var(--workspace-rule)}
+  .workspace-dialog h3 {font-family:Georgia,serif;font-size:1.4rem;font-weight:400}
+  .workspace-form-section + .workspace-form-section {border-top:1px solid var(--workspace-rule);padding-top:1rem}
+  .web-overview > div > div:first-child {background:linear-gradient(125deg,#261c12,#42301c);color:#fff5dc;border-radius:1.25rem;padding:clamp(18px,3vw,42px)}
+  .web-overview > div > div:first-child h2 {color:#fff4de!important;font:400 clamp(2rem,4vw,3.6rem)/1.12 Georgia,serif!important}
+  .web-overview > div > div:first-child p {color:#e6cdb1!important}
+  .web-overview .period-switch {max-width:100%}
+  .web-overview .metric-card,.desktop-report .metric-card {border-left-width:1px}
+  .web-overview .metric-card h4 {font-weight:550;letter-spacing:-.035em}
+  .desktop-report .metric-card {padding:.9rem;border-radius:.7rem}
+  .desktop-report .metric-card h4 {font-size:1.3rem!important}
+  .desktop-report .dg-glass-card {box-shadow:none!important}
+  [data-platform=mobile] .dg-m-glass-card {background:var(--workspace-sheet)!important;border-color:var(--workspace-rule)!important}
+}
+@media screen and (max-width:1023px) {
+  .app-shell[data-platform] > aside {position:fixed;inset:0 auto 0 0;width:min(20rem,87vw);height:100dvh;z-index:50}
+  .app-shell[data-platform][data-nav-pos=right] > aside{left:auto;right:0}
+  .app-shell[data-platform] > aside[data-expanded=false]{visibility:hidden;transform:translateX(-100%)}
+  .app-shell[data-platform][data-nav-pos=right] > aside[data-expanded=false]{transform:translateX(100%)}
+  html:not(.has-native-tabs) .app-shell nav.app-bottom-nav{display:block;background:var(--workspace-sheet);border-color:var(--workspace-rule)}
+  .app-shell > main{min-width:0}
+}

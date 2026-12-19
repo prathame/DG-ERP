@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 const root = join(import.meta.dirname, '../..');
-const pbxPath = join(root, 'ios/App/App.xcodeproj/project.pbxproj');
-const plistPath = join(root, 'ios/App/App/Info.plist');
+const pbxPath = join(root, 'apps/mobile/ios/App/App.xcodeproj/project.pbxproj');
+const plistPath = join(root, 'apps/mobile/ios/App/App/Info.plist');
 
 function setProduct(product: 'offline' | 'online') {
   execFileSync('bash', ['scripts/ios-set-product.sh', product], { cwd: root });

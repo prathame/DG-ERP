@@ -7,7 +7,7 @@ import {
   DEFAULT_DESKTOP_MAC_ARM64_URL,
   DEFAULT_DESKTOP_MAC_X64_URL,
   DEFAULT_DESKTOP_WIN_URL,
-} from '../../server/download-defaults';
+} from '../../apps/api/download-defaults';
 
 const MOBILE_KEY = 'service_mobile_app_url';
 const MOBILE_IOS_KEY = 'service_mobile_ios_url';

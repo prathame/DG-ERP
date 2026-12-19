@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool, cleanupTestData } from '../helpers';
-import { uid } from '../../server/utils/helpers';
-import { createBookVoucher } from '../../server/services/bookVouchers';
-import { getTradingAccount } from '../../server/services/bookFinancialStatements';
+import { uid } from '../../apps/api/utils/helpers';
+import { createBookVoucher } from '../../apps/api/services/bookVouchers';
+import { getTradingAccount } from '../../apps/api/services/bookFinancialStatements';
 
 const TENANT = 'T-TEST-TRADING-AC';
 

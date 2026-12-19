@@ -6,7 +6,7 @@ import {
   applyRcmToGstr3b,
   indianFinancialYear,
   nextSelfInvoiceNumber,
-} from '../../server/utils/helpers';
+} from '../../apps/api/utils/helpers';
 
 describe('purchase RCM helpers', () => {
   it('forward-charge tax SQL excludes is_rcm rows', () => {

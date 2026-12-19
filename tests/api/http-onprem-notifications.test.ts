@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { pool, cleanupTestData, createSuperAdminToken } from '../helpers';
 import { api } from '../http';
-import { uid } from '../../server/utils/helpers';
+import { uid } from '../../apps/api/utils/helpers';
 
 const TENANT = 'T-TEST-ONPREM-NOTIF';
 const LICENSE_ID = 'OPL-TEST-NOTIF';

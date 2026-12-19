@@ -1,5 +1,5 @@
 /**
- * Direct unit coverage for server/utils + server/services (path to 90%).
+ * Direct unit coverage for apps/api/utils + apps/api/services (path to 90%).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { pool, cleanupTestData } from '../helpers';
@@ -16,17 +16,17 @@ import {
   logAudit,
   hashPassword,
   mapProduct,
-} from '../../server/utils/helpers';
-import { encryptSecret, decryptSecret } from '../../server/utils/secret-crypto';
+} from '../../apps/api/utils/helpers';
+import { encryptSecret, decryptSecret } from '../../apps/api/utils/secret-crypto';
 import {
   expandBarcodeRange,
   barcodeExists,
   getMaxBarcodeNumber,
   generateBarcodesFromPrefix,
-} from '../../server/utils/barcode';
-import { checkPlanLimit } from '../../server/utils/planLimits';
-import { provisionTenant, deleteTenant, getTenantStats } from '../../server/utils/tenant';
-import { logger } from '../../server/utils/logger';
+} from '../../apps/api/utils/barcode';
+import { checkPlanLimit } from '../../apps/api/utils/planLimits';
+import { provisionTenant, deleteTenant, getTenantStats } from '../../apps/api/utils/tenant';
+import { logger } from '../../apps/api/utils/logger';
 import {
   isValidPin,
   resolveSupplyType,
@@ -36,7 +36,7 @@ import {
   NicApiClient,
   loadGstCredentials,
   loadSellerPin,
-} from '../../server/services/nic-api';
+} from '../../apps/api/services/nic-api';
 
 const TENANT = 'T-TEST-UTILS';
 
@@ -123,7 +123,7 @@ describe('utils/secret-crypto', () => {
     const prev = process.env.JWT_SECRET;
     delete process.env.JWT_SECRET;
     vi.resetModules();
-    const mod = await import('../../server/utils/secret-crypto');
+    const mod = await import('../../apps/api/utils/secret-crypto');
     expect(() => mod.encryptSecret('x')).toThrow(/JWT_SECRET or SECRETS_ENCRYPTION_KEY required/);
     process.env.JWT_SECRET = prev;
     vi.resetModules();
@@ -215,7 +215,7 @@ describe('utils/logger', () => {
         flush = flush;
       },
     }));
-    const { logger: ltLogger } = await import('../../server/utils/logger');
+    const { logger: ltLogger } = await import('../../apps/api/utils/logger');
     ltLogger.setLevel('debug');
     ltLogger.info('i', { k: 1 });
     ltLogger.warn('w', { k: 2 });
@@ -246,7 +246,7 @@ describe('utils/logger', () => {
       },
     }));
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { logger: ltLogger } = await import('../../server/utils/logger');
+    const { logger: ltLogger } = await import('../../apps/api/utils/logger');
     ltLogger.setLevel('debug');
 
     ltLogger.error('first failure');

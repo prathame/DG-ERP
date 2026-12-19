@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool, cleanupTestData } from '../helpers';
-import { uid } from '../../server/utils/helpers';
-import { createBookVoucher } from '../../server/services/bookVouchers';
+import { uid } from '../../apps/api/utils/helpers';
+import { createBookVoucher } from '../../apps/api/services/bookVouchers';
 import {
   getBankReconciliation,
   markBankReconEntries,
   saveBankReconStatement,
-} from '../../server/services/bookBankReconciliation';
+} from '../../apps/api/services/bookBankReconciliation';
 
 const TENANT = 'T-TEST-BANK-RECON';
 

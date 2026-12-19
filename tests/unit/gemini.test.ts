@@ -6,7 +6,7 @@ import {
   buildAssistantContents,
   geminiGenerationConfig,
   geminiInlineImage,
-} from '../../server/utils/gemini';
+} from '../../apps/api/utils/gemini';
 
 describe('geminiGenerationConfig', () => {
   it('sets thinkingLevel low', () => {

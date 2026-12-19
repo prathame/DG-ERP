@@ -1,5 +1,5 @@
 import { useRef, useEffect, type ReactNode } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useEscapeKey } from '../../lib/useEscapeKey';
@@ -30,6 +30,7 @@ export function AppModal({
   bodyClassName?: string;
   zIndex?: number;
 }) {
+  const reducedMotion = useReducedMotion();
   const titleId = useRef(`app-modal-title-${Math.random().toString(36).slice(2, 9)}`).current;
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -72,13 +73,13 @@ export function AppModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        initial={{ y: 24, opacity: 0 }}
+        initial={reducedMotion ? false : { y: 24, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 24, opacity: 0 }}
+        exit={{ y: reducedMotion ? 0 : 24, opacity: 0 }}
         transition={{ type: 'spring', damping: 28, stiffness: 320 }}
         onClick={e => e.stopPropagation()}
         className={cn(
-          'bg-white w-full flex flex-col shadow-xl',
+          'workspace-dialog bg-white w-full flex flex-col shadow-xl',
           'rounded-t-2xl sm:rounded-2xl',
           'max-h-[min(92dvh,100%)] sm:max-h-[min(90dvh,100%)]',
           'pb-[var(--safe-bottom)] sm:pb-0',

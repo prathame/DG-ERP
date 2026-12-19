@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { redactPii, redactContext, safeErrorMessage } from '../../server/utils/pii';
+import { redactPii, redactContext, safeErrorMessage } from '../../apps/api/utils/pii';
 
 describe('PII redaction', () => {
   it('redacts emails, phones, JWTs, and password assignments', () => {

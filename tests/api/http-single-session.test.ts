@@ -3,7 +3,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { api, authHeaders } from '../http';
 import { pool, cleanupTestData } from '../helpers';
-import { clearAuthCache } from '../../server/utils/authCache';
+import { clearAuthCache } from '../../apps/api/utils/authCache';
 
 const TEST_TENANT = 'T-TEST-SINGLE-SESS';
 const TEST_EMAIL = 'single-sess@test.com';

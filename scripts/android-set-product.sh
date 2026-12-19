@@ -21,8 +21,8 @@ case "$PRODUCT" in
     ;;
 esac
 
-GRADLE="$ROOT/android/app/build.gradle"
-STRINGS="$ROOT/android/app/src/main/res/values/strings.xml"
+GRADLE="$ROOT/apps/mobile/android/app/build.gradle"
+STRINGS="$ROOT/apps/mobile/android/app/src/main/res/values/strings.xml"
 
 if [[ ! -f "$GRADLE" || ! -f "$STRINGS" ]]; then
   echo "android/ project missing — run npx cap add android first" >&2

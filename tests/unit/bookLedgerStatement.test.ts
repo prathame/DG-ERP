@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool, cleanupTestData } from '../helpers';
-import { uid } from '../../server/utils/helpers';
-import { createBookVoucher } from '../../server/services/bookVouchers';
-import { signedOpeningBalance } from '../../server/services/bookReports';
+import { uid } from '../../apps/api/utils/helpers';
+import { createBookVoucher } from '../../apps/api/services/bookVouchers';
+import { signedOpeningBalance } from '../../apps/api/services/bookReports';
 
 const TENANT = 'T-TEST-BOOK-STMT';
 

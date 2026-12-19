@@ -44,7 +44,7 @@ jobs:
           SUPER_ADMIN_PASSWORD: testpass123
           NODE_ENV: test
         run: |
-          node -e "const { initDatabase } = require('./server/pg-db.ts')" 2>/dev/null || true
+          node -e "const { initDatabase } = require('./apps/api/pg-db.ts')" 2>/dev/null || true
           npm run server &
           sleep 8
           python3 tests/e2e_by_type.py --base http://localhost:3001

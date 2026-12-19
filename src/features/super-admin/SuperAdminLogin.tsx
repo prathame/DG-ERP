@@ -44,7 +44,7 @@ export function SuperAdminLogin({ onLogin }: { onLogin: (user: SuperAdminUser) =
 
   return (
     <div
-      className="min-h-[100dvh] bg-gradient-to-br from-[#151619] via-[#1A1D21] to-[#151619] flex items-center justify-center px-4 py-8"
+      className="brand-auth min-h-[100dvh] bg-gradient-to-br from-[#151619] via-[#1A1D21] to-[#151619] flex items-center justify-center px-4 py-8"
       style={{
         paddingTop: 'max(2rem, env(safe-area-inset-top, 0px))',
         paddingBottom: 'max(2rem, env(safe-area-inset-bottom, 0px))',

@@ -3,7 +3,7 @@ import {
   isCashInHandLedger,
   periodPnlCapitalPlug,
   placeBalanceSheetLine,
-} from '../../server/services/bookFinancialStatements';
+} from '../../apps/api/services/bookFinancialStatements';
 
 describe('isCashInHandLedger', () => {
   it('treats CS ledgers and Cash-in-Hand group as cash', () => {

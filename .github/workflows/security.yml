@@ -51,13 +51,13 @@ jobs:
           FOUND=0
 
           # Check for hardcoded passwords
-          if grep -rn 'password.*=.*["\x27]' server/ src/ --include='*.ts' --include='*.tsx' | grep -v 'node_modules' | grep -v '.test.' | grep -v 'placeholder' | grep -v 'label' | grep -v 'type=' | grep -v 'Password' | grep -v 'password_hash' | grep -v 'currentPassword' | grep -v 'newPassword' | grep -v 'confirmPassword' | grep -v 'defaultPassword' | grep -v 'bcrypt' | grep -v 'process.env'; then
+          if grep -rn 'password.*=.*["\x27]' apps/api/ packages/ src/ --include='*.ts' --include='*.tsx' | grep -v 'node_modules' | grep -v '.test.' | grep -v 'placeholder' | grep -v 'label' | grep -v 'type=' | grep -v 'Password' | grep -v 'password_hash' | grep -v 'currentPassword' | grep -v 'newPassword' | grep -v 'confirmPassword' | grep -v 'defaultPassword' | grep -v 'bcrypt' | grep -v 'process.env'; then
             echo "WARNING: Possible hardcoded passwords found"
             FOUND=1
           fi
 
           # Check for API keys
-          if grep -rn 'api_key\|apikey\|secret_key\|private_key' server/ src/ --include='*.ts' --include='*.tsx' -i | grep -v 'node_modules' | grep -v 'process.env' | grep -v '.test.'; then
+          if grep -rn 'api_key\|apikey\|secret_key\|private_key' apps/api/ packages/ src/ --include='*.ts' --include='*.tsx' -i | grep -v 'node_modules' | grep -v 'process.env' | grep -v '.test.'; then
             echo "WARNING: Possible API keys found"
             FOUND=1
           fi

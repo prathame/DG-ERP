@@ -1,5 +1,5 @@
 /**
- * Coverage for Miracle DBF import (server/services/miracleImport + dbf helpers).
+ * Coverage for Miracle DBF import (apps/api/services/miracleImport + dbf helpers).
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync } from 'child_process';
@@ -7,7 +7,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { pool, cleanupTestData } from '../helpers';
-import { uid } from '../../server/utils/helpers';
+import { uid } from '../../apps/api/utils/helpers';
 import {
   dateStr,
   findDbf,
@@ -18,7 +18,7 @@ import {
   readDbf,
   roundMoney,
   str,
-} from '../../server/utils/dbf';
+} from '../../apps/api/utils/dbf';
 import {
   applyNoteGstToItems,
   applySalesGstToLineItems,
@@ -35,7 +35,7 @@ import {
   resolveMiraclePaymentMethod,
   sumPurchaseInputGst,
   sumSalesOutputGst,
-} from '../../server/services/miracleImport';
+} from '../../apps/api/services/miracleImport';
 
 const TENANT = 'T-TEST-MIRACLE';
 

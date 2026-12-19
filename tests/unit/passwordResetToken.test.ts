@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hashResetToken } from '../../server/utils/helpers';
+import { hashResetToken } from '../../apps/api/utils/helpers';
 
 describe('password reset tokens', () => {
   it('stores a one-way deterministic digest instead of the raw token', () => {

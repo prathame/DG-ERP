@@ -9,7 +9,7 @@ import { api, authHeaders } from '../http';
 import { createTestToken, pool, cleanupTestData } from '../helpers';
 
 // ── mock the session service so no real Baileys socket is opened ──────────────
-vi.mock('../../server/services/whatsappWebSession', () => ({
+vi.mock('../../apps/api/services/whatsappWebSession', () => ({
   getSessionStatus: vi.fn(() => ({ status: 'disconnected', qrDataUrl: null, phoneNumber: null })),
   connectSession: vi.fn().mockResolvedValue(undefined),
   disconnectSession: vi.fn().mockResolvedValue(undefined),

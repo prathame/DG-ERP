@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Pool } from 'pg';
-import { assertBooksDatesUnlocked, BooksPeriodLockedError, isDateLocked } from '../../server/services/bookPeriodLock';
+import { assertBooksDatesUnlocked, BooksPeriodLockedError, isDateLocked } from '../../apps/api/services/bookPeriodLock';
 
 describe('bookPeriodLock', () => {
   it('isDateLocked is inclusive on lock date', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { runAssistantTurn } from '../../server/ai/orchestrate';
-import { ensureAiToolsRegistered } from '../../server/ai';
-import type { ToolContext } from '../../server/ai/types';
+import { runAssistantTurn } from '../../apps/api/ai/orchestrate';
+import { ensureAiToolsRegistered } from '../../apps/api/ai';
+import type { ToolContext } from '../../apps/api/ai/types';
 
 ensureAiToolsRegistered();
 
@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe('runAssistantTurn function calling', () => {
   it('executes search_customer then returns JSON text without exposing SQL', async () => {
-    const search = await import('../../server/ai/registry');
+    const search = await import('../../apps/api/ai/registry');
     const tool = search.getTool('search_customer')!;
     vi.spyOn(tool, 'handler').mockResolvedValue({
       untrustedData: true,
@@ -67,7 +67,7 @@ describe('runAssistantTurn function calling', () => {
   });
 
   it('forwards thoughtSignature on the model functionCall turn', async () => {
-    const search = await import('../../server/ai/registry');
+    const search = await import('../../apps/api/ai/registry');
     const tool = search.getTool('search_customer')!;
     vi.spyOn(tool, 'handler').mockResolvedValue({
       untrustedData: true,

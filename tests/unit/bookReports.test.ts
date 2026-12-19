@@ -6,7 +6,7 @@ import {
   formatBalanceLabel,
   signedOpeningBalance,
   splitDrCr,
-} from '../../server/services/bookReports';
+} from '../../apps/api/services/bookReports';
 
 describe('bookReports', () => {
   it('signedOpeningBalance respects Dr/Cr side over sign', () => {

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { api } from '../http';
 import { pool, cleanupTestData } from '../helpers';
-import { encryptSecret } from '../../server/utils/secret-crypto';
+import { encryptSecret } from '../../apps/api/utils/secret-crypto';
 
 const sendMail = vi.hoisted(() => vi.fn().mockResolvedValue({ messageId: 'reset-test' }));
 vi.mock('nodemailer', () => ({

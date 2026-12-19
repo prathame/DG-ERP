@@ -1,6 +1,6 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
-import { pool } from '../server/pg-db';
+import { pool } from '../apps/api/pg-db';
 
 function requireJwtSecret(): string {
   const secret = process.env.JWT_SECRET;

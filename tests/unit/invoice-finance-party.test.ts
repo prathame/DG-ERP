@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mergeServiceVendorAdvances, parsePartyKey } from '../../server/routes/invoice-finance';
+import { mergeServiceVendorAdvances, parsePartyKey } from '../../apps/api/routes/invoice-finance';
 
 describe('parsePartyKey', () => {
   it('parses vendor and customer keys', () => {

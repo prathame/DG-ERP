@@ -4,7 +4,7 @@ import {
   formatDbConnectError,
   isManagedPostgresHost,
   resolvePoolSsl,
-} from '../../server/utils/databaseUrl';
+} from '../../apps/api/utils/databaseUrl';
 
 describe('databaseUrl helpers', () => {
   it('parses Neon hostnames as managed', () => {

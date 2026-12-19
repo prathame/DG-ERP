@@ -8,7 +8,8 @@ module.exports = {
   directories: { output: 'dist-electron/onprem' },
   files: [
     'dist/**',           // Built React frontend
-    'server/**',         // Express backend
+    'apps/api/**',         // Express backend
+    'packages/domain/**',
     'shared/**',         // server imports tabPresets / mobileFeatures / etc.
     'electron/onprem/**', // On-prem main process
     'electron/shared/**', // Shared constants

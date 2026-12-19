@@ -14,7 +14,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import bcrypt from 'bcrypt';
-import { pool, initDatabase } from '../server/pg-db';
+import { pool, initDatabase } from '../apps/api/pg-db';
 
 // ─── Tenant IDs ──────────────────────────────────────────────────────────────
 

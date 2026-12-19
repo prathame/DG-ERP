@@ -3,9 +3,9 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool, cleanupTestData } from '../helpers';
-import { uid } from '../../server/utils/helpers';
-import { createBookVoucher } from '../../server/services/bookVouchers';
-import { normalizeGstr2bKeyPart, reconcileGstr2b } from '../../server/services/gstr2bReconcile';
+import { uid } from '../../apps/api/utils/helpers';
+import { createBookVoucher } from '../../apps/api/services/bookVouchers';
+import { normalizeGstr2bKeyPart, reconcileGstr2b } from '../../apps/api/services/gstr2bReconcile';
 
 const TENANT = 'T-TEST-GSTR2B';
 

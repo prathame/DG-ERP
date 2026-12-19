@@ -90,7 +90,7 @@ import {
 } from './platforms/mobileMode';
 import { PhoneModePicker } from './platforms/PhoneModePicker';
 import { bugReportFeedbackMessage, shareBugReport } from './lib/bugReport';
-import { isMobileAppShell, offersBugReportShare, skipMarketingLanding } from './lib/mobileAppShell';
+import { isElectronAppShell, isMobileAppShell, offersBugReportShare, skipMarketingLanding } from './lib/mobileAppShell';
 import { isDesktopGlassUi } from './lib/desktopGlass';
 import { applyDesktopFontPrefs } from './lib/desktopFontPrefs';
 import { useEscapeKey } from './lib/useEscapeKey';
@@ -101,9 +101,11 @@ import { getApiOrigin, getPublicAppHostPrefix } from './platforms/shared';
 import { readReportingPeriod, ensureOpenOnCurrentFy } from './lib/reportingPeriod';
 import type { NativeTabItem } from './platforms/nativeTabs';
 
-const AppShutterIntro = lazy(() =>
-  import('./components/layout/AppShutterIntro').then(m => ({ default: m.AppShutterIntro })),
-);
+import { LoginIntro } from '../packages/design/LoginIntro';
+import { WebNavigation } from '../apps/web/WebNavigation';
+import { DesktopNavigation } from '../apps/desktop/src/DesktopNavigation';
+import { MobileNavigation } from '../apps/mobile/src/MobileNavigation';
+
 const CommandPalette = lazy(() => import('./components/ui/CommandPalette').then(m => ({ default: m.CommandPalette })));
 
 const ServiceMobileOnboarding = lazy(() =>
@@ -112,7 +114,6 @@ const ServiceMobileOnboarding = lazy(() =>
   })),
 );
 
-const LandingPage = lazy(() => import('./components/layout/LandingPage').then(m => ({ default: m.LandingPage })));
 const LoginScreen = lazy(() => import('./components/layout/LoginScreen').then(m => ({ default: m.LoginScreen })));
 const PrivacyPolicy = lazy(() => import('./components/layout/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
 const TermsOfService = lazy(() =>
@@ -241,6 +242,13 @@ function CapSlugOnboardingShare({ lastError, note }: { lastError?: string; note:
 }
 
 /** Cloud Electron / Online Cap / installed PWA: company slug → /{slug} login (not marketing LandingPage). */
+function PublicWelcome() {
+  useEffect(() => {
+    window.location.replace('/apps/web/welcome.html' + window.location.hash);
+  }, []);
+  return <a href="/apps/web/welcome.html">Open Dhandho</a>;
+}
+
 function CompanySlugEntry() {
   const [slug, setSlug] = React.useState(() => getLastCompanySlug());
   const [slugError, setSlugError] = React.useState('');
@@ -518,7 +526,7 @@ function consumeImpersonationToken(): boolean {
 }
 
 // Run before first React paint so session is ready for initial useState
-consumeImpersonationToken();
+const signedInByImpersonation = consumeImpersonationToken();
 
 // Apply saved theme + desktop glass typography on load (font CSS scoped to .dg-desktop-glass)
 if (typeof window !== 'undefined') {
@@ -704,7 +712,7 @@ export default function App() {
     setCreateLaunch(id);
     setActiveTab(CREATE_LAUNCH_TABS[id]);
   };
-  const [isSidebarOpen, setIsSidebarOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1024);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => {
     try {
@@ -887,7 +895,8 @@ export default function App() {
     if (slug) window.history.replaceState(null, '', `/${slug}`);
   };
 
-  const [appShutter, setAppShutter] = useState<string | null>(null);
+  const [showLoginIntro, setShowLoginIntro] = useState(signedInByImpersonation);
+  const finishLoginIntro = React.useCallback(() => setShowLoginIntro(false), []);
   const handleLogin = (u: {
     id: string;
     email: string;
@@ -903,7 +912,7 @@ export default function App() {
   }) => {
     setUser(u);
     if (u.companyName) document.title = `${u.companyName} — Dhandho`;
-    if (u.companyName) setAppShutter(u.companyName);
+    setShowLoginIntro(true);
     startSessionHeartbeat();
   };
 
@@ -1271,6 +1280,8 @@ export default function App() {
   // Cloud ERP is available in browser + installed PWA (iPhone has no App Store build).
   // Electron / Cap / standalone PWA still preferred; install tip is shown via PwaInstallPrompt.
 
+  if (showLoginIntro) return <LoginIntro onFinish={finishLoginIntro} />;
+
   // /admin route — super admin portal
   if (isSuperAdminRoute) {
     if (authState.isSuperAdmin) {
@@ -1298,12 +1309,7 @@ export default function App() {
     return (
       <ToastProvider>
         <Suspense fallback={<LazyFallback />}>
-          <SuperAdminLogin
-            onLogin={u => {
-              handleLogin(u as Parameters<typeof handleLogin>[0]);
-              window.location.href = '/admin';
-            }}
-          />
+          <SuperAdminLogin onLogin={() => setShowLoginIntro(true)} />
         </Suspense>
       </ToastProvider>
     );
@@ -1440,7 +1446,7 @@ export default function App() {
     }
 
     // Desktop (Win/Mac, Online or Offline) and Online Cap: company slug — never marketing landing
-    if (skipMarketingLanding()) {
+    if (skipMarketingLanding() || new URLSearchParams(window.location.search).get('signin') === '1') {
       return <CompanySlugEntry />;
     }
 
@@ -1460,13 +1466,17 @@ export default function App() {
     }
 
     // Public web (+ fresh PWA): marketing landing — Windows / Mac / Linux / mobile browsers
-    return (
-      <Suspense fallback={<LazyFallback />}>
-        <LandingPage />
-        <PwaInstallPrompt />
-      </Suspense>
-    );
+    return <PublicWelcome />;
   }
+
+  const platform = isMobileAppShell() ? 'mobile' : isElectronAppShell() ? 'desktop' : 'web';
+  const PlatformNavigation = { web: WebNavigation, desktop: DesktopNavigation, mobile: MobileNavigation }[platform];
+  const workspaceGroups = navSections
+    .map(group => ({
+      label: group.label,
+      items: group.items.filter(item => navItemById.has(item.id)),
+    }))
+    .filter(group => group.items.length > 0);
 
   /** Emergent phone IA: Offline Mobile + online Service Cloud Capacitor (not manufacturer cloud). */
   const servicePhoneUx = isServicePhoneUx(userConfig?.businessType as string | undefined);
@@ -1512,8 +1522,9 @@ export default function App() {
     })),
     { id: 'more', label: t('nav.more'), icon: 'ellipsis' },
   ];
-  const nativeSelectedTabId =
-    isSidebarOpen ? 'more' : mobileNavItems.find(item => isNavItemActive(item.id, activeTab))?.id || 'more';
+  const nativeSelectedTabId = isSidebarOpen
+    ? 'more'
+    : mobileNavItems.find(item => isNavItemActive(item.id, activeTab))?.id || 'more';
 
   const subscriptionBanner = (() => {
     const subEnd = (userConfig?.subscriptionEndsAt || userConfig?.trialEndsAt) as string | undefined;
@@ -1776,11 +1787,6 @@ export default function App() {
           isServiceCloudClient()
         }
       >
-        {appShutter && (
-          <Suspense fallback={null}>
-            <AppShutterIntro companyName={appShutter} onDone={() => setAppShutter(null)} />
-          </Suspense>
-        )}
         <div className="flex flex-col h-[100dvh] max-h-[100dvh] min-h-0">
           {subscriptionBanner}
           <div
@@ -1792,18 +1798,20 @@ export default function App() {
               navPos === 'top' && 'lg:flex-col',
               navPos === 'bottom' && 'lg:flex-col-reverse',
             )}
+            data-platform={platform}
             data-nav-pos={navPos}
           >
             {/* Mobile sidebar backdrop */}
             {isSidebarOpen && (
               <div
-                className="fixed inset-0 bg-black/40 z-40 md:hidden backdrop-blur-[1px] dg-fade-enter"
+                className="fixed inset-0 bg-black/40 z-40 lg:hidden backdrop-blur-[1px] dg-fade-enter"
                 onClick={() => setIsSidebarOpen(false)}
                 aria-hidden="true"
               />
             )}
             {/* Sidebar — drawer on phone, rail or bar on desktop */}
             <aside
+              data-expanded={isSidebarOpen}
               className={cn(
                 'transition-transform duration-300 z-50 flex flex-col',
                 navH && 'lg:flex-row lg:items-stretch',
@@ -1826,11 +1834,13 @@ export default function App() {
                         navPos === 'top' && 'lg:border-b lg:border-gray-100',
                         navPos === 'bottom' && 'lg:border-t lg:border-gray-100',
                       ),
-                'relative shrink-0',
+                'lg:relative shrink-0',
                 'h-[100dvh] max-h-[100dvh]',
-                navH && 'inset-x-0 left-0 right-0 inset-y-auto max-h-none min-h-0',
-                navH && 'h-14 overflow-visible',
-                isSidebarOpen ? cn('w-64 translate-x-0', navH && 'w-full') : cn('w-16 translate-x-0', navH && 'w-full'),
+                navH && 'lg:inset-x-0 lg:inset-y-auto lg:max-h-none lg:min-h-0',
+                navH && 'lg:h-14 lg:overflow-visible',
+                isSidebarOpen
+                  ? cn('w-64 translate-x-0', navH && 'lg:w-full')
+                  : cn('w-16 translate-x-0', navH && 'lg:w-full'),
               )}
             >
               {/* Sticky brand / profile */}
@@ -1936,107 +1946,17 @@ export default function App() {
                   </div>
                 )}
                 <div className={cn(navH && 'lg:hidden')}>
-                  {navSections.map(section => {
-                    // Cap Online companion: same mobile_features filter as bottom nav / command palette
-                    const sectionItems = section.items.filter(i => i.show && canAccess(i.id) && companionAllows(i.id));
-                    if (!sectionItems.length) return null;
-                    const isCollapsed = section.label ? collapsedSections.has(section.label) : false;
-                    const hasActiveChild = sectionItems.some(i => activeTab === i.id);
-                    return (
-                      <div
-                        key={section.label || '_top'}
-                        className={cn(
-                          section.label ? 'mt-2 first:mt-0' : '',
-                          navH && 'lg:mt-0 lg:flex lg:items-center lg:shrink-0',
-                        )}
-                      >
-                        {isSidebarOpen && section.label && (
-                          <button
-                            type="button"
-                            onClick={() => toggleSection(section.label)}
-                            className={cn(
-                              'w-full flex items-center justify-between px-2.5 py-1.5 mb-0.5 rounded-lg hover:bg-gray-50 transition-colors min-h-9',
-                              navH && 'lg:hidden',
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                'text-[10px] font-bold uppercase tracking-wider',
-                                hasActiveChild ? 'text-brand' : 'text-gray-500',
-                              )}
-                            >
-                              {section.label}
-                            </span>
-                            <ChevronDown
-                              size={14}
-                              className={cn('text-gray-400 transition-transform', isCollapsed ? '-rotate-90' : '')}
-                            />
-                          </button>
-                        )}
-                        {navH && section.label ? (
-                          <div className="hidden lg:block w-px self-stretch min-h-5 bg-gray-200/60 mx-2 shrink-0" />
-                        ) : null}
-                        {!isSidebarOpen && section.label && (
-                          <div className={cn('my-1.5 mx-2 border-t border-gray-100', navH && 'lg:hidden')} />
-                        )}
-                        {(!isCollapsed || !isSidebarOpen || navH) && (
-                          <div
-                            className={cn(
-                              'space-y-0.5',
-                              navH && 'lg:flex lg:flex-row lg:items-center lg:gap-0.5 lg:space-y-0',
-                            )}
-                          >
-                            {sectionItems.map(item => (
-                              <button
-                                key={item.id}
-                                type="button"
-                                onClick={() => {
-                                  setActiveTab(item.id as Tab);
-                                  if (window.innerWidth < 1024) setIsSidebarOpen(false);
-                                }}
-                                className={cn(
-                                  'flex items-center gap-2.5 px-2.5 lg:px-3 py-2 min-h-[44px] rounded-xl transition-all text-[13px] group relative',
-                                  navH ? 'w-full lg:w-auto lg:shrink-0 lg:min-h-0 lg:py-1.5' : 'w-full',
-                                  isNavItemActive(item.id, activeTab)
-                                    ? desktopGlass
-                                      ? 'dg-nav-active font-semibold pl-[7px]'
-                                      : navH
-                                        ? 'bg-gray-900 text-white font-semibold'
-                                        : drawerRight
-                                          ? 'bg-brand/10 text-brand font-semibold border-r-[3px] border-r-brand pr-[7px]'
-                                          : 'bg-brand/10 text-brand font-semibold border-l-[3px] border-l-brand pl-[7px]'
-                                    : desktopGlass
-                                      ? 'dg-muted hover:opacity-100'
-                                      : 'text-gray-600 hover:bg-gray-100/80 hover:text-gray-900',
-                                )}
-                              >
-                                <item.icon
-                                  size={18}
-                                  strokeWidth={isNavItemActive(item.id, activeTab) ? 2.5 : 2}
-                                  className="shrink-0"
-                                />
-                                {isSidebarOpen && <span className="truncate">{item.label}</span>}
-                                {!isSidebarOpen && (
-                                  <span
-                                    className={cn(
-                                      'absolute px-2 py-1 bg-gray-800 text-white text-xs rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50',
-                                      navH
-                                        ? 'top-full mt-2 left-1/2 -translate-x-1/2'
-                                        : drawerRight
-                                          ? 'right-full mr-2'
-                                          : 'left-full ml-2',
-                                    )}
-                                  >
-                                    {item.label}
-                                  </span>
-                                )}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                  <PlatformNavigation
+                    groups={workspaceGroups}
+                    expanded={isSidebarOpen}
+                    active={activeTab}
+                    collapsed={collapsedSections}
+                    onToggle={toggleSection}
+                    onSelect={id => {
+                      setActiveTab(id as Tab);
+                      if (window.innerWidth < 1024) setIsSidebarOpen(false);
+                    }}
+                  />
                 </div>
               </nav>
 

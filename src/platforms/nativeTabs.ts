@@ -12,10 +12,7 @@ type NativeTabsPlugin = {
   setSelectedTab(options: { id: string }): Promise<void>;
   setAppearance(options: { darkMode: boolean; tintColor: string }): Promise<void>;
   setVisible(options: { visible: boolean }): Promise<void>;
-  addListener(
-    eventName: 'tabSelected',
-    listener: (event: { id: string }) => void,
-  ): Promise<PluginListenerHandle>;
+  addListener(eventName: 'tabSelected', listener: (event: { id: string }) => void): Promise<PluginListenerHandle>;
 };
 
 export const nativeTabs = registerPlugin<NativeTabsPlugin>('DhandhoNativeTabs');

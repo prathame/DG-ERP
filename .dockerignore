@@ -9,3 +9,6 @@ ios
 .env
 .env.*
 !.env.example
+
+apps/mobile/android
+apps/mobile/ios

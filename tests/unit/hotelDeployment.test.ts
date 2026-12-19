@@ -4,7 +4,7 @@ import {
   looksLikePostgresUrl,
   resolveHotelDatabaseUrl,
   resolveHotelDeployment,
-} from '../../server/utils/hotelDeployment';
+} from '../../apps/api/utils/hotelDeployment';
 
 describe('hotelDeployment', () => {
   it('accepts the three SA modes', () => {

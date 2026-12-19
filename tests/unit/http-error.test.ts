@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Request, Response } from 'express';
-import { handleApiError, logAuthEvent, logSlowOperation } from '../../server/utils/http-error';
-import { logger, runWithRequestContext } from '../../server/utils/logger';
+import { handleApiError, logAuthEvent, logSlowOperation } from '../../apps/api/utils/http-error';
+import { logger, runWithRequestContext } from '../../apps/api/utils/logger';
 
 function mockRes(): Response & { statusCode: number; body: unknown; headersSent: boolean } {
   const res = {

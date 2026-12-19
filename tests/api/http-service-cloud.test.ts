@@ -495,7 +495,7 @@ describe('HTTP: service-cloud seats', () => {
       expect(blocked.status).toBe(403);
       expect(blocked.body.error).toMatch(/Plan limit reached/i);
 
-      // Same cap also blocks Tenant Settings → Add User (server/routes/admin.ts) — kept in sync.
+      // Same cap also blocks Tenant Settings → Add User (apps/api/routes/admin.ts) — kept in sync.
       const tenantAdminToken = createTestToken({
         userId: adminId,
         tenantId: tid,

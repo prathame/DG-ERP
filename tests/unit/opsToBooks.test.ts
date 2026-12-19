@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool, cleanupTestData } from '../helpers';
-import { uid } from '../../server/utils/helpers';
+import { uid } from '../../apps/api/utils/helpers';
 import {
   postExpenseToBooks,
   postInvoicePaymentToBooks,
@@ -14,14 +14,14 @@ import {
   postSaleReturnToBooks,
   ensureNativeBooksDesk,
   removeOpsBooksByExternalRef,
-} from '../../server/services/opsToBooks';
+} from '../../apps/api/services/opsToBooks';
 import {
   describeBalance,
   getBooksBalanceSheet,
   getBooksProfitLoss,
   getTrialBalance,
-} from '../../server/services/bookFinancialStatements';
-import { createBookVoucher } from '../../server/services/bookVouchers';
+} from '../../apps/api/services/bookFinancialStatements';
+import { createBookVoucher } from '../../apps/api/services/bookVouchers';
 
 const TENANT = 'T-TEST-OPS-BOOKS';
 

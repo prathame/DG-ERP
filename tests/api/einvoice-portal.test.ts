@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool, cleanupTestData, createTestToken } from '../helpers';
 import { api, authHeaders } from '../http';
-import { uid } from '../../server/utils/helpers';
+import { uid } from '../../apps/api/utils/helpers';
 import {
   buildStandaloneEinvoiceNicJson,
   buildStandaloneEwaybillNicJson,
@@ -16,7 +16,7 @@ import {
   importStandaloneInvoiceEwb,
   importStandaloneInvoiceIrn,
   importStandaloneInvoicePortalResponse,
-} from '../../server/services/einvoicePortal';
+} from '../../apps/api/services/einvoicePortal';
 
 const T = 'T-EINV-PORTAL';
 const U = 'U-EINV-PORTAL';

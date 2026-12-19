@@ -18,8 +18,8 @@ MODE="${IOS_BUILD_MODE:-debug}"
 [[ "$MODE" == "simulator" ]] && MODE=debug
 
 OUT_DIR="${IOS_OUT_DIR:-dist-apk}"
-DERIVED="${IOS_DERIVED_DATA:-$ROOT/ios/DerivedData}"
-PROJECT="$ROOT/ios/App/App.xcodeproj"
+DERIVED="${IOS_DERIVED_DATA:-$ROOT/apps/mobile/ios/DerivedData}"
+PROJECT="$ROOT/apps/mobile/ios/App/App.xcodeproj"
 SCHEME="App"
 RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}/dg-ios-ci}"
 mkdir -p "$RUNNER_TEMP"

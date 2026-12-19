@@ -4,7 +4,7 @@ import {
   creditTermsFromRow,
   parseCreditLimit,
   parseCreditPeriodDays,
-} from '../../server/utils/partyCreditTerms';
+} from '../../apps/api/utils/partyCreditTerms';
 
 describe('partyCreditTerms', () => {
   it('parses credit period days', () => {

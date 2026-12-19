@@ -78,6 +78,7 @@ export default defineConfig(({ mode }) => {
       target: 'es2020',
       cssCodeSplit: true,
       rollupOptions: {
+        input: capacitorShell ? 'index.html' : ['index.html', 'apps/web/welcome.html'],
         output: {
           manualChunks(id) {
             // React core — tiny, always needed

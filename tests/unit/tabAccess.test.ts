@@ -130,7 +130,7 @@ describe('resolveTabAccess', () => {
   });
 
   describe('unmapped nav tabs fall back to their governing permission module', () => {
-    // Regression: server/routes/service-cloud.ts always stores a fully-populated permissions
+    // Regression: apps/api/routes/service-cloud.ts always stores a fully-populated permissions
     // object for SA-created seat users (normalizePermissions(null, role)), and Settings → Add
     // User does the same. Before the fix, tabs with no dedicated permission key (masters,
     // invoices, chatbot) always resolved to 'hidden' for these users regardless of role,
@@ -172,7 +172,7 @@ describe('resolveTabAccess', () => {
     });
 
     it('SA-created service-cloud seat user (role Admin, fully-populated preset) sees every tab', () => {
-      // Mirrors normalizePermissions(null, 'Admin') from server/middleware/permissions.ts.
+      // Mirrors normalizePermissions(null, 'Admin') from apps/api/middleware/permissions.ts.
       const allFull = Object.fromEntries(
         [
           'dashboard',

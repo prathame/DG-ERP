@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { foldVendorAdvancesIntoOutstanding, type OutstandingPartyAgg } from '../../server/services/outstandingAdvances';
+import {
+  foldVendorAdvancesIntoOutstanding,
+  type OutstandingPartyAgg,
+} from '../../apps/api/services/outstandingAdvances';
 
 function party(
   partial: Partial<OutstandingPartyAgg> & Pick<OutstandingPartyAgg, 'vendorId' | 'vendorName'>,

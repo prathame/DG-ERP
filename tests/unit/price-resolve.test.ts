@@ -4,7 +4,7 @@ import {
   inferBaseUnitPrice,
   resolveGstRate,
   unitPricesAfterDiscount,
-} from '../../server/utils/price-resolve';
+} from '../../apps/api/utils/price-resolve';
 
 describe('resolveGstRate', () => {
   it('uses product rate including 0', () => {

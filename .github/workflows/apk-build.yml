@@ -20,8 +20,8 @@ on:
   push:
     branches: [main]
     paths:
-      - 'android/**'
-      - 'ios/**'
+      - 'apps/mobile/android/**'
+      - 'apps/mobile/ios/**'
       - 'capacitor.config.ts'
       - 'capacitor.cloud.config.ts'
       - 'package.json'
@@ -40,6 +40,9 @@ on:
       - 'src/platforms/service-mobile/**'
       - 'src/platforms/service-cloud/**'
       - 'src/App.tsx'
+      - 'apps/mobile/**'
+      - 'packages/**'
+      - 'public/brand/**'
       - 'src/main.tsx'
       - 'src/index.css'
       - 'src/lib/billTemplates.ts'
