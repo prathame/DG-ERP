@@ -1,8 +1,13 @@
+import { WebRecordDirectory } from '../../../apps/web/features/masters/WebRecordDirectory';
+import { DesktopRecordDirectory } from '../../../apps/desktop/src/features/masters/DesktopRecordDirectory';
+import { MobileRecordDirectory } from '../../../apps/mobile/src/features/masters/MobileRecordDirectory';
+import type { DirectoryRecord } from '../../../packages/design/recordDirectory';
+import { isMobileAppShell, isElectronAppShell } from '../../lib/mobileAppShell';
+import { PriceRuleEditorDialog } from './components/PriceRuleEditorDialog';
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowLeft, Plus, Pencil, Trash2, Tag, MessageCircle, Mail, Download, Upload, FileDown } from 'lucide-react';
+import { Plus, Pencil, Trash2, MessageCircle, Mail, Download, Upload, FileDown } from 'lucide-react';
 import {
-  cn,
   openPrintWindow,
   printBillInWindow,
   shareViaWhatsApp,
@@ -12,7 +17,7 @@ import {
 } from '../../lib/utils';
 import { api, fetchApi } from '../../api';
 import type { BillSettings, Product, Vendor } from '../../types';
-import { useToast, LoadingSpinner, MobilePillTabs } from '../../components/ui';
+import { useToast, LoadingSpinner } from '../../components/ui';
 import { CsvImport } from '../../components/ui/CsvImport';
 import { session } from '../../lib/session';
 import { useBusinessConfig } from '../../lib/businessTypeConfig';
@@ -82,6 +87,7 @@ export function PriceListView({ onBack, accessLevel = 'full' }: { onBack: () => 
   const [tenant, setTenant] = useState<TenantHeader>({ companyName: 'Dhandho' });
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
+  const [search, setSearch] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -179,7 +185,7 @@ export function PriceListView({ onBack, accessLevel = 'full' }: { onBack: () => 
   }, []);
 
   const handleSave = async () => {
-    if (!canWrite) return;
+    if (!canWrite || submitting) return;
     if (!form.price) {
       toast('Price is required', 'error');
       return;
@@ -514,479 +520,181 @@ export function PriceListView({ onBack, accessLevel = 'full' }: { onBack: () => 
       </div>
     );
 
-  const grouped: Record<string, PriceRule[]> = products.reduce<Record<string, PriceRule[]>>((acc, p) => {
-    const matching = tabRules.filter(r => r.productId === p.id);
-    if (matching.length > 0) acc[p.name] = matching;
-    return acc;
-  }, {});
-
-  const genericTabLabel = isService ? 'Generic (catalog)' : 'Generic (all)';
-  const vendorTabLabel = `${partyLabel}-specific`;
   const partySingular = partyLabel.replace(/s$/, '');
-  const showServiceCatalog = isService && tab === 'generic' && serviceCatalogProducts.length > 0;
-  const showEmpty = tabRules.length === 0 && !showServiceCatalog;
-
-  const toolbarBtn =
-    'inline-flex items-center justify-center gap-1 h-8 sm:h-9 px-2 sm:px-3 rounded-lg sm:rounded-xl text-[11px] sm:text-sm font-bold border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50 shrink-0';
-
-  return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3 sm:space-y-6">
-      {/* Title row */}
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={onBack} className="p-2 hover:bg-gray-100 rounded-lg shrink-0" aria-label="Back">
-          <ArrowLeft size={20} />
-        </button>
-        <h2 className="text-lg sm:text-xl font-bold truncate">Price List</h2>
-      </div>
-
-      {/* Actions — one compact horizontal row */}
-      <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-0.5">
-        <button type="button" onClick={() => setCsvImportOpen(true)} className={toolbarBtn}>
-          <Upload size={14} /> <span className="hidden xs:inline sm:inline">Import</span>
-        </button>
-        <button type="button" onClick={handleExportCsv} disabled={!tabRules.length} className={toolbarBtn}>
-          <Download size={14} /> <span className="hidden sm:inline">Export</span>
-        </button>
-        <button type="button" onClick={openPdf} disabled={!tabRules.length} className={toolbarBtn}>
-          <FileDown size={14} /> <span className="hidden sm:inline">PDF</span>
-        </button>
-        {tabRules.length > 0 && (
-          <>
-            <button
-              type="button"
-              onClick={() => {
-                const phone = prompt('Enter WhatsApp number (with country code):');
-                if (phone) shareViaWhatsApp(phone, generatePriceListText());
-              }}
-              className={cn(toolbarBtn, 'text-green-600')}
-            >
-              <MessageCircle size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const email = prompt('Enter email address:');
-                if (email) shareViaEmail(email, `Price List — ${companyName}`, generatePriceListText());
-              }}
-              className={cn(toolbarBtn, 'text-blue-600')}
-            >
-              <Mail size={14} />
-            </button>
-          </>
-        )}
-        {canWrite && (
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-1 h-8 sm:h-9 px-2.5 sm:px-4 rounded-lg sm:rounded-xl text-[11px] sm:text-sm font-bold bg-brand text-white shrink-0 ml-auto"
-          >
-            <Plus size={14} /> Add Rule
-          </button>
-        )}
-      </div>
-
-      {/* Scope tabs — same pill size as Masters Products/Vendors */}
-      <div className="sm:hidden">
-        <MobilePillTabs
-          items={(isService
+  const Directory = isMobileAppShell()
+    ? MobileRecordDirectory
+    : isElectronAppShell()
+      ? DesktopRecordDirectory
+      : WebRecordDirectory;
+  const currency = (value: number) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
+  const productById = new Map<string, Product>(products.map(product => [product.id, product]));
+  const productsWithRules = new Set(tabRules.map(rule => rule.productId));
+  const rows: DirectoryRecord[] = tabRules.map(rule => ({
+    id: `rule-${rule.id}`,
+    name: rule.productName,
+    summary: rule.name || rule.vendorName || `All ${partyLabel}`,
+    fields: {
+      scope: rule.vendorName || `All ${partyLabel}`,
+      quantity: `${rule.minQty}${rule.maxQty ? `–${rule.maxQty}` : '+'}`,
+      price: currency(rule.price),
+      base: productById.has(rule.productId) ? currency(Number(productById.get(rule.productId)?.price || 0)) : '—',
+      validity: formatRuleDateRange(rule) || 'No date limit',
+      rule: rule.name || '—',
+    },
+    actions: canWrite
+      ? [
+          { label: 'Edit', icon: Pencil, onClick: () => openEdit(rule) },
+          { label: 'Delete', icon: Trash2, danger: true, onClick: () => handleDelete(rule.id) },
+        ]
+      : [],
+  }));
+  if (isService && tab === 'generic') {
+    for (const product of serviceCatalogProducts) {
+      const hasRules = productsWithRules.has(product.id);
+      rows.push({
+        id: `product-${product.id}`,
+        name: product.name,
+        summary: 'Catalog base price',
+        fields: {
+          scope: 'Catalog base price',
+          quantity: '—',
+          price: currency(Number(product.price)),
+          base: currency(Number(product.price)),
+          validity: 'No date limit',
+          rule: hasRules ? 'Quantity rates listed separately' : '—',
+        },
+        actions:
+          canWrite && !hasRules
             ? [
-                { id: 'generic', label: `Catalog (${genericCount})` },
-                { id: 'vendor', label: `${partyLabel} (${vendorCount})` },
+                { label: 'Edit price', icon: Pencil, onClick: () => handleEditProductPrice(product) },
+                {
+                  label: 'Delete item',
+                  icon: Trash2,
+                  danger: true,
+                  onClick: () => handleDeleteProduct(product.id, product.name),
+                },
               ]
-            : [
-                { id: 'vendor', label: `${vendorTabLabel} (${vendorCount})` },
-                { id: 'generic', label: `${genericTabLabel} (${genericCount})` },
-              ]
-          ).map(t => ({ id: t.id, label: t.label }))}
-          value={tab}
-          onChange={id => setTab(id as PriceTab)}
-        />
-      </div>
-      <div className="hidden sm:flex gap-2">
-        {(isService
-          ? [
-              { id: 'generic' as const, label: 'Catalog', count: genericCount },
-              { id: 'vendor' as const, label: partyLabel, count: vendorCount },
-            ]
-          : [
-              { id: 'vendor' as const, label: vendorTabLabel, count: vendorCount },
-              { id: 'generic' as const, label: genericTabLabel, count: genericCount },
-            ]
-        ).map(t => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id)}
-            className={cn(
-              'box-border h-9 min-w-[7.5rem] px-4 inline-flex items-center justify-center rounded-xl text-sm font-bold border border-solid transition-colors',
-              tab === t.id
-                ? 'bg-brand text-white border-brand'
-                : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50',
+            : [],
+      });
+    }
+  }
+  const query = search.trim().toLocaleLowerCase();
+  const visibleRows = rows.filter(row =>
+    [row.name, row.summary, ...Object.values(row.fields)].join(' ').toLocaleLowerCase().includes(query),
+  );
+  const scopes = isService
+    ? [
+        { id: 'generic', label: 'Catalog', count: genericCount },
+        { id: 'vendor', label: partyLabel, count: vendorCount },
+      ]
+    : [
+        { id: 'vendor', label: `${partyLabel}-specific`, count: vendorCount },
+        { id: 'generic', label: 'Generic (all)', count: genericCount },
+      ];
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+      <Directory
+        title="Price list"
+        subtitle={`Catalog prices, quantity rates and ${partyLabel.toLowerCase()}-specific agreements.`}
+        onBack={onBack}
+        search={search}
+        onSearch={setSearch}
+        rows={visibleRows}
+        loading={loading}
+        emptyTitle="No matching prices"
+        note="Export and sharing include all rules in the selected scope. Catalog base prices are listed separately from quantity rules."
+        filters={
+          <div className="business-actions record-scope-tabs" role="group" aria-label="Price scope">
+            {scopes.map(scope => (
+              <button
+                type="button"
+                key={scope.id}
+                aria-pressed={tab === scope.id}
+                className={tab === scope.id ? 'business-primary' : ''}
+                onClick={() => setTab(scope.id as PriceTab)}
+              >
+                {scope.label} ({scope.count})
+              </button>
+            ))}
+          </div>
+        }
+        columns={[
+          { key: 'scope', label: 'Applies to' },
+          { key: 'quantity', label: 'Quantity' },
+          { key: 'price', label: 'Rate' },
+          { key: 'base', label: 'Base price' },
+          { key: 'validity', label: 'Validity' },
+          { key: 'rule', label: 'Rule name' },
+        ]}
+        tools={
+          <>
+            {canWrite && (
+              <button type="button" onClick={() => setCsvImportOpen(true)}>
+                <Upload size={16} />
+                Import CSV
+              </button>
             )}
-          >
-            {t.label}
-            <span className={cn('ml-1.5 text-xs', tab === t.id ? 'text-white/80' : 'text-gray-400')}>({t.count})</span>
-          </button>
-        ))}
-      </div>
-
-      {showEmpty ? (
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-8 sm:p-12 text-center text-gray-400">
-          <Tag size={40} className="mx-auto mb-3 opacity-30" />
-          <p className="font-medium text-sm sm:text-base">
-            {tab === 'generic'
-              ? isService
-                ? 'No catalog items yet'
-                : `No all-${partyLabel.toLowerCase()} slabs yet`
-              : `No ${partyLabel.toLowerCase()}-specific rates yet`}
-          </p>
-          <p className="text-[11px] sm:text-sm mt-1 max-w-md mx-auto">
-            {isService && tab === 'generic'
-              ? 'Import Miracle data or use Add Rule to create an item.'
-              : 'Use Add Rule above to create one.'}
-          </p>
-        </div>
-      ) : showServiceCatalog ? (
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden divide-y divide-gray-100">
-          {serviceCatalogProducts.map(p => {
-            const productRules = tabRules.filter(r => r.productId === p.id);
-            return (
-              <div key={p.id} className="px-4 py-3">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-bold text-sm text-gray-800 truncate">{p.name}</span>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-bold text-brand">₹{(Number(p.price) || 0).toLocaleString('en-IN')}</span>
-                    {canWrite && productRules.length === 0 && (
-                      <button
-                        type="button"
-                        onClick={() => handleEditProductPrice(p)}
-                        className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
-                        title="Edit price"
-                      >
-                        <Pencil size={14} />
-                      </button>
-                    )}
-                    {canWrite && productRules.length === 0 && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteProduct(p.id, p.name)}
-                        className="p-1.5 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
-                        title="Delete from catalog"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {productRules.length > 0 && (
-                  <div className="mt-2 space-y-1.5 pl-1 border-l-2 border-amber-200">
-                    {productRules.map(rule => (
-                      <div key={rule.id} className="flex items-center justify-between gap-2 text-xs text-gray-600">
-                        <span>
-                          Qty {rule.minQty}
-                          {rule.maxQty ? `-${rule.maxQty}` : '+'} · ₹{rule.price.toLocaleString('en-IN')}
-                          {rule.name ? ` · ${rule.name}` : ''}
-                        </span>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {canWrite && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => openEdit(rule)}
-                                className="p-1.5 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
-                                title="Edit"
-                              >
-                                <Pencil size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(rule.id)}
-                                className="p-1.5 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
-                                title="Delete"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {Object.entries(grouped).map(([productName, productRules]) => (
-            <div key={productName} className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-              <div className="px-4 py-3 bg-gray-50 border-b border-gray-100">
-                <span className="font-bold text-sm">{productName}</span>
-                <span className="text-xs text-gray-400 ml-2">
-                  Base: ₹{products.find(p => p.name === productName)?.price?.toLocaleString('en-IN')}
-                </span>
-              </div>
-              <div className="divide-y divide-gray-100">
-                {productRules.map(rule => (
-                  <div key={rule.id} className="px-4 py-3 flex items-center justify-between hover:bg-gray-50">
-                    <div className="flex items-center gap-4 flex-wrap">
-                      <span
-                        className={cn(
-                          'px-2 py-0.5 rounded-full text-[10px] font-bold',
-                          rule.vendorId ? 'bg-purple-100 text-purple-700' : 'bg-amber-100 text-amber-700',
-                        )}
-                      >
-                        {rule.vendorId ? rule.vendorName : `All ${partyLabel}`}
-                      </span>
-                      <span className="text-sm text-gray-600">
-                        Qty {rule.minQty}
-                        {rule.maxQty ? `-${rule.maxQty}` : '+'}
-                      </span>
-                      <span className="font-bold text-brand">₹{rule.price.toLocaleString('en-IN')}</span>
-                      {formatRuleDateRange(rule) && (
-                        <span className="text-xs text-gray-500">{formatRuleDateRange(rule)}</span>
-                      )}
-                      {rule.name && <span className="text-xs text-gray-400">{rule.name}</span>}
-                    </div>
-                    <div className="flex items-center gap-1">
-                      {canWrite && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => openEdit(rule)}
-                            className="p-1.5 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
-                            title="Edit"
-                          >
-                            <Pencil size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(rule.id)}
-                            className="p-1.5 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
-                            title="Delete"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-          {tabRules.filter(r => !grouped[r.productName]).length > 0 && (
-            <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
-              {tabRules
-                .filter(r => !Object.values(grouped).flat().includes(r))
-                .map(rule => (
-                  <div key={rule.id} className="flex items-center justify-between py-2">
-                    <span className="text-sm">
-                      {rule.productName} — ₹{Number(rule.price).toLocaleString('en-IN')} (
-                      {rule.vendorName || `All ${partyLabel}`})
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {canWrite && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => openEdit(rule)}
-                            className="p-1.5 text-gray-500 hover:text-gray-700 rounded-lg"
-                            title="Edit"
-                          >
-                            <Pencil size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(rule.id)}
-                            className="p-1.5 text-rose-400 hover:text-rose-600 rounded-lg"
-                            title="Delete"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                ))}
-            </div>
-          )}
-        </div>
-      )}
-
+            <button type="button" onClick={handleExportCsv} disabled={!tabRules.length}>
+              <Download size={16} />
+              Export CSV
+            </button>
+            <button type="button" onClick={openPdf} disabled={!tabRules.length}>
+              <FileDown size={16} />
+              PDF
+            </button>
+            {tabRules.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const phone = prompt('Enter WhatsApp number (with country code):');
+                    if (phone) shareViaWhatsApp(phone, generatePriceListText());
+                  }}
+                >
+                  <MessageCircle size={16} />
+                  WhatsApp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const email = prompt('Enter email address:');
+                    if (email) shareViaEmail(email, `Price List — ${companyName}`, generatePriceListText());
+                  }}
+                >
+                  <Mail size={16} />
+                  Email
+                </button>
+              </>
+            )}
+            {canWrite && (
+              <button type="button" className="business-primary" onClick={openCreate}>
+                <Plus size={16} />
+                Add rule
+              </button>
+            )}
+          </>
+        }
+      />
       <AnimatePresence>
         {modalOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/40" onClick={closeModal} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="relative bg-white w-full max-w-md rounded-2xl shadow-xl p-6 max-h-[90vh] overflow-y-auto"
-            >
-              <h3 className="text-lg font-bold mb-1">
-                {editingId
-                  ? 'Edit price rule'
-                  : tab === 'generic'
-                    ? 'Add catalog rate'
-                    : `Add ${partySingular.toLowerCase()} rate`}
-              </h3>
-              <p className="text-xs text-gray-500 mb-4">
-                {editingId
-                  ? 'Product and party stay the same — update qty, price, or validity.'
-                  : tab === 'generic'
-                    ? `Applies to all ${partyLabel.toLowerCase()} when no specific rule matches.`
-                    : `Overrides catalog / product price for the selected ${partySingular.toLowerCase()}.`}
-              </p>
-              <div className="space-y-4">
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase block mb-1">
-                    {serviceCatalogUx ? 'Item *' : 'Product *'}
-                  </label>
-                  {serviceCatalogUx && editingId ? (
-                    <input
-                      className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                      value={form.newItemName}
-                      onChange={e => setForm({ ...form, newItemName: e.target.value })}
-                      placeholder="Item name"
-                    />
-                  ) : (
-                    <>
-                      <select
-                        required
-                        disabled={!!editingId}
-                        value={form.productId}
-                        onChange={e => setForm({ ...form, productId: e.target.value, newItemName: '' })}
-                        className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm disabled:bg-gray-50 disabled:text-gray-500"
-                      >
-                        {serviceCatalogUx ? (
-                          <option value={NEW_ITEM}>+ New item</option>
-                        ) : (
-                          <option value="">Select product</option>
-                        )}
-                        {products.map(p => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} (₹{Number(p.price).toLocaleString('en-IN')})
-                          </option>
-                        ))}
-                      </select>
-                      {serviceCatalogUx && !editingId && form.productId === NEW_ITEM && (
-                        <input
-                          className="w-full mt-2 px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                          value={form.newItemName}
-                          onChange={e => setForm({ ...form, newItemName: e.target.value })}
-                          placeholder="e.g. Wiring repair, Fan install"
-                          autoFocus
-                        />
-                      )}
-                    </>
-                  )}
-                </div>
-                {tab === 'vendor' && (
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 uppercase block mb-1">{partySingular} *</label>
-                    <select
-                      disabled={!!editingId}
-                      value={form.vendorId}
-                      onChange={e => setForm({ ...form, vendorId: e.target.value })}
-                      className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm disabled:bg-gray-50 disabled:text-gray-500"
-                    >
-                      <option value="">Select {partySingular.toLowerCase()}</option>
-                      {vendors.map(v => (
-                        <option key={v.id} value={v.id}>
-                          {v.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Min Qty</label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={form.minQty}
-                      onChange={e => setForm({ ...form, minQty: e.target.value.replace(/[^0-9]/g, '') })}
-                      className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                      placeholder="1"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 uppercase block mb-1">
-                      Max Qty (empty = unlimited)
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={form.maxQty}
-                      onChange={e => setForm({ ...form, maxQty: e.target.value.replace(/[^0-9]/g, '') })}
-                      className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                      placeholder="∞"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Price (₹) *</label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    required
-                    value={form.price}
-                    onChange={e => setForm({ ...form, price: e.target.value.replace(/[^0-9.]/g, '') })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                    placeholder="Custom price for this rule"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Valid From</label>
-                    <input
-                      type="date"
-                      value={form.validFrom}
-                      onChange={e => setForm({ ...form, validFrom: e.target.value })}
-                      className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Valid To</label>
-                    <input
-                      type="date"
-                      value={form.validTo}
-                      onChange={e => setForm({ ...form, validTo: e.target.value })}
-                      className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Rule Name</label>
-                  <input
-                    value={form.name}
-                    onChange={e => setForm({ ...form, name: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                    placeholder="e.g. Bulk Discount, Dealer Rate"
-                  />
-                </div>
-                <div className="flex gap-2 pt-2">
-                  <button type="button" onClick={closeModal} className="flex-1 py-2.5 border rounded-xl font-medium">
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSave}
-                    disabled={submitting}
-                    className="flex-1 py-2.5 bg-brand text-white rounded-xl font-bold disabled:opacity-60"
-                  >
-                    {submitting ? 'Saving...' : editingId ? 'Save Changes' : 'Add Rule'}
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </div>
+          <PriceRuleEditorDialog
+            editing={!!editingId}
+            generic={tab === 'generic'}
+            serviceCatalogUx={serviceCatalogUx}
+            partyLabel={partyLabel}
+            partySingular={partySingular}
+            products={products}
+            vendors={vendors}
+            form={form}
+            onChange={setForm}
+            saving={submitting}
+            onClose={closeModal}
+            onSave={handleSave}
+          />
         )}
       </AnimatePresence>
 
-      {csvImportOpen && (
+      {canWrite && csvImportOpen && (
         <CsvImport
           templateName="price_list_template"
           itemLabel="price rules"
