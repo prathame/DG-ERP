@@ -3,54 +3,12 @@
  * Selection + generate wiring stays in AccountsView.
  */
 import React from 'react';
-import { BarChart3, Download, Search, type LucideIcon } from 'lucide-react';
+import { BarChart3, Download, Search } from 'lucide-react';
 import { cn } from '../../../../../src/lib/utils';
-import { PeriodPresetChips, type PeriodPresetChip, FinancialYearSelect } from '../../../../../src/components/ui';
-import type { ReportingPeriodPreset } from '../../../../../src/lib/reportingPeriod';
+import { PeriodPresetChips, FinancialYearSelect } from '../../../../../src/components/ui';
 import { AccountsHelpButton } from '../../../../../src/features/accounts/AccountsGuideModal';
 
-export type DesktopAccountTile = {
-  key: string;
-  label: string;
-  shortLabel: string;
-  icon: LucideIcon;
-};
-
-type Props = {
-  title: string;
-  subtitle: string;
-  accountTabs: DesktopAccountTile[];
-  reportTabs: DesktopAccountTile[];
-  tab: string;
-  onSelectTab: (key: string) => void;
-  from: string;
-  to: string;
-  onFrom: (v: string) => void;
-  onTo: (v: string) => void;
-  periodPresets?: PeriodPresetChip[];
-  activePeriodPreset?: string | null;
-  onPeriodPreset?: (id: ReportingPeriodPreset) => void;
-  fyStartYear?: number | null;
-  onFyYear?: (startYear: number) => void;
-  fyLabel?: string;
-  showDateRange: boolean;
-  ledgerFilter?: string;
-  onLedgerFilter?: (v: string) => void;
-  gstMonth?: number;
-  gstYear?: number;
-  onGstMonth?: (v: number) => void;
-  onGstYear?: (v: number) => void;
-  loading: boolean;
-  onGenerate: () => void;
-  onExport?: () => void;
-  canExport?: boolean;
-  gstr1Slot?: React.ReactNode;
-  children: React.ReactNode;
-  showEmpty: boolean;
-  /** Self-contained panels (ledgers/vouchers/day book) — no Generate bar. */
-  hideToolbar?: boolean;
-  onHelp?: () => void;
-};
+import type { AccountsPanelProps } from '../../../../../packages/design/accounts';
 
 export function DesktopAccountsPanel({
   title,
@@ -85,7 +43,7 @@ export function DesktopAccountsPanel({
   showEmpty,
   hideToolbar = false,
   onHelp,
-}: Props) {
+}: AccountsPanelProps) {
   const fieldLabel = 'text-[10px] font-bold dg-muted uppercase tracking-wider block mb-1.5';
   const fieldInput =
     'w-full bg-[var(--dg-bg)] border border-[var(--dg-card-border)] rounded-lg py-2.5 px-3 text-sm dg-ink focus:ring-2 focus:ring-[var(--dg-primary)] focus:border-transparent';

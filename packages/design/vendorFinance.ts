@@ -1,3 +1,4 @@
+import type { CompanyReminderSettings } from '../../src/lib/paymentReminders';
 export type VendorSummaryRow = {
   vendorId: string;
   vendorName: string;
@@ -29,4 +30,41 @@ export type VendorFinanceDetail = {
   }[];
   distributions: { date: string; productName: string; unitPrice: number; quantity: number; total: number }[];
   reminder: { enabled: boolean; days: number; lastSent: string | null };
+};
+
+export type ReminderDue = {
+  vendorId: string;
+  vendorName: string;
+  vendorPhone: string;
+  balance: number;
+  lastSent?: string | null;
+};
+
+export type VendorFinancePanelProps = {
+  isAdmin: boolean;
+  isVendor: boolean;
+  loading: boolean;
+  summaryData: VendorSummaryRow[];
+  paymentFilter: 'unpaid' | 'paid';
+  onPaymentFilter: (tab: 'unpaid' | 'paid') => void;
+  finSearch: string;
+  onFinSearch: (v: string) => void;
+  totalDistributed: number;
+  totalReceived: number;
+  totalOutstanding: number;
+  selectedVendorId: string | null;
+  detail: VendorFinanceDetail | null;
+  remindersDue: ReminderDue[];
+  reminderSettings: CompanyReminderSettings;
+  onSelectVendor: (vendorId: string) => void;
+  onClearSelection: () => void;
+  onOpenPayment: () => void;
+  onPayVendor: (vendorId: string) => void;
+  detailLoading?: boolean;
+  onSendReminder: (v: ReminderDue) => void;
+  onOpenReminderModal: (row: VendorSummaryRow) => void;
+  onPrintStatement: () => void;
+  onBankFile: (file: File) => void;
+  onRemindAll: (() => void) | null;
+  remindAllCount: number;
 };

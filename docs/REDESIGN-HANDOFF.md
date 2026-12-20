@@ -1,10 +1,12 @@
 # Dhandho redesign checkpoint
 
-The previous redesign batches are merged into `main` through PR #533 (`f89ea8ea`). The current continuation branch is `codex/platform-dialogs-orders`, created from that main commit. It adds platform-owned dialog frames, nested-dialog keyboard fixes, accessible field associations and platform-specific Orders lists. Do not resume from the older `codex/platform-redesign` or `codex/redesign-continuation` branches.
-Local continuation checkout: `/private/tmp/dhandho-redesign-pr`. The original `/Users/apple/personal/DG-ERP` checkout is being used for other work; preserve its branch and changes. Run `git log -5 --oneline` and `git status --short --branch` before editing. Other AI tools have also updated this repository during this session, so always inspect live Git state before acting.
+The previous redesign batches are merged into `main` through PR #534 (`4addb9c8`). The current continuation branch is `codex/accounts-finance-redesign`, based on that commit. It adds independent browser Accounts and vendor-finance presentation plus vendor-selection/payment race fixes. Do not resume the older merged branches.
+
+Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
+
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/platform-dialogs-orders` (or current main if merged). Read this file and `docs/BUSINESS-SCREEN-REDESIGN.md`, inspect live Git status and the current PR before editing. Preserve the separate original checkout. Landing/login, platform lists and sales compositions are implemented; AppModal now selects independent web/desktop/mobile frames. Orders uses platform lists and a shared controller. Next adapt billing form internals and header/filter controls, then accounts/finance and master record screens. Keep accounting, permissions, scanners, fixed product rates and offline behavior unchanged. Extend the disposable offline regression with GST-on creation/edit/reload/print/payment and verify totals. Record exactly which platforms were checked; browser mocks do not establish native-device support. Update both handoff documents and create a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/accounts-finance-redesign` (or current main if merged). Use the durable `.worktrees/redesign` checkout and read both handoff documents before editing. Landing/login, platform document lists, sales layouts and dialog frames are implemented. Browser Accounts now has a searchable report directory; vendor finance has a full-width ledger and statement page. Desktop/mobile presentations remain separate. Next adapt billing form internals and headers/filters, finance dialogs and individual master record screens. Preserve existing accounting, permissions, barcode scanning, fixed rates and offline behavior. Extend disposable GST-on invoice create/edit/reload/print/payment coverage and verify actual native-device workflows. Commit and push a reviewable checkpoint with updated docs before stopping; never leave the only copy in a temporary directory.
 
 ## Implemented
 
@@ -62,7 +64,7 @@ The current branch now separates 14 existing platform panels into the app folder
 
 Invoice/quotation browsing now uses a web ledger, desktop list with an inspector, and mobile cards. Sales uses different platform workspace layouts. Ten UI tests and the expanded three-test offline smoke suite passed. Review `docs/BUSINESS-SCREEN-REDESIGN.md` before resuming; the full redesign remains incomplete, especially shared forms/detail dialogs and the remaining business modules.
 
-## Latest dialog and Orders checkpoint
+## Previous dialog and Orders checkpoint (merged in #534)
 
 - Branch: `codex/platform-dialogs-orders`, based on main `f89ea8ea`. `AppModal` preserves its public API and shared behavior while selecting `WebDialog`, `DesktopDialog` or `MobileDialog` from the respective app folders. Web uses a centered dialog, desktop a compact tool window, and native mobile a full-screen editor or short bottom sheet. Existing reduced-motion preference and safe-area values are respected.
 - Invoice detail and order creation now use that facade. Order browsing uses web ledgers, desktop selection/inspector and mobile cards. Required dates are labelled “Required by”; orders do not show invoice balances. Creation actions stay in the footer. Status/fulfillment/import and monetary logic remain in the original controller.
@@ -71,3 +73,14 @@ Invoice/quotation browsing now uses a web ledger, desktop list with an inspector
 - Browser mocks select mobile/desktop frames; Electron, iOS and Android binaries were not rerun for this batch. Native hardware back, keyboard resizing, printing, release packaging, cloud persistence and GST-on workflows still need verification.
 - Local evidence: `/private/tmp/dhandho-dialog-{types,web,phone,mobile,ui,offline}.log`. UI screenshots are ignored under `test-results/`. Do not commit the `node_modules` symlink.
 - Remaining: billing form internals and headers/filters, order detail internals, accounts/finance, individual master records, distribution/purchases/verification, analytics, books and hospitality. The full redesign is not complete.
+
+## Latest Accounts and vendor-finance checkpoint
+
+- Browser Accounts now lives in `apps/web/features/accounts/WebAccountsPanel.tsx`. Searchable Accounts/Compliance navigation sits beside report parameters and output. Existing date/period/FY, ledger type, GST month/year, ITC year, export gating, guide and self-contained books behavior stay wired to AccountsView. Report body internals are still shared.
+- Browser vendor finance now lives in `apps/web/features/finance/WebVendorFinance.tsx`: full-width searchable balance ledger, settled/credit filter, reminder eligibility, statement page with payment references/notes and distributions, print, bank import and payment callbacks. Vendor self-view omits the list and admin payment controls. Electron keeps its existing list/inspector; native mobile keeps its card workflow. Existing service-specific flows remain unchanged.
+- Shared presentation props moved to `packages/design/accounts.ts` and `vendorFinance.ts`; browser code does not depend on desktop view files. Existing money rules, report APIs and reminder policy are reused.
+- Fixed vendor selection races in VendorFinanceView: selection invalidates old detail requests, clears stale data, and ignores late detail/allocation responses. Desktop quick Pay now uses the existing vendor-specific payment loader instead of a 200ms callback that could retain the previous vendor closure. No payment arithmetic or persistence format changed.
+- Verification for this checkpoint is recorded in `docs/BUSINESS-SCREEN-REDESIGN.md`. Browser mocks exercise controller behavior without real financial writes or external reminders. Physical devices, real cloud persistence, signed releases, complete access-policy review and full form redesign remain outside this checkpoint.
+- Dependency link remains local: do not commit `node_modules`. Temporary logs use `/private/tmp/dhandho-finance-*.log`; these may disappear. Durable evidence is the committed tests, code and this checkpoint description.
+
+Latest verification: 22 UI tests and three offline smoke tests passed; typecheck, scoped lint (zero errors/four existing warnings) and all three frontend builds passed. Large-chunk warnings remain. See the business-screen document for test scope and limitations.
