@@ -1,7 +1,12 @@
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { WebRecordDirectory } from '../../../apps/web/features/masters/WebRecordDirectory';
+import { DesktopRecordDirectory } from '../../../apps/desktop/src/features/masters/DesktopRecordDirectory';
+import { MobileRecordDirectory } from '../../../apps/mobile/src/features/masters/MobileRecordDirectory';
+import { isMobileAppShell, isElectronAppShell } from '../../lib/mobileAppShell';
+import { PartyEditorDialog } from './components/PartyEditorDialog';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  Search,
   Plus,
   Pencil,
   Trash2,
@@ -12,12 +17,10 @@ import {
   Mail,
   Download,
   Upload,
-  X,
   FileText,
   IndianRupee,
   Clock,
   Printer,
-  Users,
 } from 'lucide-react';
 import { cn, exportToCsv, shareViaWhatsApp, formatDate } from '../../lib/utils';
 import { api, fetchApi } from '../../api';
@@ -413,7 +416,7 @@ export function VendorMasterView({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canWrite) return;
+    if (!canWrite || submitting) return;
     const phone = form.phone.trim();
     const phoneErr = phoneValidationError(phone);
     if (phoneErr) {
@@ -828,21 +831,14 @@ export function VendorMasterView({
     );
   }
 
-  const btnGhost = desktopGlass
-    ? 'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border border-[var(--dg-card-border)] dg-ink hover:bg-[var(--dg-input)] transition-colors disabled:opacity-50'
-    : 'flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
-  const btnDanger = desktopGlass
-    ? 'hidden sm:flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border border-[color-mix(in_srgb,var(--dg-error)_35%,transparent)] dg-error hover:bg-[color-mix(in_srgb,var(--dg-error)_8%,transparent)]'
-    : 'hidden sm:flex items-center gap-2 px-4 py-2 border border-rose-200 text-rose-600 rounded-xl text-sm font-medium hover:bg-rose-50';
-  const btnPrimary = desktopGlass
-    ? 'flex items-center gap-2 px-5 py-2 dg-bg-primary rounded-lg text-sm font-bold shadow-sm hover:opacity-90 active:scale-95 transition-all'
-    : 'flex items-center gap-2 px-4 py-2 bg-brand text-white rounded-xl text-sm font-bold';
-  const fieldLabel = desktopGlass
-    ? 'block text-xs font-bold dg-muted uppercase tracking-wider mb-1'
-    : 'text-xs font-bold text-gray-400 uppercase';
-  const fieldInput = desktopGlass
-    ? 'w-full bg-[var(--dg-bg)] border border-[var(--dg-card-border)] rounded-lg py-2.5 px-4 text-sm dg-ink focus:ring-2 focus:ring-brand focus:border-transparent'
-    : 'w-full mt-1 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand';
+  const btnGhost = '';
+  const btnDanger = 'record-danger';
+  const btnPrimary = 'business-primary';
+  const Directory = isMobileAppShell()
+    ? MobileRecordDirectory
+    : isElectronAppShell()
+      ? DesktopRecordDirectory
+      : WebRecordDirectory;
 
   return (
     <motion.div
@@ -850,626 +846,150 @@ export function VendorMasterView({
       animate={{ opacity: 1 }}
       className={cn('space-y-6', desktopGlass && 'max-w-7xl mx-auto')}
     >
-      <div className="flex items-center gap-4 flex-wrap">
-        <button
-          type="button"
-          onClick={onBack}
-          className={cn(
-            'p-2 rounded-full transition-colors',
-            desktopGlass
-              ? 'border border-[var(--dg-card-border)] dg-muted hover:bg-[var(--dg-input)]'
-              : 'hover:bg-gray-100',
-          )}
-        >
-          <ArrowLeft size={20} />
-        </button>
-        <div className="flex-1 min-w-0">
-          <h2 className={cn(desktopGlass ? 'text-2xl font-bold dg-ink tracking-tight' : 'text-xl font-bold')}>
-            {label} Master
-          </h2>
-          <p className={cn('text-sm', desktopGlass ? 'dg-muted opacity-80' : 'text-gray-500')}>
-            {isServiceBusiness
-              ? t('masters.clientProfilesSubtitle')
-              : `Manage your business ${label.toLowerCase()} records and GST details`}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() =>
-              list.length &&
-              exportToCsv(
-                list.map(v => ({
-                  id: v.id,
-                  name: v.name,
-                  contactPerson: v.contactPerson ?? '',
-                  phone: v.phone ?? '',
-                  email: v.email ?? '',
-                  address: v.address ?? '',
-                  totalSales: v.totalSales ?? 0,
-                  totalRewardPoints: v.totalRewardPoints ?? 0,
-                })),
-                'vendors',
-              )
-            }
-            disabled={!list.length}
-            className={btnGhost}
-          >
-            <Download size={18} /> Export CSV
-          </button>
-          {canWrite && list.length > 0 && (
+      <Directory
+        title={`${label}s`}
+        subtitle={
+          isServiceBusiness
+            ? t('masters.clientProfilesSubtitle')
+            : `Contact records and tax details for your business ${label.toLowerCase()}s.`
+        }
+        search={search}
+        onSearch={setSearch}
+        onBack={onBack}
+        loading={loading}
+        emptyTitle={search ? `No matching ${label.toLowerCase()}s` : `No ${label.toLowerCase()}s yet`}
+        note={isServiceBusiness ? t('masters.profileMoneyInCollections') : undefined}
+        tools={
+          <>
             <button
               type="button"
-              onClick={async () => {
-                if (
-                  !(await confirm({
-                    title: `Delete All ${label}s`,
-                    message: `This will permanently delete all ${list.length} ${label.toLowerCase()}s and their related data (distributions, payments, price lists). This cannot be undone.`,
-                    confirmLabel: `Delete All ${list.length}`,
-                    variant: 'danger',
-                  }))
+              onClick={() =>
+                list.length &&
+                exportToCsv(
+                  list.map(v => ({
+                    id: v.id,
+                    name: v.name,
+                    contactPerson: v.contactPerson ?? '',
+                    phone: v.phone ?? '',
+                    email: v.email ?? '',
+                    address: v.address ?? '',
+                    totalSales: v.totalSales ?? 0,
+                    totalRewardPoints: v.totalRewardPoints ?? 0,
+                  })),
+                  'vendors',
                 )
-                  return;
-                try {
-                  await fetchApi('/vendors/all', { method: 'DELETE' });
-                  load();
-                  toast(`All ${label.toLowerCase()}s deleted`, 'success');
-                } catch (err) {
-                  toast((err as Error).message, 'error');
-                }
-              }}
-              className={btnDanger}
+              }
+              disabled={!list.length}
+              className={btnGhost}
             >
-              <Trash2 size={16} /> Delete All
+              <Download size={18} /> Export CSV
             </button>
-          )}
-          {canWrite && (
-            <>
-              <button type="button" onClick={() => setCsvImportOpen(true)} className={btnGhost}>
-                <Upload size={18} /> Import CSV
+            {canWrite && list.length > 0 && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (
+                    !(await confirm({
+                      title: `Delete All ${label}s`,
+                      message: `This will permanently delete all ${list.length} ${label.toLowerCase()}s and their related data (distributions, payments, price lists). This cannot be undone.`,
+                      confirmLabel: `Delete All ${list.length}`,
+                      variant: 'danger',
+                    }))
+                  )
+                    return;
+                  try {
+                    await fetchApi('/vendors/all', { method: 'DELETE' });
+                    load();
+                    toast(`All ${label.toLowerCase()}s deleted`, 'success');
+                  } catch (err) {
+                    toast((err as Error).message, 'error');
+                  }
+                }}
+                className={btnDanger}
+              >
+                <Trash2 size={16} /> Delete All
               </button>
-              <button type="button" onClick={openAdd} className={btnPrimary}>
-                <Plus size={18} /> Add {label}
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-
-      {isServiceBusiness ? (
-        <>
-          <div className="relative max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-            <input
-              type="text"
-              placeholder={`Search ${label.toLowerCase()}s...`}
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand"
-            />
-          </div>
-
-          {loading && (
-            <div className="py-16 text-center">
-              <LoadingSpinner />
-            </div>
-          )}
-
-          {/* Profile cards only — invoices/payments stay under Collections */}
-          {!loading && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {list.map(v => (
-                <div
-                  key={v.id}
-                  className="text-left p-4 rounded-2xl border border-gray-200 bg-white hover:shadow-md transition-all"
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-bold text-gray-800 truncate">{v.name}</span>
-                    {canWrite && (
-                      <div className="flex gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(v)}
-                          className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-gray-400 hover:text-blue-600"
-                          aria-label={`Edit ${v.name}`}
-                        >
-                          <Pencil size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(v)}
-                          className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-gray-400 hover:text-rose-600"
-                          aria-label={`Delete ${v.name}`}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  {v.contactPerson && <p className="text-xs text-gray-500">{v.contactPerson}</p>}
-                  {v.phone && <p className="text-xs text-gray-400 mt-0.5">{v.phone}</p>}
-                  {v.gstNumber && <p className="text-[10px] font-mono text-gray-400 mt-1">GSTIN: {v.gstNumber}</p>}
-                  <p className="text-[10px] text-gray-400 mt-2">{t('masters.profileMoneyInCollections')}</p>
-                </div>
-              ))}
-              {list.length === 0 && !search && (
-                <div className="col-span-full py-16 text-center text-gray-400">
-                  <Users size={40} className="mx-auto mb-3 opacity-30" />
-                  <p className="font-medium">No {label.toLowerCase()}s yet</p>
-                  <p className="text-sm mt-1">{t('masters.noClientsYetHint')}</p>
-                </div>
-              )}
-              {list.length === 0 && search && (
-                <div className="col-span-full py-12 text-center text-gray-400 text-sm">
-                  No matching {label.toLowerCase()}s
-                </div>
-              )}
-            </div>
-          )}
-        </>
-      ) : (
-        <div
-          className={cn(
-            'overflow-hidden',
-            desktopGlass
-              ? 'dg-glass-card rounded-xl border border-[var(--dg-card-border)] shadow-sm'
-              : 'bg-white rounded-2xl border border-gray-100 shadow-sm',
-          )}
-        >
-          <div
-            className={cn(
-              'p-4 flex items-center gap-4',
-              desktopGlass
-                ? 'border-b border-[var(--dg-card-border)] bg-[color-mix(in_srgb,var(--dg-input)_50%,transparent)]'
-                : 'border-b border-gray-50',
             )}
-          >
-            <div className="relative flex-1 max-w-md">
-              <Search
-                className={cn('absolute left-3 top-1/2 -translate-y-1/2', desktopGlass ? 'dg-muted' : 'text-gray-400')}
-                size={16}
-              />
-              <input
-                type="text"
-                placeholder={`Search ${label.toLowerCase()}s...`}
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                className={cn(
-                  'w-full pl-10 pr-4 py-2 text-sm focus:ring-2 focus:ring-brand transition-all',
-                  desktopGlass
-                    ? 'bg-[var(--dg-bg)] border border-[var(--dg-card-border)] rounded-lg dg-ink'
-                    : 'bg-white border border-gray-200 rounded-xl',
-                )}
-              />
-            </div>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr
-                  className={cn(
-                    'text-xs font-bold uppercase tracking-wider border-b',
-                    desktopGlass
-                      ? 'dg-muted border-[var(--dg-card-border)] bg-[color-mix(in_srgb,var(--dg-bg)_70%,transparent)]'
-                      : 'text-gray-400 border-gray-50',
-                  )}
-                >
-                  <th className="px-3 py-3 sm:px-6 sm:py-4">Name</th>
-                  <th className="px-3 py-3 sm:px-6 sm:py-4">{desktopGlass ? 'Contact Person' : 'Contact'}</th>
-                  <th className="px-3 py-3 sm:px-6 sm:py-4">Phone</th>
-                  <th className="px-3 py-3 sm:px-6 sm:py-4">GSTIN</th>
-                  {label === 'Vendor' && (
-                    <>
-                      <th className="px-3 py-3 sm:px-6 sm:py-4">Sales</th>
-                      <th className="px-3 py-3 sm:px-6 sm:py-4">Reward Pts</th>
-                    </>
-                  )}
-                  <th className={cn('px-3 py-3 sm:px-6 sm:py-4', desktopGlass && 'text-right')}>Actions</th>
-                </tr>
-              </thead>
-              <tbody className={cn('divide-y', desktopGlass ? 'divide-[var(--dg-card-border)]' : 'divide-gray-100')}>
-                {loading ? (
-                  <tr>
-                    <td colSpan={label === 'Vendor' ? 7 : 5} className="px-6 py-12 text-center">
-                      <LoadingSpinner />
-                    </td>
-                  </tr>
-                ) : list.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={label === 'Vendor' ? 7 : 5}
-                      className={cn('px-6 py-12 text-center text-sm', desktopGlass ? 'dg-muted' : 'text-gray-400')}
-                    >
-                      {search
-                        ? `No matching ${label.toLowerCase()}s`
-                        : `No ${label.toLowerCase()}s yet — click “Add ${label}” to get started`}
-                    </td>
-                  </tr>
-                ) : (
-                  list.map(v => (
-                    <tr
-                      key={v.id}
-                      className={cn(
-                        'group transition-colors',
-                        desktopGlass
-                          ? 'hover:bg-[color-mix(in_srgb,var(--dg-primary)_6%,transparent)]'
-                          : 'hover:bg-gray-50',
-                      )}
-                    >
-                      <td
-                        className={cn('px-3 py-3 sm:px-6 sm:py-4 font-semibold', desktopGlass && 'dg-ink text-[15px]')}
-                      >
-                        {v.name}
-                      </td>
-                      <td
-                        className={cn('px-3 py-3 sm:px-6 sm:py-4 text-sm', desktopGlass ? 'dg-muted' : 'text-gray-600')}
-                      >
-                        {v.contactPerson || '-'}
-                      </td>
-                      <td
-                        className={cn(
-                          'px-3 py-3 sm:px-6 sm:py-4 text-sm font-mono',
-                          desktopGlass ? 'dg-muted' : 'text-gray-600',
-                        )}
-                      >
-                        {v.phone || '-'}
-                      </td>
-                      <td
-                        className={cn(
-                          'px-3 py-3 sm:px-6 sm:py-4 text-sm font-mono',
-                          desktopGlass ? (v.gstNumber ? 'dg-muted' : 'dg-muted opacity-40') : 'text-gray-600',
-                        )}
-                      >
-                        {v.gstNumber || '-'}
-                      </td>
-                      {label === 'Vendor' && (
-                        <>
-                          <td className="px-3 py-3 sm:px-6 sm:py-4 text-sm font-medium">
-                            {typeof v.totalSales === 'number' && v.totalSales > 0
-                              ? `₹${v.totalSales.toLocaleString('en-IN')}`
-                              : (v.totalSales ?? 0)}
-                          </td>
-                          <td className="px-3 py-3 sm:px-6 sm:py-4 text-sm font-bold text-emerald-600">
-                            {v.totalRewardPoints ?? 0}
-                          </td>
-                        </>
-                      )}
-                      <td className="px-3 py-3 sm:px-6 sm:py-4">
-                        {canWrite && (
-                          <div
-                            className={cn(
-                              'flex gap-2',
-                              desktopGlass ? 'justify-end opacity-0 group-hover:opacity-100 transition-opacity' : '',
-                            )}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => openEdit(v)}
-                              className={cn(
-                                'rounded-full',
-                                desktopGlass
-                                  ? 'w-8 h-8 flex items-center justify-center text-[var(--dg-primary)] hover:bg-[color-mix(in_srgb,var(--dg-primary)_12%,transparent)]'
-                                  : 'p-2 text-brand hover:bg-orange-50 rounded-lg',
-                              )}
-                              aria-label={`Edit ${v.name}`}
-                            >
-                              <Pencil size={16} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(v)}
-                              className={cn(
-                                'rounded-full',
-                                desktopGlass
-                                  ? 'w-8 h-8 flex items-center justify-center dg-error hover:bg-[color-mix(in_srgb,var(--dg-error)_10%,transparent)]'
-                                  : 'p-2 text-rose-600 hover:bg-rose-50 rounded-lg',
-                              )}
-                              aria-label={`Delete ${v.name}`}
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {desktopGlass && !loading && list.length > 0 && (
-            <div className="px-6 py-4 border-t border-[var(--dg-card-border)] bg-[color-mix(in_srgb,var(--dg-input)_35%,transparent)] flex items-center justify-between">
-              <p className="text-xs font-semibold dg-muted">
-                Showing {list.length} {label.toLowerCase()}
-                {list.length === 1 ? '' : 's'}
-                {search ? ' (filtered)' : ''}
-              </p>
-            </div>
-          )}
-        </div>
-      )}
+            {canWrite && (
+              <>
+                <button type="button" onClick={() => setCsvImportOpen(true)} className={btnGhost}>
+                  <Upload size={18} /> Import CSV
+                </button>
+                <button type="button" onClick={openAdd} className={btnPrimary}>
+                  <Plus size={18} /> Add {label}
+                </button>
+              </>
+            )}
+          </>
+        }
+        columns={[
+          { key: 'contact', label: 'Contact person' },
+          { key: 'phone', label: 'Phone' },
+          { key: 'email', label: 'Email' },
+          { key: 'gst', label: 'GSTIN' },
+          { key: 'address', label: 'Address' },
+          ...(!isServiceBusiness && label === 'Vendor'
+            ? [
+                { key: 'sales', label: 'Sales' },
+                { key: 'rewards', label: 'Reward points' },
+              ]
+            : []),
+        ]}
+        rows={list.map(v => ({
+          id: v.id,
+          name: v.name,
+          fields: {
+            contact: v.contactPerson || '—',
+            phone: v.phone || '—',
+            email: v.email || '—',
+            gst: v.gstNumber || '—',
+            address: v.address || '—',
+            sales:
+              typeof v.totalSales === 'number' && v.totalSales > 0
+                ? `₹${v.totalSales.toLocaleString('en-IN')}`
+                : (v.totalSales ?? 0),
+            rewards: v.totalRewardPoints ?? 0,
+          },
+          actions: canWrite
+            ? [
+                { label: 'Edit', icon: Pencil, onClick: () => openEdit(v) },
+                { label: 'Delete', icon: Trash2, danger: true, onClick: () => setDeleteTarget(v) },
+              ]
+            : [],
+        }))}
+      />
 
       <AnimatePresence>
         {modalOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <div
-              className={cn('absolute inset-0', desktopGlass ? 'bg-black/40 backdrop-blur-sm' : 'bg-black/40')}
-              onClick={() => setModalOpen(false)}
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className={cn(
-                'relative w-full max-h-[90vh] overflow-y-auto',
-                desktopGlass
-                  ? 'dg-glass-card max-w-lg rounded-2xl shadow-2xl overflow-hidden'
-                  : 'bg-white max-w-md rounded-2xl shadow-xl p-4 sm:p-6',
-              )}
-            >
-              {desktopGlass ? (
-                <div className="p-6 border-b border-[var(--dg-card-border)] flex items-center justify-between bg-[color-mix(in_srgb,var(--dg-input)_50%,transparent)]">
-                  <h3 className="text-xl font-bold dg-ink">{editing ? `Edit ${label}` : `Add ${label}`}</h3>
-                  <button
-                    type="button"
-                    onClick={() => setModalOpen(false)}
-                    className="w-8 h-8 rounded-full dg-muted hover:bg-[var(--dg-input)] flex items-center justify-center"
-                    aria-label="Close"
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-              ) : (
-                <h3 className="text-lg font-bold mb-4">{editing ? `Edit ${label}` : `Add ${label}`}</h3>
-              )}
-              <form onSubmit={handleSubmit} className={cn('space-y-4', desktopGlass && 'p-6')}>
-                <div>
-                  <label className={fieldLabel} htmlFor="vendor-form-name">
-                    Name
-                  </label>
-                  <div className={cn('flex items-center gap-2', !desktopGlass && 'mt-1')}>
-                    <input
-                      id="vendor-form-name"
-                      required
-                      value={form.name}
-                      onChange={e => setForm({ ...form, name: e.target.value })}
-                      className={cn(fieldInput, 'mt-0 min-w-0 flex-1')}
-                      placeholder={desktopGlass ? `Enter ${label.toLowerCase()} name` : undefined}
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className={fieldLabel} htmlFor="vendor-form-contact-person">
-                    Contact Person
-                  </label>
-                  <input
-                    id="vendor-form-contact-person"
-                    value={form.contactPerson}
-                    onChange={e => setForm({ ...form, contactPerson: e.target.value })}
-                    className={cn(fieldInput)}
-                    placeholder={desktopGlass ? 'Enter contact person name' : undefined}
-                  />
-                </div>
-                {desktopGlass ? (
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className={fieldLabel} htmlFor="vendor-form-email">
-                        Email <span className="normal-case font-normal dg-muted">(optional)</span>
-                      </label>
-                      <input
-                        id="vendor-form-email"
-                        type="email"
-                        value={form.email}
-                        onChange={e => setForm({ ...form, email: e.target.value })}
-                        className={cn(fieldInput, 'mt-0')}
-                        placeholder="email@example.com"
-                      />
-                    </div>
-                    <div>
-                      <label className={fieldLabel} htmlFor="vendor-form-phone">
-                        Phone <span className="normal-case font-normal dg-muted">(optional — for WhatsApp)</span>
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <input
-                          id="vendor-form-phone"
-                          type="tel"
-                          value={form.phone}
-                          onChange={e => setForm({ ...form, phone: e.target.value })}
-                          className={cn(fieldInput, 'mt-0 min-w-0 flex-1')}
-                          placeholder="Optional"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div
-                      className={
-                        !editing && label === 'Vendor' ? 'bg-blue-50 border border-blue-100 rounded-xl p-3 -mx-1' : ''
-                      }
-                    >
-                      <label className={fieldLabel} htmlFor="vendor-form-email">
-                        Email{' '}
-                        {label === 'Vendor' ? (
-                          <span className="text-brand normal-case font-normal">(optional — vendor login ID)</span>
-                        ) : (
-                          <span className="text-gray-400 normal-case font-normal">(optional)</span>
-                        )}
-                      </label>
-                      <input
-                        id="vendor-form-email"
-                        type="email"
-                        value={form.email}
-                        onChange={e => setForm({ ...form, email: e.target.value })}
-                        className={cn(fieldInput, 'mt-0')}
-                        placeholder={label === 'Vendor' ? 'vendor@example.com' : 'email@example.com'}
-                      />
-
-                      {!editing && label === 'Vendor' && form.email.trim() && (
-                        <p className="text-xs text-blue-600 mt-2">
-                          Login will be auto-created. Password:{' '}
-                          <span className="font-mono font-bold">
-                            {form.name ? `${form.name.replace(/\s+/g, '').toLowerCase()}@123` : 'vendorname@123'}
-                          </span>
-                        </p>
-                      )}
-                    </div>
-                    <div>
-                      <label className={fieldLabel} htmlFor="vendor-form-phone">
-                        Phone <span className="text-gray-400 normal-case font-normal">(optional — for WhatsApp)</span>
-                      </label>
-                      <div className="flex items-center gap-2 mt-1">
-                        <input
-                          id="vendor-form-phone"
-                          type="tel"
-                          value={form.phone}
-                          onChange={e => setForm({ ...form, phone: e.target.value })}
-                          className={cn(fieldInput, 'mt-0 min-w-0 flex-1')}
-                          placeholder="Optional"
-                        />
-                      </div>
-                    </div>
-                  </>
-                )}
-                <div>
-                  <label className={fieldLabel} htmlFor="vendor-form-address">
-                    Address
-                  </label>
-                  {desktopGlass ? (
-                    <textarea
-                      id="vendor-form-address"
-                      value={form.address}
-                      onChange={e => setForm({ ...form, address: e.target.value })}
-                      className={cn(fieldInput, 'mt-0')}
-                      placeholder="Enter full business address"
-                      rows={3}
-                    />
-                  ) : (
-                    <input
-                      id="vendor-form-address"
-                      value={form.address}
-                      onChange={e => setForm({ ...form, address: e.target.value })}
-                      className={cn(fieldInput, 'mt-0')}
-                    />
-                  )}
-                </div>
-                <div>
-                  <label className={fieldLabel} htmlFor="vendor-form-gstin">
-                    GSTIN (optional)
-                  </label>
-                  <input
-                    id="vendor-form-gstin"
-                    value={form.gstNumber}
-                    onChange={e => setForm({ ...form, gstNumber: e.target.value.toUpperCase() })}
-                    className={cn(fieldInput, 'mt-0 font-mono')}
-                    placeholder="e.g. 24AABCD1234F1Z5"
-                    maxLength={15}
-                  />
-
-                  {form.gstNumber &&
-                    form.gstNumber.length === 15 &&
-                    !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(form.gstNumber) && (
-                      <p className="text-[10px] text-rose-500 mt-0.5">Invalid GSTIN format</p>
-                    )}
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className={fieldLabel} htmlFor="vendor-form-credit-period">
-                      Credit period (days)
-                    </label>
-                    <input
-                      id="vendor-form-credit-period"
-                      type="number"
-                      min={0}
-                      max={3650}
-                      step={1}
-                      value={form.creditPeriodDays}
-                      onChange={e => setForm({ ...form, creditPeriodDays: e.target.value })}
-                      className={cn(fieldInput, 'mt-0')}
-                      placeholder="e.g. 30"
-                    />
-                  </div>
-                  <div>
-                    <label className={fieldLabel} htmlFor="vendor-form-credit-limit">
-                      Credit limit (₹)
-                    </label>
-                    <input
-                      id="vendor-form-credit-limit"
-                      type="number"
-                      min={0}
-                      step={0.01}
-                      value={form.creditLimit}
-                      onChange={e => setForm({ ...form, creditLimit: e.target.value })}
-                      className={cn(fieldInput, 'mt-0')}
-                      placeholder="Optional"
-                    />
-                  </div>
-                </div>
-                <div
-                  className={cn(
-                    'flex gap-2',
-                    desktopGlass
-                      ? 'pt-2 -mx-6 -mb-6 px-6 py-6 mt-2 bg-[color-mix(in_srgb,var(--dg-input)_50%,transparent)] border-t border-[var(--dg-card-border)] gap-4'
-                      : 'pt-2',
-                  )}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setModalOpen(false)}
-                    className={cn(
-                      'flex-1 font-medium',
-                      desktopGlass
-                        ? 'px-4 py-3 border border-[var(--dg-card-border)] rounded-lg text-sm hover:bg-[var(--dg-input)]'
-                        : 'py-2 border border-gray-200 rounded-lg',
-                    )}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className={cn(
-                      'flex-1 font-bold',
-                      desktopGlass
-                        ? 'px-4 py-3 dg-bg-primary rounded-lg text-sm shadow-sm hover:opacity-90 active:scale-95 transition-all disabled:opacity-50'
-                        : 'py-2 bg-brand text-white rounded-lg',
-                    )}
-                  >
-                    {submitting ? 'Saving...' : 'Save'}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
+          <PartyEditorDialog
+            title={editing ? `Edit ${label}` : `Add ${label}`}
+            values={form}
+            saving={submitting}
+            onChange={patch => setForm(current => ({ ...current, ...patch }))}
+            onSubmit={handleSubmit}
+            onClose={() => setModalOpen(false)}
+            emailHint={
+              !editing && label === 'Vendor' && form.email.trim()
+                ? 'A vendor login will be created when this record is saved.'
+                : undefined
+            }
+            gstError={
+              form.gstNumber &&
+              form.gstNumber.length === 15 &&
+              !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(form.gstNumber)
+                ? 'Invalid GSTIN format'
+                : undefined
+            }
+          />
         )}
         {deleteTarget && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/40" onClick={() => setDeleteTarget(null)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="relative bg-white w-full max-w-md rounded-2xl shadow-xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
-            >
-              <p className="text-gray-600 mb-6">
-                Delete <strong>{deleteTarget.name}</strong>? This cannot be undone.
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDeleteTarget(null)}
-                  className="flex-1 py-2 border rounded-lg font-medium"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  className="flex-1 py-2 bg-rose-600 text-white rounded-lg font-bold"
-                >
-                  Delete
-                </button>
-              </div>
-            </motion.div>
-          </div>
+          <ConfirmDialog
+            title={`Delete ${label.toLowerCase()}?`}
+            message={`Delete ${deleteTarget.name}? This cannot be undone.`}
+            confirmLabel="Delete"
+            onConfirm={handleDelete}
+            onCancel={() => setDeleteTarget(null)}
+          />
         )}
         {credsModal && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">

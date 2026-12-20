@@ -19,10 +19,10 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | Area | Current state | Remaining work |
 | --- | --- | --- |
 | Inventory | Independent web ledger, existing desktop panel and native mobile cards; controller preserved | Real-company web/desktop review, metal/pack edge cases and device interaction |
-| Master directory | Independent searchable web directory; existing desktop tiles and mobile directory | Redesign individual customer/vendor/staff/bank/price-list forms and lists |
+| Master directory | Independent web hub; customer/vendor lists now have web tables, desktop inspectors and native mobile cards; platform editor frames | Staff, bank, price-list screens; customer/vendor interactive review and remaining credential/detail flows |
 | Settings | Independent web topic strip, desktop sidebar and mobile sheets | Review individual settings sections and all permission combinations |
 | Accounts | Independent browser report directory and parameters; separate desktop/mobile panels; shared report bodies | Redesign report-body internals; real report/export/printing and device review |
-| Vendor finance | Browser ledger and full-page statement; existing desktop inspector/mobile cards; stale selection/allocation protection | Adapt shared payment/reminder/import dialogs; real payment, print and device review |
+| Vendor finance | Browser ledger and full-page statement; existing desktop inspector/mobile cards; stale selection/allocation protection | Payment/reminder/bank-preview dialogs extracted in #536; real payment, print and device review |
 | Distribution | Desktop list/details moved | Separate web/mobile presentations while retaining delivery and return operations |
 | Purchases | Desktop module moved | Separate web/mobile presentations and purchase/return review |
 | Product verification | Desktop panel moved | Dedicated web/mobile presentations and scanner review |
@@ -89,3 +89,12 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - Typecheck and web, unified-phone and offline-mobile builds passed. Scoped lint had zero errors and four pre-existing warnings in the shared Accounts/VendorFinance controllers. Builds retain large-chunk warnings.
 - Screenshots were inspected for browser Accounts, browser finance and narrow dark finance. Finance snapshots wait for the entry fade to finish. These are fixtures with mocked data, not production-company screenshots.
 - No real financial mutations, customer messages or reminders were sent. Electron selection is browser-mocked; actual native shells, printer dialogs, bank file reconciliation and cloud backend authorization were not verified in this batch.
+
+## Master-record continuation checkpoint
+
+- Merged baseline: PR #536 / `c5659a51`. New branch: `codex/master-records`.
+- `WebRecordDirectory`, `DesktopRecordDirectory` and `MobileRecordDirectory` live under the respective app folders. Shared props model visible fields and authorized actions without fetching or mutating data. Desktop selection falls back to a surviving record after filtering/removal. Mobile actions have 44px minimum targets; web tables scroll inside their region.
+- Customer/vendor controllers keep their API queries, access checks, vendor scoping, exports/imports, credit payload conversion, phone/GST validation and credential-creation response handling. Purchase history and deletion remain reachable through labelled actions. Existing narrow-screen restriction on bulk deletion is preserved.
+- `PartyEditorDialog` provides labelled contact/credit fields and uses the distinct platform dialog frames. The customer relationship selector is supplied only where it was previously allowed. Vendor GST normalization and validation hint remain. Customer purchase history uses the shared dialog behavior.
+- Checks: typecheck passed; scoped lint has zero errors and three existing effect-dependency warnings. Per user direction, no browser suites, build matrix or device tests were run for this checkpoint. Do not carry forward historical test counts as verification of these new screens.
+- Next: staff, bank and price-list forms/lists; vendor credential/detail screens; billing editor internals and remaining business modules. Full redesign and production-readiness work remain incomplete.
