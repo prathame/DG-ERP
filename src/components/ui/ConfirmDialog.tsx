@@ -33,10 +33,15 @@ export function ConfirmDialog({
         ? 'bg-amber-600 hover:bg-amber-700'
         : 'bg-brand hover:bg-brand-dark';
 
-  useEscapeKey(() => {
-    onCancel();
-    return true;
-  }, true);
+  useEscapeKey(
+    () => {
+      onCancel();
+      return true;
+    },
+    true,
+    false,
+    panelRef,
+  );
   useFocusTrap(panelRef);
   useEffect(() => {
     confirmRef.current?.focus();
@@ -53,6 +58,7 @@ export function ConfirmDialog({
     >
       <motion.div
         ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

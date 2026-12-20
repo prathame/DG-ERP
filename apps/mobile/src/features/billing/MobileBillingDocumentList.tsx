@@ -1,5 +1,6 @@
 import {
   BillingDocumentActions,
+  documentLabels,
   BillingDocumentEmpty,
   type BillingDocumentListProps,
 } from '../../../../../packages/design/billingDocuments';
@@ -10,6 +11,7 @@ export function MobileBillingDocumentList({
   emptyDescription,
   kind = 'invoice',
 }: BillingDocumentListProps) {
+  const labels = documentLabels[kind];
   if (!rows.length) return <BillingDocumentEmpty title={emptyTitle} description={emptyDescription} />;
   return (
     <div className="mobile-invoice-list">
@@ -21,7 +23,7 @@ export function MobileBillingDocumentList({
               <strong>{row.party}</strong>
               <span className="document-date">
                 {row.date}
-                {row.dueDate && ` · ${kind === 'quotation' ? 'Valid until' : 'Due'} ${row.dueDate}`}
+                {row.dueDate && ` · ${labels.due} ${row.dueDate}`}
               </span>
               {row.detail && <small>{row.detail}</small>}
             </div>

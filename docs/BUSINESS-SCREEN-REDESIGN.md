@@ -27,9 +27,9 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | Purchases | Desktop module moved | Separate web/mobile presentations and purchase/return review |
 | Product verification | Desktop panel moved | Dedicated web/mobile presentations and scanner review |
 | Analytics | Existing separate mobile panel; web still uses desktop presentation | Independent web reporting layout |
-| Invoices / quotations | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract | Creation/edit forms, detail dialogs and filter/header presentation still shared; GST-on and cloud/native workflow review pending |
+| Invoices / quotations | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract | Platform dialog frames and invoice-detail shell implemented; form internals, quotation-detail content and filter/header presentation still shared; GST-on and cloud/native workflow review pending |
 | Sales | Web entry/history flow, desktop side-by-side panes, mobile entry/history tabs; entered values survive tab changes | Form internals, transaction controller and sale-sharing actions still shared; real vendor/metal workflows need review |
-| Orders | Existing shared workflow retained | Extract platform presentation while preserving status transitions and imports |
+| Orders | Platform document lists and create-dialog frame; labelled fields and persistent creation footer; shared controller retained | Adapt detail/form internals and headers; verify creation, status transitions, fulfillment and imports against disposable data |
 | Books / rewards / warranty / replacements | Existing workflows retained | Redesign and separate presentation |
 | Hospitality | Existing floor, waiter, kitchen, queue, parcels, menu, members and reports retained | Role-appropriate tablet/desktop/mobile layouts and operational testing |
 | Super-admin | Existing workflows retained | Separate administrative screen review; preserve tenant boundaries |
@@ -53,7 +53,7 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 
 ## Next implementation batch
 
-The invoice/quotation lists and sales workspace compositions are now separated. Next extract billing create/edit forms and detail dialogs using shared typed controllers; then continue orders, accounts/finance and master record screens. Keep scanner integration, fixed catalog rates, tax mode, due-date handling, payment cache invalidation and access checks unchanged. Extend the invoice regression rather than duplicating accounting calculations in new views. Continue the table above; do not call the whole redesign complete until each workflow has been implemented and reviewed.
+The invoice/quotation lists and sales workspace compositions are now separated. Platform dialog frames and order lists are implemented. Next adapt billing form internals, header/filter controls and order detail content using shared typed controllers; then continue accounts/finance and master record screens. Keep scanner integration, fixed catalog rates, tax mode, due-date handling, payment cache invalidation and access checks unchanged. Extend the invoice regression rather than duplicating accounting calculations in new views. Continue the table above; do not call the whole redesign complete until each workflow has been implemented and reviewed.
 
 ## Billing continuation checkpoint
 
@@ -62,4 +62,14 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - Desktop selection is keyed by record ID and falls back to a surviving row when filtering/removal hides the selected document. Mobile has direct print/payment actions and an expandable secondary-action group.
 - Sales compositions live in platform `features/sales` folders. Mobile tab switching keeps form DOM mounted, supports keyboard arrow/Home/End navigation, and preserves entered customer details. The existing camera scanner and sale mutation/sharing behavior remain in `SalesEntryView`.
 - Ten UI fixture tests passed, including all three billing layouts, selection recovery, disabled actions, quotation validity and mobile sales draft preservation. Three offline smoke tests passed, extended to verify first-quotation creation remains reachable from an empty mobile list. These fixtures are not proof of native-device or cloud backend behavior.
-- Shared invoice/quotation headers, filters, create/edit forms and detail dialogs still need platform adaptation. This checkpoint does not finish the full redesign.
+- Invoice/quotation headers, filters and form internals still need platform adaptation; the following checkpoint adds the platform dialog frames and invoice-detail shell. This checkpoint does not finish the full redesign.
+
+## Dialog and Orders continuation checkpoint
+
+- App-owned `components/{Web,Desktop,Mobile}Dialog.tsx` frames consume the shared `packages/design/dialog.tsx` contract. `AppModal` owns focus, Escape, reduced-motion preference and reference-counted body scroll locks; accounting controllers are unchanged.
+- Native mobile uses full-screen large editors and bottom sheets for short dialogs. Desktop uses a compact window; browser dialogs remain centered and constrain body scrolling. Footer actions remain visible.
+- `activeDialog` recognizes visible dialog layers using the app's numeric ancestor z-index conventions. It is not a general stacking-context implementation; review this helper if overlays introduce different stacking contexts. Unmanaged print preview remains outside the parent focus trap.
+- FormField associates direct native controls with labels and hint descriptions; nested/custom controls still need explicit IDs. Invoice customer selection now has an explicit association.
+- Orders shares only the display contract: web ledger, desktop inspector and mobile cards. Existing order detail, status/fulfillment/delete/import operations remain in the controller. No new financial mutations or calculations were introduced.
+- Final checks: 15 UI tests, three disposable offline smoke tests, typecheck, web/unified-phone/offline builds. Focused lint: zero errors and two existing invoice hook warnings. Large-bundle build warnings remain. UI screenshots were inspected for mobile full-screen and desktop window layout; these use synthetic fixture content.
+- Continue with billing form internals and controls, order detail content, accounts/finance and master record screens. Native-device, cloud, GST-on and complete accessibility/performance verification remain outstanding.

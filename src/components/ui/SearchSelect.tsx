@@ -10,6 +10,7 @@ interface Option {
 }
 
 interface SearchSelectProps {
+  id?: string;
   options: Option[];
   value: string;
   onChange: (value: string) => void;
@@ -31,6 +32,7 @@ interface SearchSelectProps {
 }
 
 export function SearchSelect({
+  id,
   options,
   value,
   onChange,
@@ -265,6 +267,7 @@ export function SearchSelect({
       {allowCustom ? (
         <div className="relative">
           <input
+            id={id}
             ref={triggerRef as React.RefObject<HTMLInputElement>}
             type="text"
             value={inputValue ?? ''}
@@ -319,6 +322,7 @@ export function SearchSelect({
         </div>
       ) : (
         <button
+          id={id}
           ref={triggerRef as React.RefObject<HTMLButtonElement>}
           type="button"
           disabled={disabled}

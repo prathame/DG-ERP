@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Children, cloneElement, isValidElement, useId, type ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 
 export function FormSection({
@@ -45,14 +45,38 @@ export function FormField({
   className?: string;
   hint?: string;
 }) {
+  const generatedId = useId();
+  const hintId = `${generatedId}-hint`;
+  let controlId = htmlFor;
+  let associated = false;
+  const fields = Children.map(children, child => {
+    if (
+      associated ||
+      !isValidElement<{ id?: string; 'aria-describedby'?: string }>(child) ||
+      typeof child.type !== 'string' ||
+      !['input', 'select', 'textarea'].includes(child.type)
+    )
+      return child;
+    associated = true;
+    controlId = child.props.id || htmlFor || generatedId;
+    return cloneElement(child, {
+      id: controlId,
+      'aria-describedby':
+        [child.props['aria-describedby'], hint ? hintId : undefined].filter(Boolean).join(' ') || undefined,
+    });
+  });
   return (
     <div className={cn('min-w-0', className)}>
-      <label htmlFor={htmlFor} className="text-xs font-semibold text-gray-600 block mb-1.5">
+      <label htmlFor={controlId} className="text-xs font-semibold text-gray-600 block mb-1.5">
         {label}
         {required ? ' *' : ''}
       </label>
-      {children}
-      {hint ? <p className="text-[10px] text-gray-400 mt-1">{hint}</p> : null}
+      {fields}
+      {hint ? (
+        <p id={hintId} className="text-[10px] text-gray-400 mt-1">
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 }

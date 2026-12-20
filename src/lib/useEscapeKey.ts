@@ -1,25 +1,36 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { pushAndroidBackHandler } from './androidBackStack';
+import { activeDialog } from './activeDialog';
 
-/**
- * Escape (desktop) + Android hardware back (Cap) share the same close path.
- * Return `true` when something was closed so root double-back-to-exit can run otherwise.
- * `asRoot`: register under nested handlers (tab→home fallbacks).
- */
-export function useEscapeKey(onEscape: () => boolean | void, enabled = true, asRoot = false) {
+/** Keyboard Escape and Android back close the foreground managed dialog only. */
+export function useEscapeKey(
+  onEscape: () => boolean | void,
+  enabled = true,
+  asRoot = false,
+  panelRef?: RefObject<HTMLElement | null>,
+) {
+  const callback = useRef(onEscape);
+  callback.current = onEscape;
   useEffect(() => {
     if (!enabled) return;
-
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onEscape();
+    const invoke = () => {
+      const foreground = activeDialog();
+      if (foreground?.hasAttribute('data-managed-dialog') && foreground !== panelRef?.current) return false;
+      return callback.current();
+    };
+    const handler = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const managed = activeDialog()?.hasAttribute('data-managed-dialog');
+      if (invoke() !== false && managed) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
     };
     document.addEventListener('keydown', handler);
-
-    const unregister = pushAndroidBackHandler(() => onEscape() === true, { asRoot });
-
+    const unregister = pushAndroidBackHandler(() => invoke() === true, { asRoot });
     return () => {
       document.removeEventListener('keydown', handler);
       unregister();
     };
-  }, [onEscape, enabled, asRoot]);
+  }, [enabled, asRoot, panelRef]);
 }
