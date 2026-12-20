@@ -1,3 +1,4 @@
+import { WebAccountsPanel } from '../../../apps/web/features/accounts/WebAccountsPanel';
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
@@ -34,7 +35,7 @@ import {
 } from '../../lib/utils';
 import { useBusinessConfig } from '../../lib/businessTypeConfig';
 import { isDesktopGlassUi } from '../../lib/desktopGlass';
-import { isMobileAppShell } from '../../lib/mobileAppShell';
+import { isMobileAppShell, isElectronAppShell } from '../../lib/mobileAppShell';
 import { isServicePhoneUx } from '../../platforms/service-cloud/mode';
 import {
   useToast,
@@ -692,6 +693,7 @@ export function AccountsView({
   }
 
   if (desktopGlass) {
+    const AccountsPanel = isElectronAppShell() ? DesktopAccountsPanel : WebAccountsPanel;
     const complianceTabs = reportTabs.map(t => ({
       key: t.key,
       label: t.label,
@@ -711,7 +713,7 @@ export function AccountsView({
     return (
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
         <AccountsGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} activeTab={tab} />
-        <DesktopAccountsPanel
+        <AccountsPanel
           title={getTabLabel('accounts', 'Accounts')}
           subtitle={
             booksModuleOn
@@ -771,7 +773,7 @@ export function AccountsView({
             </div>
           )}
           {reportBody}
-        </DesktopAccountsPanel>
+        </AccountsPanel>
       </motion.div>
     );
   }

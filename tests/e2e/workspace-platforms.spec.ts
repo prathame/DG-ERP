@@ -205,3 +205,251 @@ test('orders retain their controller, use required dates and open the platform f
   await page.getByRole('button', { name: 'ORD-001 Fixture customer' }).click();
   await expect(page.getByRole('heading', { name: 'ORD-001' })).toBeVisible();
 });
+
+test('web accounts preserves report controls, export gates and self-contained panels', async ({ page }, testInfo) => {
+  await page.goto(`${fixture}?accounts`);
+  await expect(page.getByRole('button', { name: 'Export data' })).toBeDisabled();
+  await expect(page.getByLabel('From date')).toHaveValue('2026-04-01');
+  await page.getByRole('button', { name: 'Generate report' }).click();
+  await expect(page.getByLabel('Last action')).toHaveText('generate:pnl:2:2026');
+  await page.screenshot({ path: testInfo.outputPath('web-accounts.png'), fullPage: true });
+  await page.getByRole('button', { name: 'GSTR-1', exact: true }).click();
+  await expect(page.getByLabel('From date')).toHaveCount(0);
+  await page.getByLabel('Month', { exact: true }).selectOption('6');
+  await page.getByRole('button', { name: 'Generate report' }).click();
+  await expect(page.getByLabel('Last action')).toHaveText('generate:gst:6:2026');
+  await page.getByRole('button', { name: 'Input tax credit', exact: true }).click();
+  await expect(page.getByLabel('Month', { exact: true })).toHaveCount(0);
+  await page.getByLabel('FY start year').fill('2025');
+  await page.getByRole('button', { name: 'Generate report' }).click();
+  await expect(page.getByLabel('Last action')).toHaveText('generate:itc:4:2025');
+  await page.getByRole('button', { name: 'Vouchers', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Generate report' })).toHaveCount(0);
+  await expect(page.getByText('Voucher workspace')).toBeVisible();
+  await page.getByLabel('Find a report').fill('not a report');
+  await expect(page.getByText('No matching reports. Try another name.')).toBeVisible();
+});
+
+const financeRows = [
+  {
+    vendorId: 'v1',
+    vendorName: 'Aster Supplies',
+    vendorPhone: '9999999999',
+    totalDistributedValue: 3000,
+    totalPaid: 1000,
+    balance: 2000,
+    unitsDistributed: 3,
+    reminder: { enabled: true, days: 15, lastSent: null },
+  },
+  {
+    vendorId: 'v2',
+    vendorName: 'Birch Traders',
+    vendorPhone: '8888888888',
+    totalDistributedValue: 500,
+    totalPaid: 0,
+    balance: 500,
+    unitsDistributed: 1,
+    reminder: { enabled: false, days: 15, lastSent: null },
+  },
+  {
+    vendorId: 'v3',
+    vendorName: 'Cedar Credit',
+    vendorPhone: '',
+    totalDistributedValue: 500,
+    totalPaid: 700,
+    balance: -200,
+    unitsDistributed: 1,
+    reminder: { enabled: false, days: 15, lastSent: null },
+  },
+  {
+    vendorId: 'v4',
+    vendorName: 'Unused Vendor',
+    vendorPhone: '',
+    totalDistributedValue: 0,
+    totalPaid: 0,
+    balance: 0,
+    unitsDistributed: 0,
+    reminder: { enabled: false, days: 15, lastSent: null },
+  },
+];
+const financeDetail = (id: string) => {
+  const row = financeRows.find(row => row.vendorId === id)!;
+  return {
+    ...row,
+    vendor: { id, name: row.vendorName, phone: row.vendorPhone },
+    payments: row.totalPaid
+      ? [
+          {
+            id: 'p1',
+            amount: row.totalPaid,
+            paymentDate: '2026-12-01',
+            paymentMethod: 'Cash',
+            referenceNumber: 'REF-001',
+            notes: 'Counter payment',
+          },
+        ]
+      : [],
+    distributions: [
+      {
+        date: '2026-11-30',
+        productName: 'Copper fittings',
+        quantity: row.unitsDistributed,
+        unitPrice: 1000,
+        total: row.totalDistributedValue,
+      },
+    ],
+  };
+};
+async function mockFinance(page: import('@playwright/test').Page) {
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const id = path.match(/\/vendor-finance\/(v\d)$/)?.[1];
+    const body = id
+      ? financeDetail(id)
+      : path.endsWith('/vendor-finance/summary')
+        ? financeRows
+        : path.endsWith('/settings/reminders')
+          ? { enabled: true, minDueAmount: 1000, cadenceDays: 15 }
+          : [];
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+}
+
+test('web finance preserves balances, reminder eligibility and detail history', async ({ page }, testInfo) => {
+  await mockFinance(page);
+  await page.goto(`${fixture}?finance`);
+  await expect(page.getByRole('button', { name: 'Remind Birch Traders', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Remind Aster Supplies', exact: true })).toBeEnabled();
+  await expect(page.getByRole('row', { name: /Aster Supplies/ })).toContainText('₹2,000 due');
+  await expect(page.locator('main > div')).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: testInfo.outputPath('web-finance.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Settled / credit', exact: true }).click();
+  await expect(page.getByRole('row', { name: /Cedar Credit/ })).toContainText('₹200 credit');
+  await expect(page.getByRole('button', { name: 'Unused Vendor', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Outstanding', exact: true }).click();
+  await page.getByLabel('Search vendors').fill('Aster');
+  await expect(page.getByRole('button', { name: 'Birch Traders', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Aster Supplies', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Aster Supplies', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Payment history table')).toContainText('REF-001');
+  await expect(page.getByLabel('Payment history table')).toContainText('Counter payment');
+  await expect(page.getByLabel('Distributions table')).toContainText('Copper fittings');
+  await page.getByRole('button', { name: 'All vendors' }).click();
+  await expect(page.getByLabel('Search vendors')).toHaveValue('Aster');
+});
+
+test('late vendor detail cannot replace the selected vendor', async ({ page }) => {
+  await mockFinance(page);
+  let release!: () => void;
+  let started!: () => void;
+  const delayed = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  const requested = new Promise<void>(resolve => {
+    started = resolve;
+  });
+  await page.route('**/api/vendor-finance/v1', async route => {
+    started();
+    await delayed;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(financeDetail('v1')) });
+  });
+  await page.goto(`${fixture}?finance`);
+  await page.getByRole('button', { name: 'Aster Supplies', exact: true }).click();
+  await requested;
+  await expect(page.getByText('Loading vendor statement…')).toBeVisible();
+  await page.getByRole('button', { name: 'All vendors' }).click();
+  await page.getByRole('button', { name: 'Birch Traders', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Birch Traders', exact: true })).toBeVisible();
+  const response = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/vendor-finance/v1'));
+  release();
+  await response;
+  await page.getByRole('button', { name: 'Record payment', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Record Payment — Birch Traders', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Aster Supplies', exact: true })).toHaveCount(0);
+});
+
+test('desktop quick payment loads the chosen vendor before opening', async ({ page }) => {
+  await page.addInitScript(() => Object.assign(window, { electronAPI: { isElectron: true } }));
+  await mockFinance(page);
+  await page.goto(`${fixture}?finance`);
+  await page
+    .getByRole('row', { name: /Birch Traders/ })
+    .getByRole('button', { name: '+ Pay', exact: true })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Record Payment — Birch Traders', exact: true })).toBeVisible();
+});
+
+test('vendor self-view contains no admin payment actions', async ({ page }) => {
+  await mockFinance(page);
+  await page.goto(`${fixture}?finance&vendor`);
+  await expect(page.getByRole('heading', { name: 'My finance', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'All vendors' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Record payment', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Import bank statement' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Print statement' })).toBeEnabled();
+});
+
+test('narrow dark accounts and finance contain table overflow', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockFinance(page);
+  await page.goto(`${fixture}?accounts&dark`);
+  await expect(page.getByLabel('Find a report')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.goto(`${fixture}?finance&dark`);
+  await expect(page.getByRole('button', { name: 'Aster Supplies', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.locator('main > div')).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: testInfo.outputPath('narrow-finance.png'), fullPage: true });
+});
+
+test('late payment batches cannot change another vendor allocation', async ({ page }) => {
+  await mockFinance(page);
+  let release!: () => void;
+  let started!: () => void;
+  const delayed = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  const requested = new Promise<void>(resolve => {
+    started = resolve;
+  });
+  await page.route('**/api/distribution/batches?**', async route => {
+    const vendor = new URL(route.request().url()).searchParams.get('vendorId');
+    if (vendor === 'v1') {
+      started();
+      await delayed;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([
+        {
+          batchId: vendor + '-batch',
+          distributionDate: '2026-12-01',
+          billValue: 500,
+          balanceRemaining: 500,
+          productNames: [vendor === 'v1' ? 'Old vendor goods' : 'Current vendor goods'],
+        },
+      ]),
+    });
+  });
+  await page.goto(`${fixture}?finance`);
+  await page.getByRole('button', { name: 'Record payment for Aster Supplies', exact: true }).click();
+  await requested;
+  await expect(page.getByRole('heading', { name: 'Record Payment — Aster Supplies', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'All vendors', exact: true }).click();
+  await page.getByRole('button', { name: 'Record payment for Birch Traders', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Record Payment — Birch Traders', exact: true })).toBeVisible();
+  await expect(page.getByRole('option', { name: /Current vendor goods/ })).toHaveCount(1);
+  const response = page.waitForResponse(
+    r =>
+      new URL(r.url()).pathname.endsWith('/distribution/batches') &&
+      new URL(r.url()).searchParams.get('vendorId') === 'v1',
+  );
+  release();
+  await (await response).finished();
+  await page.getByRole('combobox', { name: 'Apply payment', exact: true }).selectOption('v2-batch');
+  await expect(page.getByRole('option', { name: /Current vendor goods/ })).toHaveCount(1);
+  await expect(page.getByRole('option', { name: /Old vendor goods/ })).toHaveCount(0);
+});

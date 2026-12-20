@@ -1224,3 +1224,294 @@ html.dark .web-invoice-ledger thead th {
     padding: 1rem;
   }
 }
+
+/* Browser accounts and collections: report directory and full-width ledgers. */
+.business-page-header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  color: var(--workspace-ink);
+}
+.business-page-header > div:first-child {
+  flex: 1;
+  min-width: min(100%, 16rem);
+}
+.business-page-header h2 {
+  font-family: Georgia, serif;
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-weight: 400;
+  line-height: 1.2;
+  margin: 0.35rem 0 0.65rem;
+}
+.business-page-header p:not(.business-eyebrow) {
+  font-size: 0.9rem;
+  color: var(--workspace-muted);
+  max-width: 42rem;
+  overflow-wrap: anywhere;
+}
+.business-eyebrow {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--workspace-muted);
+}
+.business-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.business-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0.6rem 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 550;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 0.6rem;
+  background: var(--workspace-sheet);
+  color: var(--workspace-ink);
+}
+.business-actions button:hover:not(:disabled),
+.business-actions button[aria-pressed='true'] {
+  background: var(--workspace-panel);
+  border-color: var(--workspace-muted);
+}
+.business-actions button.business-primary {
+  background: var(--workspace-ink);
+  color: var(--workspace-sheet);
+}
+.business-actions button.business-primary:hover:not(:disabled) {
+  background: var(--workspace-accent);
+  color: var(--workspace-sheet);
+}
+.business-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.business-actions button:focus-visible,
+.report-directory button:focus-visible {
+  outline: 2px solid var(--workspace-accent);
+  outline-offset: 3px;
+}
+.business-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  color: var(--workspace-muted);
+  min-width: 0;
+}
+.business-field input,
+.business-field select {
+  min-height: 44px;
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 0.55rem;
+  background: var(--workspace-sheet);
+  color: var(--workspace-ink);
+  font-size: 0.85rem;
+}
+.business-empty {
+  padding: 2rem;
+  text-align: center;
+  color: var(--workspace-muted);
+  font-size: 0.9rem;
+}
+.business-empty h3,
+.business-empty h4 {
+  color: var(--workspace-ink);
+  font-size: 1rem;
+  margin-bottom: 0.5rem;
+}
+.web-accounts-workspace,
+.web-finance-workspace {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+  color: var(--workspace-ink);
+}
+.web-accounts-columns {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.report-directory {
+  padding: 1rem;
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100dvh - 4rem);
+  overflow: auto;
+}
+.report-directory section {
+  margin-top: 1.25rem;
+}
+.report-directory section h3 {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--workspace-muted);
+  padding: 0 0.5rem 0.5rem;
+}
+.report-directory section button {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  padding: 0.65rem 0.5rem;
+  border-radius: 0.5rem;
+  font-size: 0.82rem;
+}
+.report-directory button svg {
+  flex-shrink: 0;
+}
+.report-directory button[aria-current='page'] {
+  background: var(--workspace-panel);
+  font-weight: 650;
+  box-shadow: inset 3px 0 var(--workspace-accent);
+}
+.report-directory button:hover {
+  background: var(--workspace-panel);
+}
+.report-workspace {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.report-workspace-title h3 {
+  font-size: 1.35rem;
+  font-weight: 550;
+  margin-top: 0.3rem;
+}
+.report-controls {
+  display: flex;
+  align-items: end;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1.25rem;
+}
+.report-controls > .business-field {
+  flex: 1 1 10rem;
+}
+.report-presets {
+  flex-basis: 100%;
+  display: grid;
+  gap: 0.4rem;
+}
+.report-output {
+  min-width: 0;
+  overflow-x: auto;
+}
+.finance-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.finance-summary > div {
+  padding: 1.25rem 1.5rem;
+  border-inline-end: 1px solid var(--workspace-rule);
+  min-width: 0;
+}
+.finance-summary > div:last-child {
+  border: 0;
+}
+.finance-summary dt {
+  font-size: 0.75rem;
+  color: var(--workspace-muted);
+}
+.finance-summary dd {
+  font-size: clamp(1.2rem, 2vw, 1.8rem);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  margin-top: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.finance-ledger-toolbar {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem;
+  flex-wrap: wrap;
+}
+.finance-ledger-toolbar .business-field {
+  flex: 0 1 18rem;
+}
+.finance-section-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.25rem;
+}
+.finance-section-title h3 {
+  font-weight: 600;
+}
+.finance-section-title > span {
+  color: var(--workspace-muted);
+  font-size: 0.8rem;
+}
+.finance-reminders summary {
+  padding: 1rem 1.25rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+.finance-reminders summary span {
+  margin-left: 0.5rem;
+  font-weight: 650;
+}
+.finance-reminders > div {
+  padding: 0 1.25rem;
+}
+.finance-reminder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--workspace-rule);
+}
+.finance-reminder-row small {
+  display: block;
+  color: var(--workspace-muted);
+  margin-top: 0.25rem;
+}
+@media (max-width: 900px) {
+  .web-accounts-columns {
+    grid-template-columns: 1fr;
+  }
+  .report-directory {
+    position: static;
+    max-height: 20rem;
+  }
+}
+@media (max-width: 600px) {
+  .finance-summary {
+    grid-template-columns: 1fr;
+  }
+  .finance-summary > div {
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--workspace-rule);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem;
+  }
+  .finance-summary dd {
+    margin: 0;
+  }
+  .finance-ledger-toolbar .business-field {
+    flex-basis: 100%;
+  }
+}

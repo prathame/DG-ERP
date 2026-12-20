@@ -21,8 +21,8 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | Inventory | Independent web ledger, existing desktop panel and native mobile cards; controller preserved | Real-company web/desktop review, metal/pack edge cases and device interaction |
 | Master directory | Independent searchable web directory; existing desktop tiles and mobile directory | Redesign individual customer/vendor/staff/bank/price-list forms and lists |
 | Settings | Independent web topic strip, desktop sidebar and mobile sheets | Review individual settings sections and all permission combinations |
-| Accounts | Desktop/mobile panels moved to their app folders | Dedicated web presentation and workflow review |
-| Vendor finance | Desktop/mobile panels moved; shared view types and empty-row predicate extracted | Dedicated web presentation; payment/reminder interaction review |
+| Accounts | Independent browser report directory and parameters; separate desktop/mobile panels; shared report bodies | Redesign report-body internals; real report/export/printing and device review |
+| Vendor finance | Browser ledger and full-page statement; existing desktop inspector/mobile cards; stale selection/allocation protection | Adapt shared payment/reminder/import dialogs; real payment, print and device review |
 | Distribution | Desktop list/details moved | Separate web/mobile presentations while retaining delivery and return operations |
 | Purchases | Desktop module moved | Separate web/mobile presentations and purchase/return review |
 | Product verification | Desktop panel moved | Dedicated web/mobile presentations and scanner review |
@@ -73,3 +73,19 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - Orders shares only the display contract: web ledger, desktop inspector and mobile cards. Existing order detail, status/fulfillment/delete/import operations remain in the controller. No new financial mutations or calculations were introduced.
 - Final checks: 15 UI tests, three disposable offline smoke tests, typecheck, web/unified-phone/offline builds. Focused lint: zero errors and two existing invoice hook warnings. Large-bundle build warnings remain. UI screenshots were inspected for mobile full-screen and desktop window layout; these use synthetic fixture content.
 - Continue with billing form internals and controls, order detail content, accounts/finance and master record screens. Native-device, cloud, GST-on and complete accessibility/performance verification remain outstanding.
+
+## Accounts and vendor-finance continuation checkpoint
+
+- Web owns a searchable Accounts/Compliance directory and report workspace. Only the controller-supplied report categories are listed. Date/FY/period parameters, GST/ITC selectors, export availability, guide and self-contained books behavior are preserved. Input labels are explicitly associated with select controls.
+- Vendor finance uses a browser ledger and separate full-page statement. Zero-history vendors remain hidden; credits remain visible under Settled / credit. Reminder buttons use the existing minimum/cadence policy. The web statement preserves payment references, notes and distribution quantities. No real reminders were sent during verification.
+- Electron retains its inspector layout and uses the vendor-specific quick-payment handler. The controller invalidates prior selection requests and protects detail and unpaid-batch state from late responses. Mobile uses its existing card layout and benefits from the shared request guards. Service-specific layouts remain unchanged.
+- Shared prop contracts live in `packages/design/accounts.ts` and `vendorFinance.ts`. Report content and financial mutations remain in existing controllers. These changes do not complete accounts report internals, finance dialogs or the entire platform separation.
+- Next: finance dialogs, billing form internals/headers, master record screens, remaining distribution/purchase/reporting modules. Preserve all access restrictions and financial behavior. Test actual native devices, cloud persistence and GST-on workflows before a production-readiness claim.
+
+### Verification of the Accounts/finance checkpoint
+
+- 22 workspace Playwright tests passed. New checks exercise report parameters and navigation, export gating, self-contained books, credit balances, reminder eligibility, payment/distribution history, vendor self-view, keyboard row activation, narrow dark overflow, delayed vendor details, delayed payment batches and desktop quick Pay.
+- Three disposable offline Chrome smoke tests passed (onboarding, restore step, invoice creation → HTML preview → partial payment → reload → full payment → quotation entry).
+- Typecheck and web, unified-phone and offline-mobile builds passed. Scoped lint had zero errors and four pre-existing warnings in the shared Accounts/VendorFinance controllers. Builds retain large-chunk warnings.
+- Screenshots were inspected for browser Accounts, browser finance and narrow dark finance. Finance snapshots wait for the entry fade to finish. These are fixtures with mocked data, not production-company screenshots.
+- No real financial mutations, customer messages or reminders were sent. Electron selection is browser-mocked; actual native shells, printer dialogs, bank file reconciliation and cloud backend authorization were not verified in this batch.

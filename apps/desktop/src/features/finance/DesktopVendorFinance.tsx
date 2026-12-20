@@ -12,48 +12,9 @@ import {
   isBillFullyPaid,
   isBillPartiallyPaid,
 } from '../../../../../src/components/ui';
-import { canSendPaymentReminder, type CompanyReminderSettings } from '../../../../../src/lib/paymentReminders';
+import { canSendPaymentReminder } from '../../../../../src/lib/paymentReminders';
 
-import {
-  isEmptyVendorFinanceRow,
-  type VendorSummaryRow,
-  type VendorFinanceDetail,
-} from '../../../../../packages/design/vendorFinance';
-
-type ReminderDue = {
-  vendorId: string;
-  vendorName: string;
-  vendorPhone: string;
-  balance: number;
-  lastSent?: string | null;
-};
-
-type Props = {
-  isAdmin: boolean;
-  isVendor: boolean;
-  loading: boolean;
-  summaryData: VendorSummaryRow[];
-  paymentFilter: 'unpaid' | 'paid';
-  onPaymentFilter: (tab: 'unpaid' | 'paid') => void;
-  finSearch: string;
-  onFinSearch: (v: string) => void;
-  totalDistributed: number;
-  totalReceived: number;
-  totalOutstanding: number;
-  selectedVendorId: string | null;
-  detail: VendorFinanceDetail | null;
-  remindersDue: ReminderDue[];
-  reminderSettings: CompanyReminderSettings;
-  onSelectVendor: (vendorId: string) => void;
-  onClearSelection: () => void;
-  onOpenPayment: () => void;
-  onSendReminder: (v: ReminderDue) => void;
-  onOpenReminderModal: (row: VendorSummaryRow) => void;
-  onPrintStatement: () => void;
-  onBankFile: (file: File) => void;
-  onRemindAll: (() => void) | null;
-  remindAllCount: number;
-};
+import { isEmptyVendorFinanceRow, type VendorFinancePanelProps } from '../../../../../packages/design/vendorFinance';
 
 const fmt = (n: number) => `₹${Math.abs(n).toLocaleString('en-IN')}`;
 
@@ -79,13 +40,14 @@ export function DesktopVendorFinance({
   onSelectVendor,
   onClearSelection,
   onOpenPayment,
+  onPayVendor,
   onSendReminder,
   onOpenReminderModal,
   onPrintStatement,
   onBankFile,
   onRemindAll,
   remindAllCount,
-}: Props) {
+}: VendorFinancePanelProps) {
   const filtered = summaryData.filter(v => {
     if (isEmptyVendorFinanceRow(v)) return false;
     const isPaid = v.balance <= 0;
@@ -500,10 +462,7 @@ export function DesktopVendorFinance({
                               {isAdmin && (
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    onSelectVendor(v.vendorId);
-                                    setTimeout(onOpenPayment, 200);
-                                  }}
+                                  onClick={() => onPayVendor(v.vendorId)}
                                   className="text-[10px] font-bold px-2 py-1 rounded-md dg-bg-primary"
                                 >
                                   + Pay

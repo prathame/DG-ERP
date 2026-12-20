@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { WebVendorFinance } from '../../../apps/web/features/finance/WebVendorFinance';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Plus,
@@ -43,7 +44,7 @@ import {
 } from '../../lib/paymentReminders';
 import { useBusinessConfig } from '../../lib/businessTypeConfig';
 import { isDesktopGlassUi } from '../../lib/desktopGlass';
-import { isMobileAppShell } from '../../lib/mobileAppShell';
+import { isMobileAppShell, isElectronAppShell } from '../../lib/mobileAppShell';
 import { isServicePhoneUx } from '../../platforms/service-cloud/mode';
 import { localDateISO } from '../../lib/reportingPeriod';
 import { DesktopVendorFinance } from '../../../apps/desktop/src/features/finance/DesktopVendorFinance';
@@ -91,7 +92,19 @@ export function VendorFinanceView({
       reminder: { enabled: boolean; days: number; lastSent: string | null };
     }[]
   >([]);
-  const [selectedVendorId, setSelectedVendorId] = useState<string | null>(isVendor ? user.vendorId! : null);
+  const [selectedVendorId, updateSelectedVendorId] = useState<string | null>(isVendor ? user.vendorId! : null);
+  const selectedVendorRef = useRef(selectedVendorId);
+  const detailRequest = useRef(0);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const setSelectedVendorId = (id: string | null) => {
+    selectedVendorRef.current = id;
+    detailRequest.current += 1;
+    updateSelectedVendorId(id);
+    setDetail(null);
+    setDetailLoading(false);
+    setVendorBatches([]);
+    setCapBatchesLoading(false);
+  };
   const [detail, setDetail] = useState<{
     vendor: { id: string; name: string; phone?: string; email?: string; address?: string; contactPerson?: string };
     totalDistributedValue: number;
@@ -159,13 +172,13 @@ export function VendorFinanceView({
       api.vendorFinance
         .detail(user.vendorId)
         .then(d => {
+          setSelectedVendorId(user.vendorId!);
           setDetail({
             ...d,
             totalDistributedValue: Number(d.totalDistributedValue) || 0,
             totalPaid: Number(d.totalPaid) || 0,
             balance: Number(d.balance) || 0,
           });
-          setSelectedVendorId(user.vendorId!);
         })
         .catch(() => {})
         .finally(() => setLoading(false));
@@ -210,17 +223,25 @@ export function VendorFinanceView({
 
   const loadDetail = (vendorId: string) => {
     if (isVendor && vendorId !== user?.vendorId) return;
+    const request = ++detailRequest.current;
+    setDetailLoading(true);
     api.vendorFinance
       .detail(vendorId)
-      .then(d =>
+      .then(d => {
+        if (request !== detailRequest.current || selectedVendorRef.current !== vendorId) return;
         setDetail({
           ...d,
           totalDistributedValue: Number(d.totalDistributedValue) || 0,
           totalPaid: Number(d.totalPaid) || 0,
           balance: Number(d.balance) || 0,
-        }),
-      )
-      .catch(() => setDetail(null));
+        });
+      })
+      .catch(() => {
+        if (request === detailRequest.current && selectedVendorRef.current === vendorId) setDetail(null);
+      })
+      .finally(() => {
+        if (request === detailRequest.current) setDetailLoading(false);
+      });
   };
 
   useEffect(() => {
@@ -301,25 +322,29 @@ export function VendorFinanceView({
   };
 
   const loadUnpaidBatches = (vendorId: string) => {
+    const request = detailRequest.current;
     setCapBatchesLoading(true);
     return api.distribution
       .batches(vendorId)
       .then(b => {
         const unpaid = b.filter(x => x.balanceRemaining > 0);
-        setVendorBatches(unpaid);
+        if (request === detailRequest.current && selectedVendorRef.current === vendorId) setVendorBatches(unpaid);
         return unpaid;
       })
       .catch(() => {
-        setVendorBatches([]);
+        if (request === detailRequest.current && selectedVendorRef.current === vendorId) setVendorBatches([]);
         return [] as typeof vendorBatches;
       })
-      .finally(() => setCapBatchesLoading(false));
+      .finally(() => {
+        if (request === detailRequest.current) setCapBatchesLoading(false);
+      });
   };
 
   const openPaymentModal = (preselectBatchId?: string) => {
     // Guard: onClick={openPaymentModal} would pass the MouseEvent as batchId → JSON.stringify boom
     const batchPreselect = typeof preselectBatchId === 'string' ? preselectBatchId : undefined;
     const vendorId = selectedVendorId;
+    const request = detailRequest.current;
     if (!vendorId) return;
     setPaymentForm(f => ({
       ...f,
@@ -332,6 +357,7 @@ export function VendorFinanceView({
     }));
     setPaymentModal(true);
     loadUnpaidBatches(vendorId).then(unpaid => {
+      if (request !== detailRequest.current || selectedVendorRef.current !== vendorId) return;
       if (batchPreselect) {
         const batch = unpaid.find(b => b.batchId === batchPreselect);
         setPaymentForm(f => ({
@@ -349,6 +375,8 @@ export function VendorFinanceView({
   const openPaymentForVendor = (vendorId: string, preselectBatchId?: string) => {
     const batchPreselect = typeof preselectBatchId === 'string' ? preselectBatchId : undefined;
     setSelectedVendorId(vendorId);
+    const request = ++detailRequest.current;
+    setDetailLoading(true);
     setPaymentForm({
       amount: '',
       paymentDate: localDateISO(),
@@ -360,6 +388,7 @@ export function VendorFinanceView({
     api.vendorFinance
       .detail(vendorId)
       .then(d => {
+        if (request !== detailRequest.current || selectedVendorRef.current !== vendorId) return;
         setDetail({
           ...d,
           totalDistributedValue: Number(d.totalDistributedValue) || 0,
@@ -370,6 +399,7 @@ export function VendorFinanceView({
         return loadUnpaidBatches(vendorId);
       })
       .then(unpaid => {
+        if (!unpaid || request !== detailRequest.current || selectedVendorRef.current !== vendorId) return;
         if (batchPreselect) {
           const batch = unpaid.find(b => b.batchId === batchPreselect);
           setPaymentForm(f => ({
@@ -382,8 +412,12 @@ export function VendorFinanceView({
         setPaymentForm(f => ({ ...f, batchId: unpaid.length ? '__ALL__' : '' }));
       })
       .catch(() => {
+        if (request !== detailRequest.current || selectedVendorRef.current !== vendorId) return;
         setDetail(null);
         toast('Could not load vendor for payment', 'error');
+      })
+      .finally(() => {
+        if (request === detailRequest.current) setDetailLoading(false);
       });
   };
 
@@ -722,8 +756,14 @@ export function VendorFinanceView({
                       </div>
                     ) : (
                       <div>
-                        <label className="text-xs font-bold text-gray-400 uppercase">Apply payment</label>
+                        <label
+                          htmlFor="vendor-finance-payment-allocation"
+                          className="text-xs font-bold text-gray-400 uppercase"
+                        >
+                          Apply payment
+                        </label>
                         <select
+                          id="vendor-finance-payment-allocation"
                           required
                           value={paymentForm.batchId}
                           onChange={e => {
@@ -1192,9 +1232,10 @@ export function VendorFinanceView({
   );
 
   if (desktopGlass) {
+    const FinancePanel = isElectronAppShell() ? DesktopVendorFinance : WebVendorFinance;
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-        <DesktopVendorFinance
+        <FinancePanel
           isAdmin={isAdmin}
           isVendor={!!isVendor}
           loading={loading}
@@ -1225,6 +1266,8 @@ export function VendorFinanceView({
             setDetail(null);
           }}
           onOpenPayment={() => openPaymentModal()}
+          onPayVendor={openPaymentForVendor}
+          detailLoading={detailLoading}
           onSendReminder={handleSendReminder}
           onOpenReminderModal={v =>
             setReminderModal({

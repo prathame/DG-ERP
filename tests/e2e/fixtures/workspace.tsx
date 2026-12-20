@@ -1,3 +1,5 @@
+import { WebAccountsPanel } from '../../../apps/web/features/accounts/WebAccountsPanel';
+import { VendorFinanceView } from '../../../src/features/finance/VendorFinanceView';
 import { OrdersView } from '../../../src/features/orders/OrdersView';
 import { AppModal } from '../../../src/components/ui/AppModal';
 import { ConfirmDialog } from '../../../src/components/ui/ConfirmDialog';
@@ -79,6 +81,55 @@ function DialogFixture() {
   );
 }
 
+function AccountsFixture() {
+  const [tab, setTab] = useState('pnl');
+  const [event, setEvent] = useState('');
+  const [month, setMonth] = useState(2);
+  const [year, setYear] = useState(2026);
+  return (
+    <main style={{ padding: 24, background: 'var(--workspace-canvas)', minHeight: '100vh' }}>
+      <LanguageProvider>
+        <WebAccountsPanel
+          title="Accounts"
+          subtitle="Statements and compliance reports for your business."
+          accountTabs={[
+            { key: 'pnl', label: 'Profit and loss', shortLabel: 'P&L', icon: Package },
+            { key: 'ledger', label: 'Cash book', shortLabel: 'Cash', icon: Package },
+            { key: 'vouchers', label: 'Vouchers', shortLabel: 'Vouchers', icon: Package },
+          ]}
+          reportTabs={[
+            { key: 'gst', label: 'GSTR-1', shortLabel: 'GSTR-1', icon: Package },
+            { key: 'itc', label: 'Input tax credit', shortLabel: 'ITC', icon: Package },
+          ]}
+          tab={tab}
+          onSelectTab={setTab}
+          from="2026-04-01"
+          to="2027-03-31"
+          onFrom={setEvent}
+          onTo={setEvent}
+          showDateRange={tab === 'pnl' || tab === 'ledger'}
+          hideToolbar={tab === 'vouchers'}
+          ledgerFilter="all"
+          onLedgerFilter={setEvent}
+          gstMonth={month}
+          gstYear={year}
+          onGstMonth={setMonth}
+          onGstYear={setYear}
+          loading={false}
+          onGenerate={() => setEvent(`generate:${tab}:${month}:${year}`)}
+          onExport={() => setEvent('export')}
+          canExport={false}
+          onHelp={() => setEvent('help')}
+          showEmpty={tab !== 'vouchers'}
+        >
+          {tab === 'vouchers' ? <p>Voucher workspace</p> : null}
+        </WebAccountsPanel>
+        <output aria-label="Last action">{event}</output>
+      </LanguageProvider>
+    </main>
+  );
+}
+
 function Fixture() {
   const [event, setEvent] = useState('');
   const [hideFirst, setHideFirst] = useState(false);
@@ -138,6 +189,19 @@ function Fixture() {
     onDelete: p => setEvent(`delete:${p.id}`),
     onToggleGst: p => setEvent(`gst:${p.id}`),
   };
+  if (params.has('accounts')) return <AccountsFixture />;
+  if (params.has('finance'))
+    return (
+      <main style={{ padding: 24, background: 'var(--workspace-canvas)', minHeight: '100vh' }}>
+        <VendorFinanceView
+          user={
+            params.has('vendor')
+              ? { id: 'vendor-user', role: 'Vendor', vendorId: 'v1' }
+              : { id: 'test-admin', role: 'Admin' }
+          }
+        />
+      </main>
+    );
   if (params.has('dialog')) return <DialogFixture />;
   if (params.has('orders'))
     return (
