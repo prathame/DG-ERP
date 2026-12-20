@@ -28,7 +28,7 @@ export type BillingDocumentRow = {
 };
 export type BillingDocumentListProps = {
   rows: BillingDocumentRow[];
-  kind?: 'invoice' | 'quotation';
+  kind?: 'invoice' | 'quotation' | 'order';
   emptyTitle: string;
   emptyDescription: string;
 };
@@ -47,6 +47,7 @@ export function BillingDocumentActions({
   actions: BillingDocumentAction[];
   expanded?: boolean;
 }) {
+  if (!actions.length) return null;
   const button = (action: BillingDocumentAction) => (
     <button
       key={action.id}
@@ -72,3 +73,21 @@ export function BillingDocumentActions({
     </div>
   );
 }
+
+export const documentLabels = {
+  invoice: {
+    singular: 'Invoice',
+    plural: 'Invoices',
+    due: 'Due date',
+    open: 'Open invoice',
+    selected: 'Selected invoice',
+  },
+  quotation: {
+    singular: 'Quotation',
+    plural: 'Quotations',
+    due: 'Valid until',
+    open: 'Open quotation',
+    selected: 'Selected quotation',
+  },
+  order: { singular: 'Order', plural: 'Orders', due: 'Required by', open: 'Open order', selected: 'Selected order' },
+} as const;

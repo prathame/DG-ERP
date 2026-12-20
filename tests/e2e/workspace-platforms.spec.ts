@@ -111,3 +111,97 @@ test('mobile sales keeps entered values when switching between entry and history
   await page.keyboard.press('Home');
   await expect(page.getByLabel('Customer name')).toHaveValue('Walk-in customer');
 });
+
+test('dialog traps only visible controls, connects hints and restores focus', async ({ page }) => {
+  await page.goto(`${fixture}?dialog`);
+  const trigger = page.getByRole('button', { name: 'Open editor' });
+  await trigger.click();
+  const editor = page.getByRole('dialog', { name: 'Edit invoice' });
+  await expect(editor).toBeFocused();
+  await expect(page.getByLabel('Reference')).toHaveAccessibleDescription('Use the customer reference');
+  await page.keyboard.press('Tab');
+  await expect(editor.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(editor.getByRole('button', { name: 'Save invoice' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test('nested dialogs keep the parent open and preserve its scroll lock', async ({ page }) => {
+  await page.goto(`${fixture}?dialog`);
+  await page.getByRole('button', { name: 'Open editor' }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit invoice' });
+  await editor.getByRole('button', { name: 'Open payment' }).click();
+  await expect(page.getByRole('dialog', { name: 'Record payment' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Record payment' })).toBeHidden();
+  await expect(editor).toBeVisible();
+  await expect(editor.getByRole('button', { name: 'Open payment' })).toBeFocused();
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+  await editor.getByRole('button', { name: 'Confirm deletion' }).click();
+  await expect(page.getByRole('dialog', { name: 'Delete test invoice?' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Delete test invoice?' })).toBeHidden();
+  await expect(editor).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeHidden();
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
+});
+
+for (const platform of ['mobile', 'desktop']) {
+  test(`${platform} selects its own dialog frame`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(platform => {
+      if (platform === 'mobile') Object.assign(window, { Capacitor: { isNativePlatform: () => true } });
+      else Object.assign(window, { electronAPI: { isElectron: true } });
+    }, platform);
+    if (platform === 'mobile') await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${fixture}?dialog`);
+    await page.getByRole('button', { name: 'Open editor' }).click();
+    await expect(page.locator(`.platform-dialog-${platform}`)).toBeVisible();
+    const editor = page.getByRole('dialog', { name: 'Edit invoice' });
+    if (platform === 'mobile') {
+      await expect(editor).toHaveAttribute('data-sheet', 'false');
+      const bounds = await editor.boundingBox();
+      expect(bounds?.width).toBeCloseTo(390, 0);
+      expect(bounds?.height).toBeCloseTo(844, 0);
+    }
+    await page.screenshot({ path: testInfo.outputPath(`${platform}-dialog.png`), fullPage: true });
+    await editor.getByRole('button', { name: 'Open payment' }).click();
+    if (platform === 'mobile')
+      await expect(page.getByRole('dialog', { name: 'Record payment' })).toHaveAttribute('data-sheet', 'true');
+  });
+}
+
+test('orders retain their controller, use required dates and open the platform form', async ({ page }) => {
+  const order = {
+    id: 'order-fixture',
+    orderNumber: 'ORD-001',
+    customerName: 'Fixture customer',
+    orderDate: '2026-12-19',
+    requiredDate: '2026-12-31',
+    status: 'Pending',
+    items: [],
+    subtotal: 900,
+    gstRate: 0,
+    gstAmount: 0,
+    total: 900,
+  };
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const body = path.endsWith('/orders/order-fixture') ? order : path.endsWith('/orders') ? [order] : [];
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  await page.goto(`${fixture}?orders`);
+  await expect(page.getByRole('columnheader', { name: 'Required by' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Balance', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'New Order', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'New Order' });
+  await form.getByLabel('Customer Name', { exact: true }).fill('New customer');
+  await expect(form.getByRole('button', { name: 'Create Order' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(form).toBeHidden();
+  await page.getByRole('button', { name: 'ORD-001 Fixture customer' }).click();
+  await expect(page.getByRole('heading', { name: 'ORD-001' })).toBeVisible();
+});

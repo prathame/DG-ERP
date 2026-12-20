@@ -1,3 +1,7 @@
+import { OrdersView } from '../../../src/features/orders/OrdersView';
+import { AppModal } from '../../../src/components/ui/AppModal';
+import { ConfirmDialog } from '../../../src/components/ui/ConfirmDialog';
+import { FormField } from '../../../src/components/ui/FormSection';
 import { WebBillingDocumentList } from '../../../apps/web/features/billing/WebBillingDocumentList';
 import { DesktopBillingDocumentList } from '../../../apps/desktop/src/features/billing/DesktopBillingDocumentList';
 import { MobileBillingDocumentList } from '../../../apps/mobile/src/features/billing/MobileBillingDocumentList';
@@ -21,6 +25,60 @@ import '../../../packages/design/workspace.css';
 const columns = ['price', 'total', 'admin', 'vendors', 'sold'].map(key => ({ key, label: key }));
 const params = new URLSearchParams(location.search);
 if (params.has('dark')) document.documentElement.classList.add('dark');
+function DialogFixture() {
+  const [open, setOpen] = useState(false);
+  const [nested, setNested] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <main style={{ padding: 24 }}>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open editor
+      </button>
+      {open && (
+        <AppModal
+          title="Edit invoice"
+          subtitle="Test company"
+          onClose={() => setOpen(false)}
+          footer={
+            <button type="button" onClick={() => setOpen(false)}>
+              Save invoice
+            </button>
+          }
+        >
+          <FormField label="Reference" hint="Use the customer reference">
+            <input defaultValue="INV-001" />
+          </FormField>
+          <div hidden>
+            <input aria-label="Hidden wizard field" />
+            <button type="button">Hidden action</button>
+          </div>
+          <button type="button" onClick={() => setNested(true)}>
+            Open payment
+          </button>
+          <button type="button" onClick={() => setConfirm(true)}>
+            Confirm deletion
+          </button>
+        </AppModal>
+      )}
+      {nested && (
+        <AppModal title="Record payment" size="sm" zIndex={110} onClose={() => setNested(false)}>
+          <FormField label="Amount">
+            <input type="number" defaultValue="400" />
+          </FormField>
+        </AppModal>
+      )}
+      {confirm && (
+        <ConfirmDialog
+          title="Delete test invoice?"
+          message="Fixture only"
+          onConfirm={() => setConfirm(false)}
+          onCancel={() => setConfirm(false)}
+        />
+      )}
+    </main>
+  );
+}
+
 function Fixture() {
   const [event, setEvent] = useState('');
   const [hideFirst, setHideFirst] = useState(false);
@@ -80,6 +138,13 @@ function Fixture() {
     onDelete: p => setEvent(`delete:${p.id}`),
     onToggleGst: p => setEvent(`gst:${p.id}`),
   };
+  if (params.has('dialog')) return <DialogFixture />;
+  if (params.has('orders'))
+    return (
+      <main style={{ padding: 24 }}>
+        <OrdersView />
+      </main>
+    );
   if (params.has('billing')) {
     const kind = params.has('quotation') ? 'quotation' : 'invoice';
     const rows: BillingDocumentRow[] = ['First Client', 'Second Client']

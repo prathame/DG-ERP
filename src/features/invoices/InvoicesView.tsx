@@ -10,7 +10,6 @@ import {
   FileText,
   Trash2,
   Send,
-  X,
   Printer,
   MessageCircle,
   Mail,
@@ -1152,152 +1151,125 @@ export function InvoicesView({
       {/* Detail modal */}
       <AnimatePresence>
         {selectedInvoice && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4"
-            onClick={() => setSelectedInvoice(null)}
+          <AppModal
+            title={selectedInvoice.invoiceNumber}
+            subtitle={selectedInvoice.customerName}
+            onClose={() => setSelectedInvoice(null)}
+            size="lg"
           >
-            <motion.div
-              initial={{ scale: 0.95 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0.95 }}
-              onClick={e => e.stopPropagation()}
-              className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6"
-            >
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h3 className="text-lg font-bold">{selectedInvoice.invoiceNumber}</h3>
-                  <p className="text-sm text-gray-500">{selectedInvoice.customerName}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  {statusBadge(selectedInvoice.status, isOverdueInvoice(selectedInvoice))}
-                  <button
-                    type="button"
-                    onClick={() => setSelectedInvoice(null)}
-                    className="p-1.5 text-gray-400 hover:bg-gray-100 rounded-lg"
-                    aria-label="Close"
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-              </div>
-              {invoiceHasGst(selectedInvoice) &&
-                selectedInvoice.status !== 'cancelled' &&
-                !isSaleInvoice(selectedInvoice) && (
-                  <InvoiceEInvoiceButtons
-                    invoice={selectedInvoice}
-                    onUpdated={patch => {
-                      setSelectedInvoice(prev => (prev ? { ...prev, ...patch } : prev));
-                      setInvoices(prev =>
-                        prev.map(inv => (inv.id === selectedInvoice.id ? { ...inv, ...patch } : inv)),
-                      );
-                    }}
-                  />
-                )}
-              <div className="overflow-x-auto mb-4">
-                <table className="w-full text-sm min-w-[420px]">
-                  <thead>
-                    <tr className="border-b border-gray-200 text-xs text-gray-400 uppercase">
-                      <th className="py-2 text-left">Item</th>
-                      <th className="py-2 text-right">Qty</th>
-                      <th className="py-2 text-right">Rate</th>
-                      {invoiceHasGst(selectedInvoice) && <th className="py-2 text-right">GST</th>}
-                      <th className="py-2 text-right">Total</th>
+            <div className="mb-4">{statusBadge(selectedInvoice.status, isOverdueInvoice(selectedInvoice))}</div>
+            {invoiceHasGst(selectedInvoice) &&
+              selectedInvoice.status !== 'cancelled' &&
+              !isSaleInvoice(selectedInvoice) && (
+                <InvoiceEInvoiceButtons
+                  invoice={selectedInvoice}
+                  onUpdated={patch => {
+                    setSelectedInvoice(prev => (prev ? { ...prev, ...patch } : prev));
+                    setInvoices(prev => prev.map(inv => (inv.id === selectedInvoice.id ? { ...inv, ...patch } : inv)));
+                  }}
+                />
+              )}
+            <div className="overflow-x-auto mb-4">
+              <table className="w-full text-sm min-w-[420px]">
+                <thead>
+                  <tr className="border-b border-gray-200 text-xs text-gray-400 uppercase">
+                    <th className="py-2 text-left">Item</th>
+                    <th className="py-2 text-right">Qty</th>
+                    <th className="py-2 text-right">Rate</th>
+                    {invoiceHasGst(selectedInvoice) && <th className="py-2 text-right">GST</th>}
+                    <th className="py-2 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selectedInvoice.items.map((it, i) => (
+                    <tr key={i} className="border-b border-gray-50">
+                      <td className="py-2">{it.description}</td>
+                      <td className="py-2 text-right">
+                        {formatBillQty(Number(it.qty) || 0)}
+                        {it.unit ? ` ${it.unit}` : ''}
+                      </td>
+                      <td className="py-2 text-right">₹{Number(it.rate).toLocaleString('en-IN')}</td>
+                      {invoiceHasGst(selectedInvoice) && <td className="py-2 text-right">{it.gstPercent}%</td>}
+                      <td className="py-2 text-right font-medium">₹{Number(it.total).toLocaleString('en-IN')}</td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {selectedInvoice.items.map((it, i) => (
-                      <tr key={i} className="border-b border-gray-50">
-                        <td className="py-2">{it.description}</td>
-                        <td className="py-2 text-right">
-                          {formatBillQty(Number(it.qty) || 0)}
-                          {it.unit ? ` ${it.unit}` : ''}
-                        </td>
-                        <td className="py-2 text-right">₹{Number(it.rate).toLocaleString('en-IN')}</td>
-                        {invoiceHasGst(selectedInvoice) && <td className="py-2 text-right">{it.gstPercent}%</td>}
-                        <td className="py-2 text-right font-medium">₹{Number(it.total).toLocaleString('en-IN')}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="text-right space-y-1 mb-4">
-                <p className="text-sm text-gray-500">Subtotal: ₹{selectedInvoice.subtotal.toLocaleString('en-IN')}</p>
-                {invoiceHasGst(selectedInvoice) && (
-                  <p className="text-sm text-gray-500">Tax: ₹{selectedInvoice.taxTotal.toLocaleString('en-IN')}</p>
-                )}
-                <p className="text-lg font-bold">Total: ₹{selectedInvoice.grandTotal.toLocaleString('en-IN')}</p>
-                {selectedInvoice.dueDate && (
-                  <p
-                    className={cn(
-                      'text-sm',
-                      isOverdueInvoice(selectedInvoice) ? 'font-semibold text-rose-700' : 'text-gray-500',
-                    )}
-                  >
-                    Due {formatDate(selectedInvoice.dueDate)}
-                    {isOverdueInvoice(selectedInvoice) ? ' · overdue' : ''}
-                  </p>
-                )}
-                {(selectedInvoice.advanceApplied || 0) > 0.001 && (
-                  <p className="text-sm text-emerald-600">
-                    Advance payment: ₹{Number(selectedInvoice.advanceApplied).toLocaleString('en-IN')}
-                  </p>
-                )}
-                {(invoiceDue(selectedInvoice) || 0) > 0.001 && (
-                  <p className="text-sm font-bold text-rose-600">
-                    Outstanding: ₹{invoiceDue(selectedInvoice).toLocaleString('en-IN')}
-                  </p>
-                )}
-              </div>
-              <div className="flex gap-2">
-                {canEdit && canRecordPayment(selectedInvoice) && (
-                  <button
-                    type="button"
-                    onClick={() => openRecordPayment(selectedInvoice)}
-                    className="flex-1 py-2.5 bg-emerald-600 text-white rounded-xl font-bold flex items-center justify-center gap-2"
-                  >
-                    <IndianRupee size={16} /> {t('finance.recordPayment')}
-                  </button>
-                )}
-                {canEdit && canReturnSale(selectedInvoice) && (
-                  <button
-                    type="button"
-                    onClick={() => void openSaleReturn(selectedInvoice)}
-                    className="flex-1 py-2.5 border border-amber-200 text-amber-800 rounded-xl font-bold flex items-center justify-center gap-2"
-                  >
-                    <Undo2 size={16} /> Return
-                  </button>
-                )}
-                {canEdit && canEditInvoice(selectedInvoice) && (
-                  <button
-                    type="button"
-                    onClick={() => openEdit(selectedInvoice)}
-                    className="flex-1 py-2.5 border border-gray-200 text-gray-800 rounded-xl font-bold flex items-center justify-center gap-2"
-                  >
-                    <Pencil size={16} /> {t('common.edit')}
-                  </button>
-                )}
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="text-right space-y-1 mb-4">
+              <p className="text-sm text-gray-500">Subtotal: ₹{selectedInvoice.subtotal.toLocaleString('en-IN')}</p>
+              {invoiceHasGst(selectedInvoice) && (
+                <p className="text-sm text-gray-500">Tax: ₹{selectedInvoice.taxTotal.toLocaleString('en-IN')}</p>
+              )}
+              <p className="text-lg font-bold">Total: ₹{selectedInvoice.grandTotal.toLocaleString('en-IN')}</p>
+              {selectedInvoice.dueDate && (
+                <p
+                  className={cn(
+                    'text-sm',
+                    isOverdueInvoice(selectedInvoice) ? 'font-semibold text-rose-700' : 'text-gray-500',
+                  )}
+                >
+                  Due {formatDate(selectedInvoice.dueDate)}
+                  {isOverdueInvoice(selectedInvoice) ? ' · overdue' : ''}
+                </p>
+              )}
+              {(selectedInvoice.advanceApplied || 0) > 0.001 && (
+                <p className="text-sm text-emerald-600">
+                  Advance payment: ₹{Number(selectedInvoice.advanceApplied).toLocaleString('en-IN')}
+                </p>
+              )}
+              {(invoiceDue(selectedInvoice) || 0) > 0.001 && (
+                <p className="text-sm font-bold text-rose-600">
+                  Outstanding: ₹{invoiceDue(selectedInvoice).toLocaleString('en-IN')}
+                </p>
+              )}
+            </div>
+            <div className="flex gap-2">
+              {canEdit && canRecordPayment(selectedInvoice) && (
                 <button
                   type="button"
-                  onClick={() => printInvoice(selectedInvoice)}
-                  className="flex-1 py-2.5 bg-brand text-white rounded-xl font-bold flex items-center justify-center gap-2"
+                  onClick={() => openRecordPayment(selectedInvoice)}
+                  className="flex-1 py-2.5 bg-emerald-600 text-white rounded-xl font-bold flex items-center justify-center gap-2"
                 >
-                  <Printer size={16} /> Print
+                  <IndianRupee size={16} /> {t('finance.recordPayment')}
                 </button>
+              )}
+              {canEdit && canReturnSale(selectedInvoice) && (
                 <button
                   type="button"
-                  disabled={whatsappBusyId === selectedInvoice.id}
-                  onClick={() => shareInvoiceWhatsApp(selectedInvoice)}
-                  className="px-4 py-2.5 border border-green-200 text-green-700 rounded-xl font-medium text-sm inline-flex items-center gap-1.5 disabled:opacity-50"
+                  onClick={() => void openSaleReturn(selectedInvoice)}
+                  className="flex-1 py-2.5 border border-amber-200 text-amber-800 rounded-xl font-bold flex items-center justify-center gap-2"
                 >
-                  <MessageCircle size={16} />
-                  {whatsappBusyId === selectedInvoice.id ? 'Preparing…' : 'WhatsApp'}
+                  <Undo2 size={16} /> Return
                 </button>
-              </div>
-            </motion.div>
-          </motion.div>
+              )}
+              {canEdit && canEditInvoice(selectedInvoice) && (
+                <button
+                  type="button"
+                  onClick={() => openEdit(selectedInvoice)}
+                  className="flex-1 py-2.5 border border-gray-200 text-gray-800 rounded-xl font-bold flex items-center justify-center gap-2"
+                >
+                  <Pencil size={16} /> {t('common.edit')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => printInvoice(selectedInvoice)}
+                className="flex-1 py-2.5 bg-brand text-white rounded-xl font-bold flex items-center justify-center gap-2"
+              >
+                <Printer size={16} /> Print
+              </button>
+              <button
+                type="button"
+                disabled={whatsappBusyId === selectedInvoice.id}
+                onClick={() => shareInvoiceWhatsApp(selectedInvoice)}
+                className="px-4 py-2.5 border border-green-200 text-green-700 rounded-xl font-medium text-sm inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <MessageCircle size={16} />
+                {whatsappBusyId === selectedInvoice.id ? 'Preparing…' : 'WhatsApp'}
+              </button>
+            </div>
+          </AppModal>
         )}
       </AnimatePresence>
 
@@ -2395,8 +2367,14 @@ export function CreateInvoiceModal({
               <div className={cn(step !== 0 && 'hidden', 'sm:block space-y-4')}>
                 <FormSection title={t('masters.customer')} description="Type a name — pick a match or leave as custom">
                   <FormGrid>
-                    <FormField label={t('invoices.customerName')} required className="sm:col-span-2">
+                    <FormField
+                      htmlFor={`${lineFieldPrefix}-customer`}
+                      label={t('invoices.customerName')}
+                      required
+                      className="sm:col-span-2"
+                    >
                       <SearchSelect
+                        id={`${lineFieldPrefix}-customer`}
                         allowCustom
                         value={partyKey}
                         onChange={selectParty}

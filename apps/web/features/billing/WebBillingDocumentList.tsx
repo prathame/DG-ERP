@@ -1,5 +1,6 @@
 import {
   BillingDocumentActions,
+  documentLabels,
   BillingDocumentEmpty,
   type BillingDocumentListProps,
 } from '../../../../packages/design/billingDocuments';
@@ -10,28 +11,23 @@ export function WebBillingDocumentList({
   emptyDescription,
   kind = 'invoice',
 }: BillingDocumentListProps) {
+  const labels = documentLabels[kind];
+  const hasActions = rows.some(row => row.actions.length > 0);
   if (!rows.length) return <BillingDocumentEmpty title={emptyTitle} description={emptyDescription} />;
   return (
-    <section
-      className="web-invoice-ledger business-sheet"
-      aria-label={kind === 'quotation' ? 'Quotation ledger' : 'Invoice ledger'}
-    >
-      <div
-        className="document-ledger-scroll"
-        tabIndex={0}
-        aria-label={kind === 'quotation' ? 'Quotation table' : 'Invoice table'}
-      >
+    <section className="web-invoice-ledger business-sheet" aria-label={`${labels.singular} ledger`}>
+      <div className="document-ledger-scroll" tabIndex={0} aria-label={`${labels.singular} table`}>
         <table>
           <thead>
             <tr>
               {[
-                kind === 'quotation' ? 'Quotation / customer' : 'Invoice / customer',
+                `${labels.singular} / customer`,
                 'Issued',
-                kind === 'quotation' ? 'Valid until' : 'Due',
+                labels.due,
                 'Total',
                 ...(kind === 'invoice' ? ['Balance'] : []),
                 'Status',
-                'Actions',
+                ...(hasActions ? ['Actions'] : []),
               ].map(label => (
                 <th scope="col" key={label}>
                   {label}
@@ -62,9 +58,11 @@ export function WebBillingDocumentList({
                   </td>
                 )}
                 <td>{row.status}</td>
-                <td>
-                  <BillingDocumentActions actions={row.actions} />
-                </td>
+                {hasActions && (
+                  <td>
+                    <BillingDocumentActions actions={row.actions} />
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

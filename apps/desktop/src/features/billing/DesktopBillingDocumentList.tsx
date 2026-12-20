@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   BillingDocumentActions,
+  documentLabels,
   BillingDocumentEmpty,
   type BillingDocumentListProps,
 } from '../../../../../packages/design/billingDocuments';
@@ -11,18 +12,15 @@ export function DesktopBillingDocumentList({
   emptyDescription,
   kind = 'invoice',
 }: BillingDocumentListProps) {
+  const labels = documentLabels[kind];
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = rows.find(row => row.id === selectedId) || rows[0];
   if (!selected) return <BillingDocumentEmpty title={emptyTitle} description={emptyDescription} />;
   return (
     <div className="desktop-invoice-workspace business-sheet">
-      <div
-        className="desktop-invoice-selection"
-        role="group"
-        aria-label={kind === 'quotation' ? 'Quotation selection' : 'Invoice selection'}
-      >
+      <div className="desktop-invoice-selection" role="group" aria-label={`${labels.singular} selection`}>
         <div className="desktop-invoice-list-heading">
-          {kind === 'quotation' ? 'Quotations' : 'Invoices'} <span>{rows.length}</span>
+          {labels.plural} <span>{rows.length}</span>
         </div>
         {rows.map(row => (
           <button
@@ -45,12 +43,9 @@ export function DesktopBillingDocumentList({
           </button>
         ))}
       </div>
-      <section
-        className="desktop-invoice-inspector"
-        aria-label={kind === 'quotation' ? 'Selected quotation' : 'Selected invoice'}
-      >
+      <section className="desktop-invoice-inspector" aria-label={labels.selected}>
         <header>
-          <p className="business-eyebrow">{kind === 'quotation' ? 'Quotation details' : 'Invoice details'}</p>
+          <p className="business-eyebrow">{`${labels.singular} details`}</p>
           <h3>{selected.number}</h3>
           <p>{selected.party}</p>
           {selected.status}
@@ -61,7 +56,7 @@ export function DesktopBillingDocumentList({
             <dd>{selected.date}</dd>
           </div>
           <div>
-            <dt>{kind === 'quotation' ? 'Valid until' : 'Due date'}</dt>
+            <dt>{labels.due}</dt>
             <dd data-overdue={selected.overdue}>{selected.dueDate || '—'}</dd>
           </div>
           <div>
@@ -88,7 +83,7 @@ export function DesktopBillingDocumentList({
           )}
         </dl>
         <button type="button" onClick={selected.onOpen} className="business-primary">
-          {kind === 'quotation' ? 'Open quotation' : 'Open invoice'}
+          {labels.open}
         </button>
         <BillingDocumentActions actions={selected.actions} expanded />
       </section>

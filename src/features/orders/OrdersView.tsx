@@ -1,10 +1,15 @@
+import { WebBillingDocumentList } from '../../../apps/web/features/billing/WebBillingDocumentList';
+import { DesktopBillingDocumentList } from '../../../apps/desktop/src/features/billing/DesktopBillingDocumentList';
+import { MobileBillingDocumentList } from '../../../apps/mobile/src/features/billing/MobileBillingDocumentList';
+import { isMobileAppShell, isElectronAppShell } from '../../lib/mobileAppShell';
+import type { BillingDocumentRow } from '../../../packages/design/billingDocuments';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ClipboardList, Plus, ArrowLeft, Check, X, Truck, Trash2, Search, Upload } from 'lucide-react';
+import { Plus, ArrowLeft, Check, X, Truck, Trash2, Search, Upload } from 'lucide-react';
 import { cn, formatDate } from '../../lib/utils';
 import { api, fetchApi } from '../../api';
 import type { Product, Vendor } from '../../types';
-import { useToast, LoadingSpinner, MobilePillTabs, MobileFab } from '../../components/ui';
+import { useToast, LoadingSpinner, MobilePillTabs, MobileFab, AppModal } from '../../components/ui';
 import { useEscapeKey } from '../../lib/useEscapeKey';
 import { useConfirm } from '../../hooks/useConfirm';
 import { reportActionFailed } from '../../lib/reportActionFailure';
@@ -409,6 +414,30 @@ export function OrdersView() {
     );
   }
 
+  const OrderList = isMobileAppShell()
+    ? MobileBillingDocumentList
+    : isElectronAppShell()
+      ? DesktopBillingDocumentList
+      : WebBillingDocumentList;
+  const orderRows: BillingDocumentRow[] = filtered.map(order => ({
+    id: order.id,
+    number: order.orderNumber,
+    party: order.vendorName || order.customerName || 'Walk-in',
+    date: formatDate(order.orderDate),
+    dueDate: order.requiredDate ? formatDate(order.requiredDate) : undefined,
+    total: `₹${order.total.toLocaleString('en-IN')}`,
+    balance: '',
+    showBalance: false,
+    overdue: false,
+    detail: `${order.items.length} item${order.items.length === 1 ? '' : 's'}`,
+    status: (
+      <span className={cn('px-2 py-0.5 rounded-full text-xs font-semibold', statusColor(order.status))}>
+        {order.status}
+      </span>
+    ),
+    onOpen: () => setSelectedId(order.id),
+    actions: [],
+  }));
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-2 sm:space-y-6 pb-14 sm:pb-0">
       <div className="hidden sm:flex items-center justify-between flex-wrap gap-4">
@@ -503,273 +532,244 @@ export function OrdersView() {
         />
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-8 sm:p-12 text-center text-gray-400">
-          <ClipboardList size={40} className="mx-auto mb-3 opacity-30" />
-          <p className="font-medium mb-2">No orders yet</p>
-          <p className="text-sm mb-4 hidden sm:block">Create your first order to track customer requests</p>
-          <button
-            type="button"
-            onClick={() => setModalOpen(true)}
-            className="hidden sm:inline-flex px-4 py-2 bg-brand text-white rounded-xl text-sm font-bold hover:bg-brand-dark"
-          >
-            + New Order
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {filtered.map(o => (
-            <button
-              key={o.id}
-              type="button"
-              onClick={() => setSelectedId(o.id)}
-              className="w-full bg-white rounded-xl border border-gray-100 shadow-sm p-4 text-left hover:shadow-md transition-all flex items-center gap-4"
-            >
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="font-bold text-sm">{o.orderNumber}</span>
-                  <span className={cn('px-2 py-0.5 rounded-full text-[10px] font-bold', statusColor(o.status))}>
-                    {o.status}
-                  </span>
-                </div>
-                <p className="text-sm text-gray-600 truncate">
-                  {o.vendorName || o.customerName || 'Walk-in'} — {o.items.length} item{o.items.length > 1 ? 's' : ''}
-                </p>
-                <p className="text-xs text-gray-400">
-                  {formatDate(o.orderDate)}
-                  {o.requiredDate ? ` • Due: ${formatDate(o.requiredDate)}` : ''}
-                </p>
-              </div>
-              <div className="text-right shrink-0">
-                <p className="font-bold text-brand">₹{o.total.toLocaleString('en-IN')}</p>
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
+      <OrderList
+        rows={orderRows}
+        kind="order"
+        emptyTitle={orders.length ? 'No matching orders' : 'No orders yet'}
+        emptyDescription={
+          orders.length ? 'Adjust your search or status filter.' : 'Create your first order to track customer requests.'
+        }
+      />
 
       <MobileFab label="Order" onClick={() => setModalOpen(true)} />
 
       {/* Create Order Modal */}
       <AnimatePresence>
         {modalOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/40" onClick={() => setModalOpen(false)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="relative bg-white w-full max-w-2xl rounded-2xl shadow-xl overflow-hidden max-h-[90vh] overflow-y-auto"
-            >
-              <div className="p-6">
-                <h3 className="text-xl font-bold mb-4">New Order</h3>
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Vendor / Customer</label>
-                      <select
-                        value={form.vendorId}
-                        onChange={e => setForm({ ...form, vendorId: e.target.value })}
-                        className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                      >
-                        <option value="">Select vendor (optional)</option>
-                        {vendors.map(v => (
-                          <option key={v.id} value={v.id}>
-                            {v.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Customer Name</label>
-                      <input
-                        value={form.customerName}
-                        onChange={e => setForm({ ...form, customerName: e.target.value })}
-                        className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                        placeholder="Or enter customer name"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Order Date</label>
-                      <input
-                        type="date"
-                        value={form.date}
-                        onChange={e => setForm({ ...form, date: e.target.value })}
-                        className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Required By</label>
-                      <input
-                        type="date"
-                        value={form.requiredDate}
-                        onChange={e => setForm({ ...form, requiredDate: e.target.value })}
-                        className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="border border-gray-200 rounded-xl overflow-hidden overflow-x-auto">
-                    <table className="w-full text-left min-w-[640px]">
-                      <thead>
-                        <tr className="text-xs font-bold text-gray-400 uppercase bg-gray-50 border-b border-gray-200">
-                          <th className="px-3 py-2">#</th>
-                          <th className="px-3 py-2">Product</th>
-                          <th className="px-3 py-2 w-20">Qty</th>
-                          <th className="px-3 py-2 w-24">Price</th>
-                          <th className="px-3 py-2 w-20">Disc%</th>
-                          <th className="px-3 py-2 w-12">GST</th>
-                          <th className="px-3 py-2 w-8"></th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100">
-                        {rows.map((row, idx) => (
-                          <tr key={idx}>
-                            <td className="px-3 py-2 text-xs text-gray-400">{idx + 1}</td>
-                            <td className="px-3 py-2">
-                              <select
-                                value={row.productId}
-                                onChange={e =>
-                                  setRows(rows.map((r, i) => (i === idx ? { ...r, productId: e.target.value } : r)))
-                                }
-                                className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm"
-                              >
-                                <option value="">Select</option>
-                                {products.map(p => (
-                                  <option key={p.id} value={p.id}>
-                                    {p.name} (₹{Number(p.price).toLocaleString('en-IN')})
-                                  </option>
-                                ))}
-                              </select>
-                            </td>
-                            <td className="px-3 py-2">
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                value={row.quantity || ''}
-                                onChange={e => {
-                                  const v = e.target.value.replace(/[^0-9]/g, '');
-                                  setRows(
-                                    rows.map((r, i) => (i === idx ? { ...r, quantity: v ? parseInt(v) : 0 } : r)),
-                                  );
-                                }}
-                                className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
-                              />
-                            </td>
-                            <td className="px-3 py-2">
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={row.customPrice}
-                                onChange={e => {
-                                  const v = e.target.value.replace(/[^0-9.]/g, '');
-                                  setRows(rows.map((r, i) => (i === idx ? { ...r, customPrice: v } : r)));
-                                }}
-                                placeholder={products.find(p => p.id === row.productId)?.price?.toString() || '—'}
-                                className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
-                              />
-                            </td>
-                            <td className="px-3 py-2">
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={row.discount || ''}
-                                onChange={e => {
-                                  const v = e.target.value.replace(/[^0-9.]/g, '');
-                                  setRows(
-                                    rows.map((r, i) => (i === idx ? { ...r, discount: v ? parseFloat(v) : 0 } : r)),
-                                  );
-                                }}
-                                placeholder="0"
-                                className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
-                              />
-                            </td>
-                            <td className="px-3 py-2 text-center">
-                              <input
-                                type="checkbox"
-                                checked={row.withGst}
-                                onChange={e =>
-                                  setRows(rows.map((r, i) => (i === idx ? { ...r, withGst: e.target.checked } : r)))
-                                }
-                                className="rounded text-brand"
-                              />
-                            </td>
-                            <td className="px-3 py-2">
-                              {rows.length > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={() => setRows(rows.filter((_, i) => i !== idx))}
-                                  className="text-rose-400 hover:text-rose-600"
-                                >
-                                  ×
-                                </button>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRows([...rows, { productId: '', quantity: 1, customPrice: '', discount: 0, withGst: true }])
-                      }
-                      className="w-full py-2 text-sm font-bold text-brand hover:bg-gray-50 border-t border-gray-200"
-                    >
-                      + Add Product Row
-                    </button>
-                  </div>
-
-                  <div className="bg-gray-50 rounded-xl p-4 space-y-1">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-500">Items</span>
-                      <span className="font-bold">{totals.items}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-500">Subtotal</span>
-                      <span className="font-bold">₹{totals.net.toLocaleString('en-IN')}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-500">GST ({defaultGstRate}%)</span>
-                      <span className="font-bold">₹{totals.gst.toLocaleString('en-IN')}</span>
-                    </div>
-                    <div className="flex justify-between text-sm border-t border-gray-200 pt-1">
-                      <span className="font-medium">Total</span>
-                      <span className="font-bold text-lg text-brand">₹{totals.total.toLocaleString('en-IN')}</span>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Notes</label>
-                    <textarea
-                      rows={2}
-                      value={form.notes}
-                      onChange={e => setForm({ ...form, notes: e.target.value })}
-                      className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm resize-none"
-                      placeholder="Optional notes..."
-                    />
-                  </div>
-
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setModalOpen(false)}
-                      className="flex-1 py-2.5 border rounded-xl font-medium"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleCreate}
-                      disabled={submitting}
-                      className="flex-1 py-2.5 bg-brand text-white rounded-xl font-bold disabled:opacity-60"
-                    >
-                      {submitting ? 'Creating...' : 'Create Order'}
-                    </button>
-                  </div>
+          <AppModal
+            title="New Order"
+            onClose={() => setModalOpen(false)}
+            size="lg"
+            zIndex={100}
+            footer={
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="flex-1 py-2.5 border rounded-xl font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCreate}
+                  disabled={submitting}
+                  className="flex-1 py-2.5 bg-brand text-white rounded-xl font-bold disabled:opacity-60"
+                >
+                  {submitting ? 'Creating...' : 'Create Order'}
+                </button>
+              </div>
+            }
+          >
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="order-vendorId" className="text-xs font-bold text-gray-400 uppercase block mb-1">
+                    Vendor / Customer
+                  </label>
+                  <select
+                    id="order-vendorId"
+                    value={form.vendorId}
+                    onChange={e => setForm({ ...form, vendorId: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
+                  >
+                    <option value="">Select vendor (optional)</option>
+                    {vendors.map(v => (
+                      <option key={v.id} value={v.id}>
+                        {v.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="order-customerName" className="text-xs font-bold text-gray-400 uppercase block mb-1">
+                    Customer Name
+                  </label>
+                  <input
+                    id="order-customerName"
+                    value={form.customerName}
+                    onChange={e => setForm({ ...form, customerName: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
+                    placeholder="Or enter customer name"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="order-date" className="text-xs font-bold text-gray-400 uppercase block mb-1">
+                    Order Date
+                  </label>
+                  <input
+                    id="order-date"
+                    type="date"
+                    value={form.date}
+                    onChange={e => setForm({ ...form, date: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="order-requiredDate" className="text-xs font-bold text-gray-400 uppercase block mb-1">
+                    Required By
+                  </label>
+                  <input
+                    id="order-requiredDate"
+                    type="date"
+                    value={form.requiredDate}
+                    onChange={e => setForm({ ...form, requiredDate: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
+                  />
                 </div>
               </div>
-            </motion.div>
-          </div>
+
+              <div className="border border-gray-200 rounded-xl overflow-hidden overflow-x-auto">
+                <table className="w-full text-left min-w-[640px]">
+                  <thead>
+                    <tr className="text-xs font-bold text-gray-400 uppercase bg-gray-50 border-b border-gray-200">
+                      <th className="px-3 py-2">#</th>
+                      <th className="px-3 py-2">Product</th>
+                      <th className="px-3 py-2 w-20">Qty</th>
+                      <th className="px-3 py-2 w-24">Price</th>
+                      <th className="px-3 py-2 w-20">Disc%</th>
+                      <th className="px-3 py-2 w-12">GST</th>
+                      <th className="px-3 py-2 w-8"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {rows.map((row, idx) => (
+                      <tr key={idx}>
+                        <td className="px-3 py-2 text-xs text-gray-400">{idx + 1}</td>
+                        <td className="px-3 py-2">
+                          <select
+                            value={row.productId}
+                            onChange={e =>
+                              setRows(rows.map((r, i) => (i === idx ? { ...r, productId: e.target.value } : r)))
+                            }
+                            className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm"
+                          >
+                            <option value="">Select</option>
+                            {products.map(p => (
+                              <option key={p.id} value={p.id}>
+                                {p.name} (₹{Number(p.price).toLocaleString('en-IN')})
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={row.quantity || ''}
+                            onChange={e => {
+                              const v = e.target.value.replace(/[^0-9]/g, '');
+                              setRows(rows.map((r, i) => (i === idx ? { ...r, quantity: v ? parseInt(v) : 0 } : r)));
+                            }}
+                            className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                          />
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={row.customPrice}
+                            onChange={e => {
+                              const v = e.target.value.replace(/[^0-9.]/g, '');
+                              setRows(rows.map((r, i) => (i === idx ? { ...r, customPrice: v } : r)));
+                            }}
+                            placeholder={products.find(p => p.id === row.productId)?.price?.toString() || '—'}
+                            className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                          />
+                        </td>
+                        <td className="px-3 py-2">
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={row.discount || ''}
+                            onChange={e => {
+                              const v = e.target.value.replace(/[^0-9.]/g, '');
+                              setRows(rows.map((r, i) => (i === idx ? { ...r, discount: v ? parseFloat(v) : 0 } : r)));
+                            }}
+                            placeholder="0"
+                            className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-center">
+                          <input
+                            type="checkbox"
+                            checked={row.withGst}
+                            onChange={e =>
+                              setRows(rows.map((r, i) => (i === idx ? { ...r, withGst: e.target.checked } : r)))
+                            }
+                            className="rounded text-brand"
+                          />
+                        </td>
+                        <td className="px-3 py-2">
+                          {rows.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setRows(rows.filter((_, i) => i !== idx))}
+                              className="text-rose-400 hover:text-rose-600"
+                            >
+                              ×
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRows([...rows, { productId: '', quantity: 1, customPrice: '', discount: 0, withGst: true }])
+                  }
+                  className="w-full py-2 text-sm font-bold text-brand hover:bg-gray-50 border-t border-gray-200"
+                >
+                  + Add Product Row
+                </button>
+              </div>
+
+              <div className="bg-gray-50 rounded-xl p-4 space-y-1">
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Items</span>
+                  <span className="font-bold">{totals.items}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Subtotal</span>
+                  <span className="font-bold">₹{totals.net.toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">GST ({defaultGstRate}%)</span>
+                  <span className="font-bold">₹{totals.gst.toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex justify-between text-sm border-t border-gray-200 pt-1">
+                  <span className="font-medium">Total</span>
+                  <span className="font-bold text-lg text-brand">₹{totals.total.toLocaleString('en-IN')}</span>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="order-notes" className="text-xs font-bold text-gray-400 uppercase block mb-1">
+                  Notes
+                </label>
+                <textarea
+                  id="order-notes"
+                  rows={2}
+                  value={form.notes}
+                  onChange={e => setForm({ ...form, notes: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm resize-none"
+                  placeholder="Optional notes..."
+                />
+              </div>
+            </div>
+          </AppModal>
         )}
       </AnimatePresence>
       {csvImportOpen && (

@@ -1,117 +1,42 @@
-import { useRef, useEffect, type ReactNode } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
-import { X } from 'lucide-react';
-import { cn } from '../../lib/utils';
+import { useRef, useEffect, useId } from 'react';
+import { useReducedMotion } from 'motion/react';
 import { useEscapeKey } from '../../lib/useEscapeKey';
 import { useFocusTrap } from '../../lib/useFocusTrap';
+import { isMobileAppShell, isElectronAppShell } from '../../lib/mobileAppShell';
+import { WebDialog } from '../../../apps/web/components/WebDialog';
+import { DesktopDialog } from '../../../apps/desktop/src/components/DesktopDialog';
+import { MobileDialog } from '../../../apps/mobile/src/components/MobileDialog';
+import type { DialogProps } from '../../../packages/design/dialog';
 
-/**
- * Responsive modal: bottom sheet on phones, centered dialog on sm+.
- * Sticky header + scrollable body + optional sticky footer; safe-area aware.
- */
-export function AppModal({
-  title,
-  subtitle,
-  onClose,
-  children,
-  footer,
-  size = 'lg',
-  className,
-  bodyClassName,
-  zIndex = 50,
-}: {
-  title: ReactNode;
-  subtitle?: ReactNode;
-  onClose: () => void;
-  children: ReactNode;
-  footer?: ReactNode;
-  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
-  className?: string;
-  bodyClassName?: string;
-  zIndex?: number;
-}) {
-  const reducedMotion = useReducedMotion();
-  const titleId = useRef(`app-modal-title-${Math.random().toString(36).slice(2, 9)}`).current;
+let bodyLocks = 0;
+let originalOverflow = '';
+
+/** Shared modal behavior; each platform owns its presentation. */
+export function AppModal({ size = 'lg', zIndex = 50, ...props }: DialogProps) {
+  const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
-
-  useEscapeKey(() => {
-    onClose();
-    return true;
-  }, true);
+  const reducedMotion = !!useReducedMotion();
+  useEscapeKey(
+    () => {
+      props.onClose();
+      return true;
+    },
+    true,
+    false,
+    panelRef,
+  );
   useFocusTrap(panelRef);
-
   useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    if (bodyLocks++ === 0) {
+      originalOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
     return () => {
-      document.body.style.overflow = prev;
+      if (--bodyLocks === 0) document.body.style.overflow = originalOverflow;
     };
   }, []);
-
-  const maxW = (
-    {
-      sm: 'max-w-sm',
-      md: 'max-w-lg',
-      lg: 'max-w-3xl',
-      xl: 'max-w-4xl',
-      '2xl': 'max-w-6xl',
-    } as const
-  )[size];
-
+  const Frame = isMobileAppShell() ? MobileDialog : isElectronAppShell() ? DesktopDialog : WebDialog;
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4"
-      style={{ zIndex }}
-      onClick={onClose}
-      role="presentation"
-    >
-      <motion.div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        initial={reducedMotion ? false : { y: 24, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: reducedMotion ? 0 : 24, opacity: 0 }}
-        transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-        onClick={e => e.stopPropagation()}
-        className={cn(
-          'workspace-dialog bg-white w-full flex flex-col shadow-xl',
-          'rounded-t-2xl sm:rounded-2xl',
-          'max-h-[min(92dvh,100%)] sm:max-h-[min(90dvh,100%)]',
-          'pb-[var(--safe-bottom)] sm:pb-0',
-          maxW,
-          className,
-        )}
-      >
-        <div className="shrink-0 flex items-start justify-between gap-3 px-4 sm:px-6 pt-[max(1rem,var(--safe-top))] sm:pt-5 pb-3 border-b border-gray-100">
-          <div className="min-w-0">
-            <h3 id={titleId} className="text-base sm:text-lg font-bold text-gray-900 truncate">
-              {title}
-            </h3>
-            {subtitle ? <div className="text-xs sm:text-sm text-gray-500 mt-0.5 truncate">{subtitle}</div> : null}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="shrink-0 min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-gray-100 text-gray-500"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className={cn('flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4', bodyClassName)}>
-          {children}
-        </div>
-
-        {footer ? (
-          <div className="shrink-0 border-t border-gray-100 px-4 sm:px-6 py-3 sm:py-4 bg-white">{footer}</div>
-        ) : null}
-      </motion.div>
-    </motion.div>
+    <Frame {...props} size={size} zIndex={zIndex} titleId={titleId} panelRef={panelRef} reducedMotion={reducedMotion} />
   );
 }
