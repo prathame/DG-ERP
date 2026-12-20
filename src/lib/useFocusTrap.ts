@@ -18,7 +18,8 @@ export function useFocusTrap(panelRef: RefObject<HTMLElement | null>) {
           el.tabIndex >= 0 &&
           el.getClientRects().length > 0 &&
           getComputedStyle(el).visibility !== 'hidden' &&
-          !el.closest('[inert]'),
+          !el.closest('[inert]') &&
+          !el.matches(':disabled'),
       );
       const first = controls[0];
       const last = controls[controls.length - 1];

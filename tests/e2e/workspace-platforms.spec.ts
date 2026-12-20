@@ -453,3 +453,223 @@ test('late payment batches cannot change another vendor allocation', async ({ pa
   await expect(page.getByRole('option', { name: /Current vendor goods/ })).toHaveCount(1);
   await expect(page.getByRole('option', { name: /Old vendor goods/ })).toHaveCount(0);
 });
+
+test('finance payment dialog preserves payload and cannot dismiss while saving', async ({ page }, testInfo) => {
+  await mockFinance(page);
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  let payload: Record<string, unknown> | undefined;
+  await page.route('**/api/vendor-finance/v1/payments', async route => {
+    payload = route.request().postDataJSON();
+    await pending;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'fixture-payment', amount: 250 }),
+    });
+  });
+  await page.goto(`${fixture}?finance`);
+  await page.getByRole('button', { name: 'Record payment for Aster Supplies', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Record Payment — Aster Supplies', exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('.platform-dialog-web')).toBeVisible();
+  await dialog.getByLabel('Amount (₹)', { exact: true }).fill('250');
+  await dialog.getByLabel('Payment date', { exact: true }).fill('2026-12-20');
+  await dialog.getByLabel('Payment method', { exact: true }).selectOption('Bank Transfer');
+  await dialog.getByLabel('Reference / Transaction ID').fill('TEST-250');
+  await dialog.getByLabel('Notes', { exact: true }).fill('Fixture payment');
+  await expect(page.locator('.platform-dialog-web')).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: testInfo.outputPath('finance-payment-web.png'), fullPage: true });
+  await dialog.getByRole('button', { name: 'Record Payment', exact: true }).click();
+  await expect.poll(() => payload?.amount).toBe(250);
+  expect(payload).toMatchObject({
+    paymentDate: '2026-12-20',
+    paymentMethod: 'Bank Transfer',
+    referenceNumber: 'TEST-250',
+    notes: 'Fixture payment',
+  });
+  expect(payload).not.toHaveProperty('batchId');
+  await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
+  await page.keyboard.press('Tab');
+  await expect(dialog).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(dialog).toBeHidden();
+});
+
+test('finance payment failure keeps the entered draft available for correction', async ({ page }) => {
+  await mockFinance(page);
+  await page.route('**/api/vendor-finance/v1/payments', route =>
+    route.fulfill({
+      status: 400,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'Fixture payment rejected' }),
+    }),
+  );
+  await page.goto(`${fixture}?finance`);
+  await page.getByRole('button', { name: 'Record payment for Aster Supplies', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Record Payment — Aster Supplies', exact: true });
+  await dialog.getByLabel('Amount (₹)', { exact: true }).fill('100');
+  const response = page.waitForResponse(r => r.url().endsWith('/vendor-finance/v1/payments'));
+  await dialog.getByRole('button', { name: 'Record Payment', exact: true }).click();
+  await response;
+  await expect(dialog.getByRole('button', { name: 'Record Payment', exact: true })).toBeEnabled();
+  await expect(dialog.getByLabel('Amount (₹)', { exact: true })).toHaveValue('100');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
+
+test('reminder schedule validates days and saves without sending a reminder', async ({ page }) => {
+  await mockFinance(page);
+  const writes: unknown[] = [];
+  await page.route('**/api/vendor-finance/v1/reminder', async route => {
+    writes.push(route.request().postDataJSON());
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ enabled: true, days: 7, lastSent: null }),
+    });
+  });
+  await page.goto(`${fixture}?finance`);
+  const trigger = page.getByRole('button', { name: 'Reminder schedule for Aster Supplies' });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Reminder — Aster Supplies' });
+  await expect(dialog.getByRole('switch', { name: 'Enable auto-reminder' })).toBeChecked();
+  await dialog.getByLabel('Send reminder every (days)').fill('0');
+  await dialog.getByRole('button', { name: 'Save schedule' }).click();
+  expect(writes).toHaveLength(0);
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Send reminder every (days)').fill('7');
+  await dialog.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(dialog).toBeHidden();
+  expect(writes).toEqual([{ enabled: true, reminderDays: 7 }]);
+  await expect(trigger).toBeFocused();
+});
+
+const bankReview = {
+  matched: [
+    {
+      txIdx: 0,
+      date: '2026-12-20',
+      description: 'Aster fixture receipt',
+      amount: 500,
+      reference: 'BANK-TEST',
+      vendorId: 'v1',
+      vendorName: 'Aster Supplies',
+      matchedBy: 'name',
+      suggestedBatches: [
+        { batchId: 'batch-one', date: '2026-12-01', balance: 300, applyAmount: 300 },
+        { batchId: 'batch-two', date: '2026-12-02', balance: 200, applyAmount: 200 },
+      ],
+    },
+  ],
+  unmatched: [{ txIdx: 1, date: '2026-12-20', description: 'Unmatched receipt', amount: 75 }],
+  totalAmount: 500,
+};
+const bankFile = {
+  name: 'fixture.csv',
+  mimeType: 'text/csv',
+  buffer: Buffer.from(
+    'Date,Description,Credit,Reference\n2026-12-20,Aster fixture receipt,500,BANK-TEST\n2026-12-20,Unmatched receipt,75,OTHER\n',
+  ),
+};
+
+test('bank review preserves batch allocation and excludes unmatched transactions', async ({ page }, testInfo) => {
+  await mockFinance(page);
+  await page.route('**/api/vendor-finance/bank-statement/preview', route =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(bankReview) }),
+  );
+  let applied: unknown;
+  await page.route('**/api/vendor-finance/bank-statement/apply', async route => {
+    applied = route.request().postDataJSON();
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ applied: 2 }) });
+  });
+  await page.goto(`${fixture}?finance`);
+  await page.getByLabel('Bank statement file').setInputFiles(bankFile);
+  const dialog = page.getByRole('dialog', { name: 'Bank Statement Preview', exact: true });
+  await expect(dialog.getByRole('region', { name: 'Matched transactions', exact: true })).toContainText('₹300');
+  await expect(dialog.getByRole('region', { name: 'Unmatched transactions', exact: true })).toContainText(
+    'Unmatched receipt',
+  );
+  await expect(page.locator('.platform-dialog-web')).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: testInfo.outputPath('finance-bank-web.png'), fullPage: true });
+  await dialog.getByRole('button', { name: 'Apply 1 Payments (₹500)', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(applied).toEqual({
+    payments: [
+      {
+        vendorId: 'v1',
+        amount: 300,
+        date: '2026-12-20',
+        reference: 'BANK-TEST',
+        batchId: 'batch-one',
+        note: 'Bank: Aster fixture receipt',
+      },
+      {
+        vendorId: 'v1',
+        amount: 200,
+        date: '2026-12-20',
+        reference: 'BANK-TEST',
+        batchId: 'batch-two',
+        note: 'Bank: Aster fixture receipt',
+      },
+    ],
+  });
+});
+
+test('unmatched bank review offers no apply action and restores the ledger', async ({ page }) => {
+  await mockFinance(page);
+  await page.route('**/api/vendor-finance/bank-statement/preview', route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ...bankReview, matched: [], totalAmount: 0 }),
+    }),
+  );
+  await page.goto(`${fixture}?finance`);
+  await page.getByLabel('Bank statement file').setInputFiles(bankFile);
+  const dialog = page.getByRole('dialog', { name: 'Bank Statement Preview', exact: true });
+  await expect(dialog.getByText('No transactions matched any vendor')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /^Apply / })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Vendor finance', exact: true })).toBeVisible();
+});
+
+test('native mobile payment uses full-screen editor and touch allocation choices', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => Object.assign(window, { Capacitor: { isNativePlatform: () => true } }));
+  await mockFinance(page);
+  await page.route('**/api/distribution/batches?**', route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([
+        {
+          batchId: 'mobile-batch',
+          distributionDate: '2026-12-01',
+          billValue: 500,
+          balanceRemaining: 500,
+          productNames: ['Copper fittings'],
+        },
+      ]),
+    }),
+  );
+  await page.goto(`${fixture}?finance`);
+  await page.getByRole('button', { name: 'PAY', exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Record Payment — Aster Supplies', exact: true });
+  await expect(page.locator('.platform-dialog-mobile')).toBeVisible();
+  await expect(dialog).toHaveAttribute('data-sheet', 'false');
+  await dialog.getByRole('radio', { name: /Copper fittings/ }).check();
+  await expect(dialog.getByLabel('Amount (₹)', { exact: true })).toHaveValue('500');
+  await expect(dialog.getByRole('button', { name: 'Record Payment', exact: true })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('finance-payment-mobile.png'), fullPage: true });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
