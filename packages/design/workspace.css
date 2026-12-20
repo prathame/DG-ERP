@@ -1866,3 +1866,26 @@ html.dark .web-invoice-ledger thead th {
     display: none;
   }
 }
+
+/* Staff record context remains visible above each platform's payment history. */
+.record-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 16px;
+  padding: 20px;
+}
+.record-summary dt {
+  color: var(--workspace-muted);
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.record-summary dd {
+  color: var(--workspace-ink);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.record-scope-tabs {
+  margin: 16px 0;
+  flex-wrap: wrap;
+}

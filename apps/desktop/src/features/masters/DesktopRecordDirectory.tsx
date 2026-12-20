@@ -24,7 +24,7 @@ export function DesktopRecordDirectory(p: RecordDirectoryProps) {
                 aria-current={row.id === selected.id ? 'true' : undefined}
               >
                 <strong>{row.name}</strong>
-                <small>{row.fields.phone || row.fields.email || 'No contact details'}</small>
+                <small>{row.summary || row.fields.phone || row.fields.email || 'View record details'}</small>
               </button>
             ))}
           </nav>

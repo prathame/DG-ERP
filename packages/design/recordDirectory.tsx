@@ -3,10 +3,19 @@ import type { LucideIcon } from 'lucide-react';
 import { ArrowLeft } from 'lucide-react';
 
 export type RecordAction = { label: string; icon: LucideIcon; onClick: () => void; danger?: boolean };
-export type DirectoryRecord = { id: string; name: string; fields: Record<string, ReactNode>; actions: RecordAction[] };
+export type DirectoryRecord = {
+  id: string;
+  name: string;
+  summary?: ReactNode;
+  fields: Record<string, ReactNode>;
+  actions: RecordAction[];
+};
 export type RecordDirectoryProps = {
   title: string;
   subtitle: string;
+  searchLabel?: string;
+  searchPlaceholder?: string;
+  backLabel?: string;
   search: string;
   onSearch: (value: string) => void;
   onBack: () => void;
@@ -16,6 +25,7 @@ export type RecordDirectoryProps = {
   loading: boolean;
   emptyTitle: string;
   note?: string;
+  filters?: ReactNode;
 };
 export function RecordDirectoryHeader(p: RecordDirectoryProps) {
   return (
@@ -24,7 +34,7 @@ export function RecordDirectoryHeader(p: RecordDirectoryProps) {
         <div>
           <button type="button" className="record-back" onClick={p.onBack}>
             <ArrowLeft size={16} />
-            Back to records
+            {p.backLabel || 'Back to records'}
           </button>
           <p className="business-eyebrow">Business records</p>
           <h2>{p.title}</h2>
@@ -32,14 +42,15 @@ export function RecordDirectoryHeader(p: RecordDirectoryProps) {
         </div>
         <div className="business-actions">{p.tools}</div>
       </header>
+      {p.filters}
       <div className="record-directory-toolbar">
         <label className="business-field">
-          <span>Search records</span>
+          <span>{p.searchLabel || 'Search records'}</span>
           <input
             type="search"
             value={p.search}
             onChange={e => p.onSearch(e.target.value)}
-            placeholder={`Search ${p.title.toLowerCase()}…`}
+            placeholder={p.searchPlaceholder || `Search ${p.title.toLowerCase()}…`}
           />
         </label>
         <span role="status">

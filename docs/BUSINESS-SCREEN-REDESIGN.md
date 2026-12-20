@@ -19,7 +19,7 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | Area | Current state | Remaining work |
 | --- | --- | --- |
 | Inventory | Independent web ledger, existing desktop panel and native mobile cards; controller preserved | Real-company web/desktop review, metal/pack edge cases and device interaction |
-| Master directory | Independent web hub; customer/vendor lists now have web tables, desktop inspectors and native mobile cards; platform editor frames | Staff, bank, price-list screens; customer/vendor interactive review and remaining credential/detail flows |
+| Master directory | Independent web hub; customer/vendor, bank, staff/payment history and price lists use web tables, desktop inspectors and mobile cards; platform editor frames | Interactive review, pricing prompt dialogs and remaining vendor credential/detail flows |
 | Settings | Independent web topic strip, desktop sidebar and mobile sheets | Review individual settings sections and all permission combinations |
 | Accounts | Independent browser report directory and parameters; separate desktop/mobile panels; shared report bodies | Redesign report-body internals; real report/export/printing and device review |
 | Vendor finance | Browser ledger and full-page statement; existing desktop inspector/mobile cards; stale selection/allocation protection | Payment/reminder/bank-preview dialogs extracted in #536; real payment, print and device review |
@@ -98,3 +98,14 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - `PartyEditorDialog` provides labelled contact/credit fields and uses the distinct platform dialog frames. The customer relationship selector is supplied only where it was previously allowed. Vendor GST normalization and validation hint remain. Customer purchase history uses the shared dialog behavior.
 - Checks: typecheck passed; scoped lint has zero errors and three existing effect-dependency warnings. Per user direction, no browser suites, build matrix or device tests were run for this checkpoint. Do not carry forward historical test counts as verification of these new screens.
 - Next: staff, bank and price-list forms/lists; vendor credential/detail screens; billing editor internals and remaining business modules. Full redesign and production-readiness work remain incomplete.
+
+
+## Staff, bank and pricing continuation checkpoint
+
+- Baseline: merged customer/vendor records #537 (`c1ff19a7`). Branch: `codex/staff-bank-pricing`.
+- Bank and staff lists and payroll history use the existing separate platform directories. New record summaries support non-contact records in the desktop list. Staff context displays salary, paid amount, advance balance and payment count; history exposes dates, methods, references and notes. Staff deep links and back behavior remain supported.
+- Bank/staff/payroll entry uses `RecordEditorDialog`; price-rule entry uses `PriceRuleEditorDialog`. Forms have associated labels, fixed footer actions, saving states and the platform dialog behavior. Bank account numbers remain strings. Joining date is read-only for existing staff, matching the existing update payload.
+- Pricing includes scope filters and local search, base catalog items plus rules, and original edit/delete/import/export/PDF/share callbacks. Search does not narrow whole-scope exports/sharing. Service products without rules remain editable and deletable. Product lookup uses a map and rule membership uses a set.
+- Read-only users no longer see pricing import or payroll delete controls. Staff history discards late responses after navigation; create/update handlers guard repeat submission. Backend authorization and idempotency are not changed or audited by this batch.
+- Checks: typecheck passed; scoped ESLint zero errors / one existing BankMasterView effect-dependency warning. No browser suites or build matrix were rerun, per user direction. No real financial writes or messages were sent. Visual/native verification is pending.
+- Next: remaining pricing prompt dialogs and vendor credential/detail flows, billing forms/filters, order details and remaining reporting/operational screens. Older checkpoint “next” lists are historical; use this section and the top-level coverage table for current scope. The full redesign remains incomplete.
