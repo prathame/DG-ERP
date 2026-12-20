@@ -243,7 +243,7 @@ export function WebVendorFinance(p: VendorFinancePanelProps) {
           </div>
         </details>
       )}
-      <section className="business-sheet web-invoice-ledger" aria-label="Vendor balances">
+      <section className="business-sheet web-invoice-ledger" aria-label="Vendor balances" aria-busy={p.loading}>
         <div className="finance-ledger-toolbar">
           <div className="business-actions" role="group" aria-label="Balance filter">
             {(['unpaid', 'paid'] as const).map(tab => (
@@ -267,7 +267,7 @@ export function WebVendorFinance(p: VendorFinancePanelProps) {
             />
           </label>
         </div>
-        {p.loading ? (
+        {p.loading && !p.summaryData.length ? (
           <div className="business-empty" role="status">
             <LoadingSpinner />
           </div>

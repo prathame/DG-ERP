@@ -4,6 +4,7 @@ export type DialogProps = {
   title: ReactNode;
   subtitle?: ReactNode;
   onClose: () => void;
+  closeDisabled?: boolean;
   children: ReactNode;
   footer?: ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
@@ -16,14 +17,20 @@ export type DialogFrameProps = DialogProps & {
   panelRef: RefObject<HTMLDivElement | null>;
   reducedMotion: boolean;
 };
-export function DialogHeading({ title, subtitle, titleId, onClose }: DialogFrameProps) {
+export function DialogHeading({ title, subtitle, titleId, onClose, closeDisabled }: DialogFrameProps) {
   return (
     <header className="platform-dialog-heading">
       <div>
         <h3 id={titleId}>{title}</h3>
         {subtitle && <div className="platform-dialog-subtitle">{subtitle}</div>}
       </div>
-      <button type="button" onClick={onClose} aria-label="Close" className="platform-dialog-close">
+      <button
+        type="button"
+        onClick={onClose}
+        disabled={closeDisabled}
+        aria-label="Close"
+        className="platform-dialog-close"
+      >
         <X size={18} />
       </button>
     </header>

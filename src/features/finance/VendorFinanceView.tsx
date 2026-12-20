@@ -1,20 +1,16 @@
+import { VendorPaymentDialog } from './components/VendorPaymentDialog';
+import { VendorReminderDialog } from './components/VendorReminderDialog';
+import { BankStatementDialog } from './components/BankStatementDialog';
+import type {
+  BankStatementPreview,
+  VendorPaymentBatch,
+  VendorPaymentForm,
+  VendorReminderForm,
+} from '../../../packages/design/financeDialogs';
 import { WebVendorFinance } from '../../../apps/web/features/finance/WebVendorFinance';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import {
-  Plus,
-  ArrowLeft,
-  Clock,
-  MessageCircle,
-  Send,
-  Search,
-  Printer,
-  Upload,
-  FileSpreadsheet,
-  Check,
-  X,
-  AlertTriangle,
-} from 'lucide-react';
+import { Plus, ArrowLeft, Clock, MessageCircle, Send, Search, Printer, FileSpreadsheet } from 'lucide-react';
 import {
   cn,
   shareViaWhatsApp,
@@ -125,7 +121,7 @@ export function VendorFinanceView({
   const [paymentFilter, setPaymentFilter] = useState<'unpaid' | 'paid'>('unpaid');
   const [finSearch, setFinSearch] = useState('');
   const [paymentModal, setPaymentModal] = useState(false);
-  const [paymentForm, setPaymentForm] = useState({
+  const [paymentForm, setPaymentForm] = useState<VendorPaymentForm>({
     amount: '',
     paymentDate: localDateISO(),
     paymentMethod: 'Cash',
@@ -134,32 +130,12 @@ export function VendorFinanceView({
     batchId: '',
   });
   const [submitting, setSubmitting] = useState(false);
-  const [vendorBatches, setVendorBatches] = useState<
-    { batchId: string; distributionDate: string; billValue: number; balanceRemaining: number; productNames: string[] }[]
-  >([]);
+  const [vendorBatches, setVendorBatches] = useState<VendorPaymentBatch[]>([]);
   const [bankStatementOpen, setBankStatementOpen] = useState(false);
-  const [bankPreview, setBankPreview] = useState<{
-    matched: {
-      txIdx: number;
-      date: string;
-      description: string;
-      amount: number;
-      reference?: string;
-      vendorId: string;
-      vendorName: string;
-      matchedBy: string;
-      suggestedBatches: { batchId: string; date: string; balance: number; applyAmount: number }[];
-    }[];
-    unmatched: { txIdx: number; date: string; description: string; amount: number }[];
-    totalAmount: number;
-  } | null>(null);
+  const [bankPreview, setBankPreview] = useState<BankStatementPreview | null>(null);
   const [bankApplying, setBankApplying] = useState(false);
-  const [reminderModal, setReminderModal] = useState<{
-    vendorId: string;
-    vendorName: string;
-    enabled: boolean;
-    days: number;
-  } | null>(null);
+  const [reminderModal, setReminderModal] = useState<VendorReminderForm | null>(null);
+  const [reminderSaving, setReminderSaving] = useState(false);
   const [remindersDue, setRemindersDue] = useState<
     { vendorId: string; vendorName: string; vendorPhone: string; balance: number; lastSent?: string | null }[]
   >([]);
@@ -256,7 +232,7 @@ export function VendorFinanceView({
 
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedVendorId || !paymentForm.amount || submitting) return;
+    if (!selectedVendorId || !paymentForm.amount || submitting || capBatchesLoading) return;
     if (vendorBatches.length > 0 && !paymentForm.batchId) {
       toast('Select how to apply this payment', 'error');
       return;
@@ -422,7 +398,12 @@ export function VendorFinanceView({
   };
 
   const handleSaveReminder = () => {
-    if (!reminderModal) return;
+    if (!reminderModal || reminderSaving) return;
+    if (reminderModal.enabled && (!Number.isInteger(reminderModal.days) || reminderModal.days < 1)) {
+      toast('Enter a whole number of days greater than zero', 'error');
+      return;
+    }
+    setReminderSaving(true);
     api.vendorFinance
       .updateReminder(reminderModal.vendorId, { enabled: reminderModal.enabled, reminderDays: reminderModal.days })
       .then(() => {
@@ -430,7 +411,8 @@ export function VendorFinanceView({
         loadSummary();
         toast('Reminder settings updated', 'success');
       })
-      .catch(err => toast(err.message, 'error'));
+      .catch(err => toast(err.message, 'error'))
+      .finally(() => setReminderSaving(false));
   };
 
   const handleSendReminder = (v: {
@@ -669,562 +651,84 @@ export function VendorFinanceView({
     }
   };
 
+  const handleApplyBankStatement = async () => {
+    if (!bankPreview || bankApplying) return;
+    setBankApplying(true);
+    try {
+      const payments = bankPreview.matched.flatMap(m =>
+        m.suggestedBatches.length > 0
+          ? m.suggestedBatches.map(b => ({
+              vendorId: m.vendorId,
+              amount: b.applyAmount,
+              date: m.date,
+              reference: m.reference,
+              batchId: b.batchId,
+              note: `Bank: ${m.description.slice(0, 50)}`,
+            }))
+          : [
+              {
+                vendorId: m.vendorId,
+                amount: m.amount,
+                date: m.date,
+                reference: m.reference,
+                note: `Bank: ${m.description.slice(0, 50)}`,
+              },
+            ],
+      );
+      const result = await fetchApi<{ applied: number }>('/vendor-finance/bank-statement/apply', {
+        method: 'POST',
+        body: JSON.stringify({ payments }),
+      });
+      toast(`${result.applied} payments applied from bank statement`, 'success');
+      setBankStatementOpen(false);
+      setBankPreview(null);
+      loadSummary();
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    } finally {
+      setBankApplying(false);
+    }
+  };
+
   const financeModals = (
     <>
       <AnimatePresence>
         {paymentModal && detail && (
-          <div
-            className={cn(
-              'fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4',
-              capMobileGlass && 'dg-mobile-glass bg-transparent',
-            )}
-          >
-            <div className="absolute inset-0 bg-black/40" onClick={() => setPaymentModal(false)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className={cn(
-                'relative w-full max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6',
-                capMobileGlass ? 'dg-m-glass-card rounded-t-2xl sm:rounded-2xl' : 'bg-white rounded-2xl shadow-xl',
-              )}
-            >
-              <h3 className={cn('text-lg font-bold mb-1', capMobileGlass ? 'dg-m-ink' : '')}>
-                Record Payment — {detail.vendor.name}
-              </h3>
-              <p className={cn('text-sm mb-4', capMobileGlass ? 'dg-m-muted' : 'text-gray-500')}>
-                Balance:{' '}
-                <span className={cn('font-bold', capMobileGlass ? 'dg-m-error' : 'text-rose-600')}>
-                  ₹{detail.balance.toLocaleString('en-IN')}
-                </span>
-              </p>
-              <form onSubmit={handleRecordPayment} className="space-y-4">
-                {vendorBatches.length > 0 &&
-                  (() => {
-                    const totalDue = vendorBatches.reduce((sum, b) => sum + b.balanceRemaining, 0);
-                    const towardTotal = paymentForm.batchId === '__ALL__';
-                    return capMobileGlass ? (
-                      <div>
-                        <label className="text-xs font-bold dg-m-faint uppercase tracking-wider">Apply payment</label>
-                        <p className="text-[11px] dg-m-muted mt-0.5 mb-2">
-                          Toward total due applies oldest distributions first
-                        </p>
-                        <div className="space-y-2 max-h-48 overflow-y-auto">
-                          <button
-                            type="button"
-                            onClick={() => setPaymentForm({ ...paymentForm, batchId: '__ALL__' })}
-                            className={cn(
-                              'w-full text-left rounded-xl px-3 py-2.5 border border-solid transition-colors',
-                              towardTotal
-                                ? 'border-[var(--dg-primary-bright)] dg-m-surface-muted'
-                                : 'border-[var(--dg-card-border)] dg-m-surface',
-                            )}
-                          >
-                            <p className="text-[13px] font-bold dg-m-ink">Pay toward total due</p>
-                            <p className="text-[11px] dg-m-error font-bold tabular-nums mt-0.5">
-                              ₹{totalDue.toLocaleString('en-IN')} open across {vendorBatches.length} distribution
-                              {vendorBatches.length !== 1 ? 's' : ''}
-                            </p>
-                          </button>
-                          {vendorBatches.map(b => (
-                            <button
-                              key={b.batchId}
-                              type="button"
-                              onClick={() =>
-                                setPaymentForm({
-                                  ...paymentForm,
-                                  batchId: b.batchId,
-                                  amount: String(b.balanceRemaining),
-                                })
-                              }
-                              className={cn(
-                                'w-full text-left rounded-xl px-3 py-2.5 border border-solid transition-colors',
-                                paymentForm.batchId === b.batchId
-                                  ? 'border-[var(--dg-primary-bright)] dg-m-surface-muted'
-                                  : 'border-[var(--dg-card-border)] dg-m-surface',
-                              )}
-                            >
-                              <p className="text-[13px] font-bold dg-m-ink truncate">
-                                {b.productNames.length ? b.productNames.join(', ') : `Batch ${b.batchId.slice(-6)}`}
-                              </p>
-                              <p className="text-[11px] dg-m-muted mt-0.5">{formatDate(b.distributionDate)}</p>
-                              <p className="text-[12px] font-bold dg-m-error tabular-nums mt-0.5">
-                                ₹{b.balanceRemaining.toLocaleString('en-IN')} due
-                              </p>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <div>
-                        <label
-                          htmlFor="vendor-finance-payment-allocation"
-                          className="text-xs font-bold text-gray-400 uppercase"
-                        >
-                          Apply payment
-                        </label>
-                        <select
-                          id="vendor-finance-payment-allocation"
-                          required
-                          value={paymentForm.batchId}
-                          onChange={e => {
-                            const val = e.target.value;
-                            if (val === '__ALL__') {
-                              setPaymentForm({ ...paymentForm, batchId: val });
-                            } else {
-                              const batch = vendorBatches.find(b => b.batchId === val);
-                              setPaymentForm({
-                                ...paymentForm,
-                                batchId: val,
-                                amount: batch ? String(batch.balanceRemaining) : '',
-                              });
-                            }
-                          }}
-                          className="w-full mt-1 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                        >
-                          <option value="__ALL__">
-                            Pay toward total due — ₹{totalDue.toLocaleString('en-IN')} (oldest first)
-                          </option>
-                          {vendorBatches.map(b => (
-                            <option key={b.batchId} value={b.batchId}>
-                              Specific: {formatDate(b.distributionDate)} — {b.productNames.join(', ')} — ₹
-                              {b.balanceRemaining.toLocaleString('en-IN')} due
-                            </option>
-                          ))}
-                        </select>
-                        {towardTotal && (
-                          <p className="text-xs text-gray-500 mt-1">
-                            Any amount is split across open distributions, oldest first.
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })()}
-                <div>
-                  <label
-                    className={cn(
-                      'text-xs font-bold uppercase',
-                      capMobileGlass ? 'dg-m-faint tracking-wider' : 'text-gray-400',
-                    )}
-                  >
-                    Amount (₹)
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    step={0.01}
-                    value={paymentForm.amount}
-                    onChange={e => setPaymentForm({ ...paymentForm, amount: e.target.value })}
-                    className={cn(
-                      'w-full mt-1 px-4 py-2 rounded-lg focus:ring-2',
-                      capMobileGlass
-                        ? 'dg-m-surface border border-[var(--dg-card-border)] dg-m-ink focus:ring-[var(--dg-primary-bright)]'
-                        : 'border border-gray-200 focus:ring-brand',
-                    )}
-                    placeholder="e.g. 10000"
-                  />
-                  {paymentForm.batchId === '__ALL__' && vendorBatches.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPaymentForm({
-                          ...paymentForm,
-                          amount: String(vendorBatches.reduce((s, b) => s + b.balanceRemaining, 0)),
-                        })
-                      }
-                      className={cn('mt-1 text-xs font-medium', capMobileGlass ? 'dg-m-primary' : 'text-brand')}
-                    >
-                      Use full due (₹
-                      {vendorBatches.reduce((s, b) => s + b.balanceRemaining, 0).toLocaleString('en-IN')})
-                    </button>
-                  )}
-                </div>
-                <div>
-                  <label
-                    className={cn(
-                      'text-xs font-bold uppercase',
-                      capMobileGlass ? 'dg-m-faint tracking-wider' : 'text-gray-400',
-                    )}
-                  >
-                    Payment Date
-                  </label>
-                  <input
-                    type="date"
-                    value={paymentForm.paymentDate}
-                    onChange={e => setPaymentForm({ ...paymentForm, paymentDate: e.target.value })}
-                    className={cn(
-                      'w-full mt-1 px-4 py-2 rounded-lg focus:ring-2',
-                      capMobileGlass
-                        ? 'dg-m-surface border border-[var(--dg-card-border)] dg-m-ink focus:ring-[var(--dg-primary-bright)]'
-                        : 'border border-gray-200 focus:ring-brand',
-                    )}
-                  />
-                </div>
-                <div>
-                  <label
-                    className={cn(
-                      'text-xs font-bold uppercase',
-                      capMobileGlass ? 'dg-m-faint tracking-wider' : 'text-gray-400',
-                    )}
-                  >
-                    Payment Method
-                  </label>
-                  <select
-                    value={paymentForm.paymentMethod}
-                    onChange={e => setPaymentForm({ ...paymentForm, paymentMethod: e.target.value })}
-                    className={cn(
-                      'w-full mt-1 px-4 py-2 rounded-lg focus:ring-2',
-                      capMobileGlass
-                        ? 'dg-m-surface border border-[var(--dg-card-border)] dg-m-ink focus:ring-[var(--dg-primary-bright)]'
-                        : 'border border-gray-200 focus:ring-brand',
-                    )}
-                  >
-                    <option>Cash</option>
-                    <option>Bank Transfer</option>
-                    <option>UPI</option>
-                    <option>Cheque</option>
-                    <option>Other</option>
-                  </select>
-                </div>
-                <div>
-                  <label
-                    className={cn(
-                      'text-xs font-bold uppercase',
-                      capMobileGlass ? 'dg-m-faint tracking-wider' : 'text-gray-400',
-                    )}
-                  >
-                    Reference / Transaction ID
-                  </label>
-                  <input
-                    value={paymentForm.referenceNumber}
-                    onChange={e => setPaymentForm({ ...paymentForm, referenceNumber: e.target.value })}
-                    className={cn(
-                      'w-full mt-1 px-4 py-2 rounded-lg focus:ring-2',
-                      capMobileGlass
-                        ? 'dg-m-surface border border-[var(--dg-card-border)] dg-m-ink focus:ring-[var(--dg-primary-bright)]'
-                        : 'border border-gray-200 focus:ring-brand',
-                    )}
-                    placeholder="Optional"
-                  />
-                </div>
-                <div>
-                  <label
-                    className={cn(
-                      'text-xs font-bold uppercase',
-                      capMobileGlass ? 'dg-m-faint tracking-wider' : 'text-gray-400',
-                    )}
-                  >
-                    Notes
-                  </label>
-                  <input
-                    value={paymentForm.notes}
-                    onChange={e => setPaymentForm({ ...paymentForm, notes: e.target.value })}
-                    className={cn(
-                      'w-full mt-1 px-4 py-2 rounded-lg focus:ring-2',
-                      capMobileGlass
-                        ? 'dg-m-surface border border-[var(--dg-card-border)] dg-m-ink focus:ring-[var(--dg-primary-bright)]'
-                        : 'border border-gray-200 focus:ring-brand',
-                    )}
-                    placeholder="Optional"
-                  />
-                </div>
-                <div className="flex gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setPaymentModal(false)}
-                    className={cn(
-                      'flex-1 py-2 rounded-lg font-medium border',
-                      capMobileGlass ? 'border-[var(--dg-card-border)] dg-m-ink dg-m-surface' : '',
-                    )}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className={cn(
-                      'flex-1 py-2 rounded-lg font-bold',
-                      capMobileGlass ? 'dg-m-bg-primary' : 'bg-emerald-600 text-white',
-                    )}
-                  >
-                    {submitting ? 'Saving...' : 'Record Payment'}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
+          <VendorPaymentDialog
+            vendorName={detail.vendor.name}
+            balance={detail.balance}
+            form={paymentForm}
+            batches={vendorBatches}
+            batchesLoading={capBatchesLoading}
+            saving={submitting}
+            onChange={patch => setPaymentForm(form => ({ ...form, ...patch }))}
+            onSubmit={handleRecordPayment}
+            onClose={() => setPaymentModal(false)}
+          />
         )}
       </AnimatePresence>
       <AnimatePresence>
         {reminderModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/40" onClick={() => setReminderModal(null)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="relative bg-white w-full max-w-sm rounded-2xl shadow-xl p-6"
-            >
-              <h3 className="text-lg font-bold mb-4">Reminder — {reminderModal.vendorName}</h3>
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium">Enable auto-reminder</span>
-                  <button
-                    type="button"
-                    onClick={() => setReminderModal({ ...reminderModal, enabled: !reminderModal.enabled })}
-                    className={cn(
-                      'relative inline-flex h-7 w-12 shrink-0 rounded-full border-2 border-transparent transition-colors',
-                      reminderModal.enabled ? 'bg-green-500' : 'bg-gray-300',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'inline-block h-6 w-6 rounded-full bg-white shadow-md transform transition-transform',
-                        reminderModal.enabled ? 'translate-x-5' : 'translate-x-0',
-                      )}
-                    />
-                  </button>
-                </div>
-                {reminderModal.enabled && (
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 uppercase">Send reminder every (days)</label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={reminderModal.days || ''}
-                      onChange={e =>
-                        setReminderModal({
-                          ...reminderModal,
-                          days: e.target.value === '' ? 0 : parseInt(e.target.value, 10),
-                        })
-                      }
-                      className="w-full mt-1 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                    />
-                  </div>
-                )}
-                <div className="flex gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setReminderModal(null)}
-                    className="flex-1 py-2 border rounded-lg font-medium"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveReminder}
-                    className="flex-1 py-2 bg-brand text-white rounded-lg font-bold"
-                  >
-                    Save
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </div>
+          <VendorReminderDialog
+            form={reminderModal}
+            saving={reminderSaving}
+            onChange={patch => setReminderModal(form => (form ? { ...form, ...patch } : form))}
+            onSave={handleSaveReminder}
+            onClose={() => setReminderModal(null)}
+          />
         )}
       </AnimatePresence>
       <AnimatePresence>
         {bankStatementOpen && bankPreview && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4"
-            onClick={() => {
+          <BankStatementDialog
+            preview={bankPreview}
+            applying={bankApplying}
+            onApply={handleApplyBankStatement}
+            onClose={() => {
               setBankStatementOpen(false);
               setBankPreview(null);
             }}
-          >
-            <motion.div
-              initial={{ scale: 0.95 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0.95 }}
-              onClick={e => e.stopPropagation()}
-              className="bg-white rounded-2xl shadow-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto"
-            >
-              <div className="p-6 border-b border-gray-100 flex items-center justify-between">
-                <div>
-                  <h3 className="text-lg font-bold flex items-center gap-2">
-                    <FileSpreadsheet size={20} className="text-brand" /> Bank Statement Preview
-                  </h3>
-                  <p className="text-sm text-gray-500 mt-0.5">
-                    {bankPreview.matched.length} matched · {bankPreview.unmatched.length} unmatched · ₹
-                    {bankPreview.totalAmount.toLocaleString('en-IN')} total
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBankStatementOpen(false);
-                    setBankPreview(null);
-                  }}
-                  className="p-2 hover:bg-gray-100 rounded-lg"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <div className="p-6 space-y-4">
-                {bankPreview.matched.length > 0 && (
-                  <div>
-                    <h4 className="text-sm font-bold text-emerald-700 flex items-center gap-1.5 mb-2">
-                      <Check size={16} /> Matched ({bankPreview.matched.length})
-                    </h4>
-                    <div className="border border-gray-200 rounded-xl overflow-x-auto">
-                      <table className="w-full text-sm min-w-[560px]">
-                        <thead>
-                          <tr className="bg-gray-50 border-b border-gray-200 text-xs font-bold text-gray-400 uppercase">
-                            <th className="px-3 py-2 text-left">Date</th>
-                            <th className="px-3 py-2 text-left">Description</th>
-                            <th className="px-3 py-2 text-right">Amount</th>
-                            <th className="px-3 py-2 text-left">Vendor</th>
-                            <th className="px-3 py-2 text-left">Batch</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                          {bankPreview.matched.map((m, i) => (
-                            <tr key={i} className="hover:bg-emerald-50/30">
-                              <td className="px-3 py-2 text-gray-600">{m.date || '—'}</td>
-                              <td
-                                className="px-3 py-2 text-gray-700 text-xs max-w-[200px] truncate"
-                                title={m.description}
-                              >
-                                {m.description}
-                              </td>
-                              <td className="px-3 py-2 text-right font-semibold text-emerald-700">
-                                ₹{m.amount.toLocaleString('en-IN')}
-                              </td>
-                              <td className="px-3 py-2">
-                                <p className="font-medium text-gray-900 text-xs">{m.vendorName}</p>
-                                <p className="text-[10px] text-gray-400">{m.matchedBy}</p>
-                              </td>
-                              <td className="px-3 py-2 text-xs">
-                                {m.suggestedBatches.length > 0 ? (
-                                  m.suggestedBatches.map((b, j) => (
-                                    <span
-                                      key={j}
-                                      className="inline-block bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded text-[10px] font-mono mr-1"
-                                    >
-                                      {b.batchId.slice(-6)} ₹{b.applyAmount.toLocaleString('en-IN')}
-                                    </span>
-                                  ))
-                                ) : (
-                                  <span className="text-gray-400">No outstanding batch</span>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-
-                {bankPreview.unmatched.length > 0 && (
-                  <div>
-                    <h4 className="text-sm font-bold text-amber-700 flex items-center gap-1.5 mb-2">
-                      <AlertTriangle size={16} /> Unmatched ({bankPreview.unmatched.length})
-                    </h4>
-                    <div className="border border-amber-200 rounded-xl overflow-x-auto bg-amber-50/30">
-                      <table className="w-full text-sm min-w-[360px]">
-                        <thead>
-                          <tr className="bg-amber-50 border-b border-amber-200 text-xs font-bold text-amber-600 uppercase">
-                            <th className="px-3 py-2 text-left">Date</th>
-                            <th className="px-3 py-2 text-left">Description</th>
-                            <th className="px-3 py-2 text-right">Amount</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-amber-100">
-                          {bankPreview.unmatched.map((u, i) => (
-                            <tr key={i}>
-                              <td className="px-3 py-2 text-gray-600">{u.date || '—'}</td>
-                              <td className="px-3 py-2 text-gray-700 text-xs">{u.description}</td>
-                              <td className="px-3 py-2 text-right font-semibold">
-                                ₹{u.amount.toLocaleString('en-IN')}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                    <p className="text-[10px] text-amber-600 mt-1">
-                      Unmatched transactions won't be applied. Add vendors with matching phone/name to auto-match.
-                    </p>
-                  </div>
-                )}
-
-                {bankPreview.matched.length === 0 && (
-                  <div className="text-center py-8 text-gray-400">
-                    <AlertTriangle size={32} className="mx-auto mb-2 opacity-50" />
-                    <p className="font-medium">No transactions matched any vendor</p>
-                    <p className="text-xs mt-1">
-                      Make sure vendor phone numbers or names appear in the bank statement description
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              <div className="p-6 border-t border-gray-100 flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBankStatementOpen(false);
-                    setBankPreview(null);
-                  }}
-                  className="flex-1 py-2.5 border border-gray-200 rounded-xl font-medium"
-                >
-                  Cancel
-                </button>
-                {bankPreview.matched.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={bankApplying}
-                    onClick={async () => {
-                      setBankApplying(true);
-                      try {
-                        const payments = bankPreview.matched.flatMap(m =>
-                          m.suggestedBatches.length > 0
-                            ? m.suggestedBatches.map(b => ({
-                                vendorId: m.vendorId,
-                                amount: b.applyAmount,
-                                date: m.date,
-                                reference: m.reference,
-                                batchId: b.batchId,
-                                note: `Bank: ${m.description.slice(0, 50)}`,
-                              }))
-                            : [
-                                {
-                                  vendorId: m.vendorId,
-                                  amount: m.amount,
-                                  date: m.date,
-                                  reference: m.reference,
-                                  note: `Bank: ${m.description.slice(0, 50)}`,
-                                },
-                              ],
-                        );
-                        const result = await fetchApi<{ applied: number }>('/vendor-finance/bank-statement/apply', {
-                          method: 'POST',
-                          body: JSON.stringify({ payments }),
-                        });
-                        toast(`${result.applied} payments applied from bank statement`, 'success');
-                        setBankStatementOpen(false);
-                        setBankPreview(null);
-                        loadSummary();
-                      } catch (err) {
-                        toast((err as Error).message, 'error');
-                      } finally {
-                        setBankApplying(false);
-                      }
-                    }}
-                    className="flex-1 py-2.5 bg-emerald-600 text-white rounded-xl font-bold disabled:opacity-60"
-                  >
-                    {bankApplying
-                      ? 'Applying...'
-                      : `Apply ${bankPreview.matched.length} Payments (₹${bankPreview.totalAmount.toLocaleString('en-IN')})`}
-                  </button>
-                )}
-              </div>
-            </motion.div>
-          </motion.div>
+          />
         )}
       </AnimatePresence>
       {ConfirmRenderer}

@@ -375,7 +375,7 @@ export function DesktopVendorFinance({
 
           <div className="dg-glass-card rounded-2xl overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left">
+              <table className="w-full text-left" aria-busy={loading}>
                 <thead>
                   <tr className="text-[10px] font-bold dg-faint uppercase tracking-wider border-b border-[var(--dg-card-border)]">
                     <th className="px-4 py-3">Vendor Details</th>
@@ -386,7 +386,7 @@ export function DesktopVendorFinance({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--dg-card-border)]">
-                  {loading ? (
+                  {loading && !summaryData.length ? (
                     <tr>
                       <td colSpan={5} className="px-6 py-12 text-center">
                         <LoadingSpinner />
