@@ -27,9 +27,9 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | Purchases | Desktop module moved | Separate web/mobile presentations and purchase/return review |
 | Product verification | Desktop panel moved | Dedicated web/mobile presentations and scanner review |
 | Analytics | Existing separate mobile panel; web still uses desktop presentation | Independent web reporting layout |
-| Invoices / quotations | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract | Platform dialog frames and invoice-detail shell implemented; form internals, quotation-detail content and filter/header presentation still shared; GST-on and cloud/native workflow review pending |
+| Invoices / quotations | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract | Platform dialog frames and invoice-detail shell implemented; invoice controls now platform-owned; form internals and quotation header/detail content still shared; GST-on and cloud/native workflow review pending |
 | Sales | Web entry/history flow, desktop side-by-side panes, mobile entry/history tabs; entered values survive tab changes | Form internals, transaction controller and sale-sharing actions still shared; real vendor/metal workflows need review |
-| Orders | Platform document lists and create-dialog frame; labelled fields and persistent creation footer; shared controller retained | Adapt detail/form internals and headers; verify creation, status transitions, fulfillment and imports against disposable data |
+| Orders | Platform document lists and create-dialog frame; labelled fields and persistent creation footer; shared controller retained | Platform detail uses item ledger/inspector/cards with guarded loading/actions; adapt creation form internals and list headers; verify transitions, fulfillment and imports against disposable data |
 | Books / rewards / warranty / replacements | Existing workflows retained | Redesign and separate presentation |
 | Hospitality | Existing floor, waiter, kitchen, queue, parcels, menu, members and reports retained | Role-appropriate tablet/desktop/mobile layouts and operational testing |
 | Super-admin | Existing workflows retained | Separate administrative screen review; preserve tenant boundaries |
@@ -119,3 +119,12 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - Shared record actions accept disabled state for in-flight WhatsApp preparation. Vendor detail request generations prevent late responses overwriting another selection. Vendor payment editor retains payment methods, invoice limits and original payloads; credential dialog masks the generated password until revealed and keeps existing explicit sharing callbacks.
 - Checks: TypeScript, scoped ESLint (zero errors, two existing vendor effect-dependency warnings), formatting and diff whitespace checks. No browser suites/build matrix/device verification in this checkpoint, per user direction; no real sends or financial mutations.
 - Next: billing editor fields and header/filter controls, order detail content and remaining reporting/operational modules. Verify platform interactions and real native behavior before claiming completion.
+
+
+## Invoice controls and order details checkpoint
+
+- Baseline #539 / `86981cb0`; branch `codex/billing-controls-order-details`.
+- Invoice header, summary metrics, search, date range, template and status controls have app-owned platform compositions. Shared controls are typed and presentational. Existing debounce, date semantics, monetary calculations, exports and template persistence stay in InvoicesView. Mobile advanced filters use a native disclosure; desktop uses compact filter/summary columns.
+- Order detail now uses each platform's record composition, including numbered line items and preserved total/GST/discount display, plus required date/contact/GSTIN and fulfillment context. Explicit loading/retry states replace falling through to the list. Late responses are discarded, pending mutations disable repeated actions, and fulfillment refreshes detail.
+- Validation: TypeScript, scoped lint with two pre-existing invoice hook warnings, formatting and whitespace checks. No browser suites, builds or native tests were run for this batch per prior user direction. No actual order/financial writes were made.
+- Next: invoice form internals, quotation header/filter/detail, order creation form internals and remaining operational/reporting modules. Full redesign remains incomplete.

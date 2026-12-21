@@ -1238,7 +1238,8 @@ html.dark .web-invoice-ledger thead th {
   flex: 1;
   min-width: min(100%, 16rem);
 }
-.business-page-header h2 {
+.business-page-header h2,
+.invoice-controls .business-page-header h1 {
   font-family: Georgia, serif;
   font-size: clamp(1.75rem, 3vw, 2.5rem);
   font-weight: 400;
@@ -1888,4 +1889,93 @@ html.dark .web-invoice-ledger thead th {
 .record-scope-tabs {
   margin: 16px 0;
   flex-wrap: wrap;
+}
+
+.invoice-controls {
+  display: grid;
+  gap: 20px;
+}
+.invoice-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.invoice-metrics > div {
+  padding: 16px;
+  min-width: 0;
+}
+.invoice-metrics dt,
+.invoice-metrics p {
+  color: var(--workspace-muted);
+  font-size: 12px;
+}
+.invoice-metrics dd {
+  color: var(--workspace-ink);
+  font-size: clamp(18px, 2vw, 26px);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+  font-variant-numeric: tabular-nums;
+}
+.invoice-filter-panel {
+  padding: 18px;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.invoice-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: end;
+}
+.invoice-filter-row > .business-field {
+  flex: 1;
+  min-width: 180px;
+}
+.invoice-date-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.invoice-date-controls > .business-field {
+  flex: 1;
+  min-width: 130px;
+}
+.invoice-status-controls {
+  flex-wrap: wrap;
+}
+.desktop-invoice-controls-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr);
+  gap: 18px;
+}
+.desktop-invoice-controls .invoice-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 16px;
+}
+.mobile-invoice-controls .invoice-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.mobile-invoice-controls .business-page-header .business-actions {
+  width: 100%;
+}
+.invoice-filter-disclosure summary {
+  min-height: 44px;
+  display: list-item;
+  padding: 12px 0;
+  cursor: pointer;
+  color: var(--workspace-ink);
+}
+.invoice-filter-disclosure[open] {
+  display: grid;
+  gap: 14px;
+}
+@media (max-width: 720px) {
+  .invoice-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .desktop-invoice-controls-grid {
+    grid-template-columns: 1fr;
+  }
 }

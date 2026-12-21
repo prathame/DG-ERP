@@ -1,3 +1,6 @@
+import { WebRecordDirectory } from '../../../apps/web/features/masters/WebRecordDirectory';
+import { DesktopRecordDirectory } from '../../../apps/desktop/src/features/masters/DesktopRecordDirectory';
+import { MobileRecordDirectory } from '../../../apps/mobile/src/features/masters/MobileRecordDirectory';
 import { WebBillingDocumentList } from '../../../apps/web/features/billing/WebBillingDocumentList';
 import { DesktopBillingDocumentList } from '../../../apps/desktop/src/features/billing/DesktopBillingDocumentList';
 import { MobileBillingDocumentList } from '../../../apps/mobile/src/features/billing/MobileBillingDocumentList';
@@ -5,7 +8,7 @@ import { isMobileAppShell, isElectronAppShell } from '../../lib/mobileAppShell';
 import type { BillingDocumentRow } from '../../../packages/design/billingDocuments';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, ArrowLeft, Check, X, Truck, Trash2, Search, Upload } from 'lucide-react';
+import { Plus, Check, X, Truck, Trash2, Search, Upload } from 'lucide-react';
 import { cn, formatDate } from '../../lib/utils';
 import { api, fetchApi } from '../../api';
 import type { Product, Vendor } from '../../types';
@@ -56,6 +59,17 @@ export function OrdersView() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Order | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailReload, setDetailReload] = useState(0);
+  const [itemSearch, setItemSearch] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
+  const backFromOrder = () => {
+    if (actionBusy) return;
+    setSelectedId(null);
+    setSelected(null);
+    setItemSearch('');
+  };
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'Pending' | 'Confirmed' | 'Fulfilled' | 'Cancelled'>('all');
@@ -85,8 +99,7 @@ export function OrdersView() {
       return true;
     }
     if (selectedId) {
-      setSelectedId(null);
-      setSelected(null);
+      backFromOrder();
       return true;
     }
     return false;
@@ -108,12 +121,25 @@ export function OrdersView() {
   }, []);
 
   useEffect(() => {
-    if (selectedId) {
-      fetchApi<Order>(`/orders/${selectedId}`)
-        .then(setSelected)
-        .catch(() => setSelected(null));
-    }
-  }, [selectedId]);
+    if (!selectedId) return;
+    let active = true;
+    setDetailLoading(true);
+    setDetailError(null);
+    setSelected(null);
+    fetchApi<Order>(`/orders/${selectedId}`)
+      .then(order => {
+        if (active) setSelected(order);
+      })
+      .catch(error => {
+        if (active) setDetailError(error instanceof Error ? error.message : 'Unable to load this order');
+      })
+      .finally(() => {
+        if (active) setDetailLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedId, detailReload]);
 
   const defaultGstRate = 18;
   const totals = rows.reduce(
@@ -182,41 +208,52 @@ export function OrdersView() {
   };
 
   const updateStatus = async (id: string, status: string) => {
+    if (actionBusy) return;
+    setActionBusy(true);
     try {
       await fetchApi(`/orders/${id}/status`, { method: 'PUT', body: JSON.stringify({ status }) });
       load();
-      if (selectedId === id) fetchApi<Order>(`/orders/${id}`).then(setSelected);
+      if (selectedId === id) setDetailReload(value => value + 1);
       toast(`Order ${status.toLowerCase()}`, 'success');
     } catch (err) {
       toast((err as Error).message, 'error');
+    } finally {
+      setActionBusy(false);
     }
   };
 
   const fulfillOrder = async (id: string) => {
-    if (
-      !(await confirm({
-        title: 'Fulfill Order',
-        message: 'This will deduct stock and create a distribution batch.',
-        confirmLabel: 'Fulfill',
-        variant: 'warning',
-      }))
-    )
-      return;
+    if (actionBusy) return;
+    setActionBusy(true);
     try {
+      if (
+        !(await confirm({
+          title: 'Fulfill Order',
+          message: 'This will deduct stock and create a distribution batch.',
+          confirmLabel: 'Fulfill',
+          variant: 'warning',
+        }))
+      )
+        return;
       const result = await fetchApi<{ batchId: string; total: number; billValue: number }>(`/orders/${id}/fulfill`, {
         method: 'POST',
       });
       load();
+      if (selectedId === id) setDetailReload(value => value + 1);
       toast(`Order fulfilled — ${result.total} items distributed (Batch ${result.batchId})`, 'success');
     } catch (err) {
       toast((err as Error).message, 'error');
       void reportActionFailed('order.fulfill', err, { orderId: id });
+    } finally {
+      setActionBusy(false);
     }
   };
 
   const deleteOrder = async (id: string) => {
-    if (!(await confirm({ message: 'Delete this order? This cannot be undone.', confirmLabel: 'Delete' }))) return;
+    if (actionBusy) return;
+    setActionBusy(true);
     try {
+      if (!(await confirm({ message: 'Delete this order? This cannot be undone.', confirmLabel: 'Delete' }))) return;
       await fetchApi(`/orders/${id}`, { method: 'DELETE' });
       setSelectedId(null);
       setSelected(null);
@@ -225,6 +262,8 @@ export function OrdersView() {
     } catch (err) {
       toast((err as Error).message, 'error');
       void reportActionFailed('order.delete', err, { orderId: id });
+    } finally {
+      setActionBusy(false);
     }
   };
 
@@ -280,135 +319,158 @@ export function OrdersView() {
       </div>
     );
 
-  // Detail view
-  if (selectedId && selected) {
+  // The controller keeps status transitions, fulfillment and amounts authoritative.
+  if (selectedId) {
+    const Detail = isMobileAppShell()
+      ? MobileRecordDirectory
+      : isElectronAppShell()
+        ? DesktopRecordDirectory
+        : WebRecordDirectory;
+    const money = (amount: number) => `₹${amount.toLocaleString('en-IN')}`;
+    const items = (selected?.items || []).map((item, index) => ({
+      id: String(index),
+      name: item.productName,
+      summary: `Line ${index + 1} · Qty ${item.quantity}`,
+      fields: {
+        line: index + 1,
+        quantity: item.quantity,
+        price: money(item.price),
+        discount: item.discountPercent > 0 ? `${item.discountPercent}%` : '—',
+        gst: item.withGst ? 'Applied' : 'No GST',
+        total: money(item.lineTotal),
+      },
+      actions: [],
+    }));
     return (
       <>
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
-          <div className="flex items-center gap-4 flex-wrap">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedId(null);
-                setSelected(null);
-              }}
-              className="p-2 hover:bg-gray-100 rounded-lg"
-            >
-              <ArrowLeft size={20} />
-            </button>
-            <div className="flex-1">
-              <h2 className="text-xl font-bold">{selected.orderNumber}</h2>
-              <p className="text-sm text-gray-500">
-                {selected.vendorName || selected.customerName} — {formatDate(selected.orderDate)}
-              </p>
-            </div>
-            <span className={cn('px-3 py-1 rounded-full text-xs font-bold', statusColor(selected.status))}>
-              {selected.status}
-            </span>
-            {selected.status === 'Pending' && (
+        <Detail
+          title={selected?.orderNumber || 'Order details'}
+          subtitle={
+            selected
+              ? `${selected.vendorName || selected.customerName || 'Customer'} · ${formatDate(selected.orderDate)} · ${selected.status}`
+              : 'Order items and fulfillment'
+          }
+          onBack={backFromOrder}
+          backLabel="Back to orders"
+          search={itemSearch}
+          onSearch={setItemSearch}
+          searchLabel="Search order items"
+          searchPlaceholder="Product or quantity…"
+          loading={detailLoading || (!selected && !detailError)}
+          emptyTitle={detailError ? 'Unable to load order' : 'No matching items'}
+          rows={items.filter(item =>
+            [item.name, item.fields.quantity].join(' ').toLowerCase().includes(itemSearch.trim().toLowerCase()),
+          )}
+          columns={[
+            { key: 'line', label: 'Line' },
+            { key: 'quantity', label: 'Quantity' },
+            { key: 'price', label: 'Unit price' },
+            { key: 'discount', label: 'Discount' },
+            { key: 'gst', label: 'GST' },
+            { key: 'total', label: 'Line total' },
+          ]}
+          filters={
+            <>
+              {detailError && (
+                <div className="business-sheet business-empty" role="alert">
+                  <p>{detailError}</p>
+                  <div className="business-actions">
+                    <button type="button" onClick={() => setDetailReload(value => value + 1)}>
+                      Retry loading order
+                    </button>
+                  </div>
+                </div>
+              )}
+              {selected && (
+                <dl className="business-sheet record-summary">
+                  <div>
+                    <dt>Subtotal</dt>
+                    <dd>{money(selected.subtotal)}</dd>
+                  </div>
+                  <div>
+                    <dt>GST ({selected.gstRate}%)</dt>
+                    <dd>{money(selected.gstAmount)}</dd>
+                  </div>
+                  <div>
+                    <dt>Total</dt>
+                    <dd>{money(selected.total)}</dd>
+                  </div>
+                  {selected.requiredDate && (
+                    <div>
+                      <dt>Required by</dt>
+                      <dd>{formatDate(selected.requiredDate)}</dd>
+                    </div>
+                  )}
+                  {selected.customerPhone && (
+                    <div>
+                      <dt>Phone</dt>
+                      <dd>{selected.customerPhone}</dd>
+                    </div>
+                  )}
+                  {selected.customerGstNumber && (
+                    <div>
+                      <dt>GSTIN</dt>
+                      <dd>{selected.customerGstNumber}</dd>
+                    </div>
+                  )}
+                  {selected.notes && (
+                    <div>
+                      <dt>Notes</dt>
+                      <dd className="whitespace-pre-wrap">{selected.notes}</dd>
+                    </div>
+                  )}
+                  {selected.fulfilledBatchId && (
+                    <div>
+                      <dt>Distribution batch</dt>
+                      <dd>{selected.fulfilledBatchId}</dd>
+                    </div>
+                  )}
+                </dl>
+              )}
+            </>
+          }
+          tools={
+            selected && (
               <>
-                <button
-                  type="button"
-                  onClick={() => updateStatus(selected.id, 'Confirmed')}
-                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm font-bold"
-                >
-                  <Check size={14} className="inline mr-1" />
-                  Confirm
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateStatus(selected.id, 'Cancelled')}
-                  className="px-3 py-1.5 bg-gray-200 text-gray-700 rounded-lg text-sm font-bold"
-                >
-                  <X size={14} className="inline mr-1" />
-                  Cancel
-                </button>
+                {selected.status === 'Pending' && (
+                  <>
+                    <button
+                      type="button"
+                      className="business-primary"
+                      disabled={actionBusy}
+                      onClick={() => updateStatus(selected.id, 'Confirmed')}
+                    >
+                      <Check size={16} />
+                      Confirm
+                    </button>
+                    <button type="button" disabled={actionBusy} onClick={() => updateStatus(selected.id, 'Cancelled')}>
+                      <X size={16} />
+                      Cancel order
+                    </button>
+                  </>
+                )}
+                {selected.status === 'Confirmed' && (
+                  <button
+                    type="button"
+                    className="business-primary"
+                    disabled={actionBusy}
+                    onClick={() => fulfillOrder(selected.id)}
+                  >
+                    <Truck size={16} />
+                    Fulfill
+                  </button>
+                )}
+                {(selected.status === 'Pending' || selected.status === 'Cancelled') && (
+                  <button type="button" disabled={actionBusy} onClick={() => deleteOrder(selected.id)}>
+                    <Trash2 size={16} />
+                    Delete
+                  </button>
+                )}
+                {actionBusy && <span role="status">Processing order…</span>}
               </>
-            )}
-            {selected.status === 'Confirmed' && (
-              <button
-                type="button"
-                onClick={() => fulfillOrder(selected.id)}
-                className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-sm font-bold"
-              >
-                <Truck size={14} className="inline mr-1" />
-                Fulfill
-              </button>
-            )}
-            {(selected.status === 'Pending' || selected.status === 'Cancelled') && (
-              <button
-                type="button"
-                onClick={() => deleteOrder(selected.id)}
-                className="px-3 py-1.5 bg-rose-50 text-rose-600 rounded-lg text-sm font-bold"
-              >
-                <Trash2 size={14} className="inline mr-1" />
-                Delete
-              </button>
-            )}
-          </div>
-
-          <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead>
-                  <tr className="text-xs font-bold text-gray-400 uppercase bg-gray-50 border-b border-gray-200">
-                    <th className="px-4 py-3">#</th>
-                    <th className="px-4 py-3">Product</th>
-                    <th className="px-4 py-3">Qty</th>
-                    <th className="px-4 py-3">Price</th>
-                    <th className="px-4 py-3">Disc%</th>
-                    <th className="px-4 py-3">GST</th>
-                    <th className="px-4 py-3 text-right">Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {selected.items.map((item, i) => (
-                    <tr key={i}>
-                      <td className="px-4 py-3 text-sm text-gray-400">{i + 1}</td>
-                      <td className="px-4 py-3 text-sm font-medium">{item.productName}</td>
-                      <td className="px-4 py-3 text-sm">{item.quantity}</td>
-                      <td className="px-4 py-3 text-sm">₹{item.price.toLocaleString('en-IN')}</td>
-                      <td className="px-4 py-3 text-sm">
-                        {item.discountPercent > 0 ? `${item.discountPercent}%` : '-'}
-                      </td>
-                      <td className="px-4 py-3 text-sm">{item.withGst ? '✓' : '-'}</td>
-                      <td className="px-4 py-3 text-sm font-bold text-right">
-                        ₹{item.lineTotal.toLocaleString('en-IN')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="p-4 bg-gray-50 border-t border-gray-200 space-y-1">
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-500">Subtotal</span>
-                <span className="font-bold">₹{selected.subtotal.toLocaleString('en-IN')}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-500">GST ({selected.gstRate}%)</span>
-                <span className="font-bold">₹{selected.gstAmount.toLocaleString('en-IN')}</span>
-              </div>
-              <div className="flex justify-between text-sm border-t border-gray-200 pt-1">
-                <span className="font-medium">Total</span>
-                <span className="font-bold text-lg text-brand">₹{selected.total.toLocaleString('en-IN')}</span>
-              </div>
-            </div>
-          </div>
-          {selected.notes && (
-            <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
-              <p className="text-xs font-bold text-gray-400 uppercase mb-1">Notes</p>
-              <p className="text-sm">{selected.notes}</p>
-            </div>
-          )}
-          {selected.fulfilledBatchId && (
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
-              <p className="text-sm text-emerald-700 font-medium">
-                Fulfilled as Distribution Batch: <span className="font-mono">{selected.fulfilledBatchId}</span>
-              </p>
-            </div>
-          )}
-        </motion.div>
+            )
+          }
+        />
         {ConfirmRenderer}
       </>
     );
