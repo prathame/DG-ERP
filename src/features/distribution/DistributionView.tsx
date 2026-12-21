@@ -1,3 +1,8 @@
+import {
+  WebVendorSummary,
+  WebBatchDetail,
+  WebProductBarcodes,
+} from '../../../apps/web/features/distribution/WebDistributionDetails';
 import { WebDistributionPanel } from '../../../apps/web/features/distribution/WebDistributionPanel';
 import { isElectronAppShell } from '../../lib/mobileAppShell';
 import React, { useState, useEffect, useRef } from 'react';
@@ -214,6 +219,9 @@ export function DistributionView({
   const isServiceBiz = businessType === 'service';
   const desktopGlass = isDesktopGlassUi(businessType);
   const DistributionPanel = isElectronAppShell() ? DesktopDistributionPanel : WebDistributionPanel;
+  const VendorSummary = isElectronAppShell() ? DesktopVendorSummaryGlass : WebVendorSummary;
+  const BatchDetail = isElectronAppShell() ? DesktopBatchDetailGlass : WebBatchDetail;
+  const ProductBarcodes = isElectronAppShell() ? DesktopProductBarcodeGlass : WebProductBarcodes;
   // Dual-doc / Split Bill foundation is for goods (non-service) only — service uses standalone invoices
   const canUseSplitBill = !isServiceBiz;
   const [distributions, setDistributions] = useState<DistributionRecord[]>([]);
@@ -1092,7 +1100,7 @@ export function DistributionView({
 
                 if (selectedProduct) {
                   return (
-                    <DesktopProductBarcodeGlass
+                    <ProductBarcodes
                       productName={selectedProduct.productName}
                       units={selectedProduct.units.map(u => ({
                         id: u.id,
@@ -1424,7 +1432,7 @@ export function DistributionView({
                 );
 
                 return (
-                  <DesktopBatchDetailGlass
+                  <BatchDetail
                     vendorName={selectedBatch.vendorName}
                     dateLabel={formatDate(selectedBatch.distributionDate)}
                     dispatchStatus={ds}
@@ -2336,7 +2344,7 @@ export function DistributionView({
 
             if (desktopGlass) {
               return (
-                <DesktopVendorSummaryGlass
+                <VendorSummary
                   vendorName={vendorName}
                   vendorPhone={vendorFinance?.vendorPhone || null}
                   vendorAddress={vendorAddress}

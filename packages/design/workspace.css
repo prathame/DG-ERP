@@ -2153,3 +2153,17 @@ html.dark .web-invoice-ledger thead th {
 .distribution-sort-controls .business-field {
   min-width: 190px;
 }
+
+.distribution-batch-actions {
+  padding: 18px;
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+.distribution-batch-actions h3 {
+  color: var(--workspace-ink);
+  font-weight: 600;
+}
+.distribution-batch-actions .business-actions {
+  flex-wrap: wrap;
+}

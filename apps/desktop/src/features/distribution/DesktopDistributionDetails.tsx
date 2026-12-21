@@ -17,8 +17,18 @@ import {
 } from 'lucide-react';
 import { cn, formatDate } from '../../../../../src/lib/utils';
 import { PaidBadge, isBillFullyPaid } from '../../../../../src/components/ui';
-import type { DistributionBatch } from '../../../../../src/api';
-import { deliveryDocKind, deliveryDocLabel, deliveryDocNos } from '../../../../../src/lib/deliveryDocKind';
+import {
+  batchDocMeta,
+  dispatchLabel,
+  type VendorSummaryProps,
+  type BatchDetailProps,
+  type ProductBarcodeProps,
+} from '../../../../../packages/design/distributionDetails';
+export type {
+  DesktopVendorBatchCard,
+  DesktopBatchProductRow,
+  DesktopBarcodeUnit,
+} from '../../../../../packages/design/distributionDetails';
 
 const fmt = (n: number) => `₹${Number(n).toLocaleString('en-IN')}`;
 
@@ -27,25 +37,6 @@ function initials(name: string): string {
   if (parts.length === 0) return '?';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[1][0]).toUpperCase();
-}
-
-function batchDocMeta(batch: DistributionBatch): { docNo: string | null; label: string } {
-  const gstUnits = typeof batch.gstUnits === 'number' ? batch.gstUnits : batch.gstApplied ? batch.total : 0;
-  const nonGstUnits = typeof batch.nonGstUnits === 'number' ? batch.nonGstUnits : batch.gstApplied ? 0 : batch.total;
-  const nos =
-    batch.deliverySet?.gstDocNo || batch.deliverySet?.nonGstDocNo
-      ? { gstDocNo: batch.deliverySet.gstDocNo, nonGstDocNo: batch.deliverySet.nonGstDocNo }
-      : deliveryDocNos(batch.batchId, gstUnits, nonGstUnits);
-  const kind = deliveryDocKind(gstUnits, nonGstUnits);
-  const label = deliveryDocLabel(kind) || 'Distribution';
-  const docNo = nos.gstDocNo || nos.nonGstDocNo;
-  return { docNo, label };
-}
-
-function dispatchLabel(status: string): string {
-  if (status === 'dispatched') return 'Dispatched';
-  if (status === 'delivered') return 'Delivered';
-  return 'Pending Dispatch';
 }
 
 function dispatchBadgeClass(status: string): string {
@@ -59,34 +50,6 @@ function dispatchBadgeClass(status: string): string {
 }
 
 /* ─── A) Vendor Distribution Summary ─── */
-
-export type DesktopVendorBatchCard = DistributionBatch;
-
-type VendorSummaryProps = {
-  vendorName: string;
-  vendorPhone?: string | null;
-  vendorAddress?: string | null;
-  stats: {
-    distributed: number;
-    sold: number;
-    replaced?: number;
-    damaged?: number;
-    availableWithVendor: number;
-  } | null;
-  outstanding: number;
-  batches: DesktopVendorBatchCard[];
-  canCreate: boolean;
-  onBack: () => void;
-  onSelectBatch: (batchId: string) => void;
-  onCreate: (() => void) | null;
-  remind: {
-    show: boolean;
-    disabled: boolean;
-    title?: string;
-    balance: number;
-    onClick: () => void;
-  } | null;
-};
 
 export function DesktopVendorSummaryGlass({
   vendorName,
@@ -307,46 +270,6 @@ export function DesktopVendorSummaryGlass({
 }
 
 /* ─── B) Distribution Batch Details ─── */
-
-export type DesktopBatchProductRow = {
-  productId: string;
-  productName: string;
-  total: number;
-  sold: number;
-  replaced: number;
-  damaged: number;
-  withVendor: number;
-};
-
-type BatchDetailProps = {
-  vendorName: string;
-  dateLabel: string;
-  dispatchStatus: string;
-  docNo: string | null;
-  docLabel: string | null;
-  totalAmount: number;
-  balanceDue: number;
-  amountPaid: number;
-  fullyPaid: boolean;
-  halfUnits: number;
-  halfSold: number;
-  halfBillValue: number;
-  halfTotalLabel: string;
-  deliveryTotal: number;
-  useHalfTabs: boolean;
-  deliveryHalf: 'gst' | 'bos';
-  batchGstUnits: number;
-  batchNonGstUnits: number;
-  halfHasLines: boolean;
-  products: DesktopBatchProductRow[];
-  onBack: () => void;
-  onHalfChange: (half: 'gst' | 'bos') => void;
-  onSelectProduct: (productId: string) => void;
-  /** Edit / Record Payment / ⋮ — preserve existing handlers from parent */
-  headerActions: React.ReactNode;
-  /** Mark Dispatched / EWB / E-Invoice toolbar */
-  dispatchToolbar: React.ReactNode | null;
-};
 
 export function DesktopBatchDetailGlass({
   vendorName,
@@ -611,24 +534,6 @@ export function DesktopBatchDetailGlass({
 }
 
 /* ─── C) Product Batch Tracking (barcodes) ─── */
-
-export type DesktopBarcodeUnit = {
-  id: string;
-  barcode: string;
-  status: string;
-};
-
-type ProductBarcodeProps = {
-  productName: string;
-  units: DesktopBarcodeUnit[];
-  sold: number;
-  withVendor: number;
-  replaced: number;
-  damaged: number;
-  canEdit: boolean;
-  onBack: () => void;
-  onEdit: (() => void) | null;
-};
 
 function statusPill(status: string): string {
   if (status === 'Sold') {

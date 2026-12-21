@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-The previous redesign batches are merged into `main` through PR #542 (`59e054c3`), including quotation/order editors. The current branch is `codex/purchases-distribution`, based on that commit. It introduces independent browser purchase/expense and distribution list presentations with shared typed props. Do not resume older merged branches.
+The previous redesign batches are merged into `main` through PR #543 (`1f015042`), including browser purchases/distribution lists. The current branch is `codex/purchase-distribution-details`, based on that commit. It adds browser distribution vendor/batch/barcode views and supplier purchase history, with guarded purchase-batch loading. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/purchases-distribution` (or main if merged). Read both handoff documents and inspect Git/PR state. Work in `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Quotation/order editors merged in #542. Browser purchase/expense and distribution lists now have separate app-owned ledgers; Electron retains its previous modules and native/service flows are unchanged. Next: purchase supplier/batch details and distribution vendor/batch/barcode drill-downs, then their dialogs and remaining reports/operations. Preserve access gates, financial calculations, stock/returns, imports, scanning, reminder policy and printing. Current verification is code-only per user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/purchase-distribution-details` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Browser lists merged in #543. Distribution browser drill-downs and supplier history now use app-owned ledgers; purchase batch selection has explicit loading/retry and late-response guards. Next: purchase batch-detail body/actions and purchase/distribution dialogs, native/mobile presentation, then reports/operations. Preserve GST document splits, stock/returns, payments, RCM, reminders, imports and printing. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -161,3 +161,14 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - WebRecordDirectory accepts an optional leading-column label for Supplier/Category/Document. All previous callers retain Name by default.
 - Checks: TypeScript, scoped ESLint (zero errors; four pre-existing warnings in PurchasesView/DistributionView), formatting and whitespace. No browser suites, build matrix or native checks were run per prior user direction. No reminders, real financial writes, scans/imports or stock changes were performed.
 - Scope remains incremental: supplier/batch details, distribution drill-downs and their dialogs still use existing presentation. Native/mobile and service-specific layouts are not redesigned by this checkpoint. Continue those before claiming these modules or the overall redesign complete.
+
+
+## Purchase history and distribution details checkpoint
+
+- Branch `codex/purchase-distribution-details`, baseline merged #543 (`1f015042`).
+- WebVendorSummary, WebBatchDetail and WebProductBarcodes live in the browser app. Controllers choose these only where the prior desktop-glass detail route was used in the browser; Electron keeps its own components, and native/service-specific routing stays intact.
+- Shared detail props and document/dispatch display helpers live in `packages/design/distributionDetails.ts`. Existing desktop row type aliases remain exported. Browser details retain vendor contact/stats/outstanding, batch document/date/quantity/payment/dispatch information, GST/non-GST split controls, document and full-delivery totals, stock statuses and barcode tracking. Supplied header/dispatch controls preserve edit/payment/print/share/returns/compliance behavior and reminder permission/cadence gates.
+- WebSupplierHistory adds bill/product search with date, quantity, value, paid/balance, RCM and paid status, supplier contact and existing edit/delete callbacks. The existing one-bill auto-open shortcut is retained. Purchase batch bodies/actions are not redesigned here.
+- Purchase selection now owns initial batch fetching in an effect with cleanup. Explicit loading, error/retry and loaded-ID matching prevent late responses or old detail content replacing the current selection. Back from a one-bill loading/error state exits to suppliers instead of auto-opening repeatedly. Post-mutation refreshes in the existing batch dialogs remain unchanged.
+- Checks: TypeScript, scoped ESLint (zero errors; four existing purchase/distribution warnings), formatting and whitespace checks. No browser/build/native suites rerun per user direction; no real financial writes, reminders, stock changes or compliance submissions were executed. Interactive review of the new layouts remains pending.
+- Next: purchase batch-detail presentation, purchase/distribution dialogs and native/mobile separation, then reports/operations. Overall redesign remains incomplete.

@@ -51,3 +51,26 @@ export type PurchaseWorkspaceProps = {
   onOpenProfitLoss?: () => void;
   onOpenCashBook?: () => void;
 };
+
+export type SupplierPurchaseBatch = {
+  batchId: string;
+  purchaseDate: string;
+  productNames: string[];
+  total: number;
+  billValue: number;
+  amountPaid: number;
+  balanceRemaining: number;
+  isRcm?: boolean;
+  invoiceNumber?: string | null;
+};
+export type SupplierHistoryProps = {
+  name: string;
+  phone?: string;
+  address?: string;
+  gstNumber?: string | null;
+  batches: SupplierPurchaseBatch[];
+  onBack: () => void;
+  onSelectBatch: (id: string) => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
+};
