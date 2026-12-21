@@ -1,3 +1,5 @@
+import { WebPurchasesModule } from '../../../apps/web/features/purchases/WebPurchasesModule';
+import { isElectronAppShell } from '../../lib/mobileAppShell';
 import React, { Fragment, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -163,6 +165,7 @@ export function PurchasesView({
   const { toast } = useToast();
   const cfg = useBusinessConfig();
   const desktopGlass = isDesktopGlassUi(cfg.type);
+  const PurchasesModule = isElectronAppShell() ? DesktopPurchasesModule : WebPurchasesModule;
   const servicePhoneUx = isServicePhoneUx(cfg.type);
   const purchasesLabel = getTabLabel('purchases', 'Purchases & Expenses');
   const { confirm, ConfirmRenderer } = useConfirm();
@@ -1508,7 +1511,7 @@ export function PurchasesView({
       className={cn('space-y-6', desktopGlass && 'space-y-0')}
     >
       {desktopGlass ? (
-        <DesktopPurchasesModule
+        <PurchasesModule
           section={section}
           onSectionChange={setSection}
           expenseCount={expenses.length}

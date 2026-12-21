@@ -18,6 +18,7 @@ export type DirectoryRecord = {
 };
 export type RecordDirectoryProps = {
   title: string;
+  nameLabel?: string;
   subtitle: string;
   searchLabel?: string;
   searchPlaceholder?: string;

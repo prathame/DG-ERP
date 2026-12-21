@@ -21,7 +21,7 @@ export function WebRecordDirectory(p: RecordDirectoryProps) {
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Name</th>
+                  <th scope="col">{p.nameLabel || 'Name'}</th>
                   {p.columns.map(c => (
                     <th scope="col" key={c.key}>
                       {c.label}

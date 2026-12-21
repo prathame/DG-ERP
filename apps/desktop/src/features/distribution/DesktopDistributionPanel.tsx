@@ -18,60 +18,14 @@ import {
 import { cn, formatDate } from '../../../../../src/lib/utils';
 import { LoadingSpinner, PaidBadge, isBillFullyPaid } from '../../../../../src/components/ui';
 
-export type DesktopVendorCard = {
-  vendorId: string;
-  vendorName: string;
-  distributed: number;
-  sold: number;
-  replaced: number;
-  damaged: number;
-  availableWithVendor: number;
-  billAmount: number;
-  paidAmount: number;
-  balance: number;
-};
-
-export type DesktopChallanRow = {
-  batchId: string;
-  vendorId: string;
-  vendorName: string;
-  distributionDate: string;
-  docNo: string;
-  productNames: string[];
-  billValue: number;
-  amountPaid: number;
-  balanceRemaining: number;
-};
-
-type DistListMode = 'parties' | 'challans';
-
-type Props = {
-  title: string;
-  subtitle: string;
-  isDirectSell: boolean;
-  paymentFilter: 'unpaid' | 'paid';
-  onPaymentFilter: (tab: 'unpaid' | 'paid') => void;
-  search: string;
-  onSearch: (v: string) => void;
-  canExport: boolean;
-  onExportCsv: () => void;
-  canCreate: boolean;
-  onCreate: () => void;
-  createLabel: string;
-  remindAllCount: number;
-  onRemindAll: (() => void) | null;
-  loading: boolean;
-  loadError: string | null;
-  onRetry: () => void;
-  vendors: DesktopVendorCard[];
-  onSelectVendor: (vendorId: string) => void;
-  listMode: DistListMode;
-  onListMode: (mode: DistListMode) => void;
-  challans: DesktopChallanRow[];
-  onSelectChallan: (row: DesktopChallanRow) => void;
-  onPrintChallan: (row: DesktopChallanRow) => void;
-  canPrint: boolean;
-};
+import type {
+  DistributionWorkspaceProps as Props,
+  DistributionParty as DesktopVendorCard,
+} from '../../../../../packages/design/distribution';
+export type {
+  DistributionParty as DesktopVendorCard,
+  DistributionChallan as DesktopChallanRow,
+} from '../../../../../packages/design/distribution';
 
 type SortKey = 'vendorName' | 'distributed' | 'withVendor' | 'billAmount' | 'paidAmount' | 'balance' | 'status';
 type ViewMode = 'table' | 'cards';
