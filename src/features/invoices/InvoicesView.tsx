@@ -1,3 +1,6 @@
+import { WebInvoiceControls } from '../../../apps/web/features/billing/WebInvoiceControls';
+import { DesktopInvoiceControls } from '../../../apps/desktop/src/features/billing/DesktopInvoiceControls';
+import { MobileInvoiceControls } from '../../../apps/mobile/src/features/billing/MobileInvoiceControls';
 import { MobileBillingDocumentList } from '../../../apps/mobile/src/features/billing/MobileBillingDocumentList';
 import { DesktopBillingDocumentList } from '../../../apps/desktop/src/features/billing/DesktopBillingDocumentList';
 import { WebBillingDocumentList } from '../../../apps/web/features/billing/WebBillingDocumentList';
@@ -7,20 +10,17 @@ import React, { useState, useEffect, useRef, useId } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Plus,
-  FileText,
   Trash2,
   Send,
   Printer,
   MessageCircle,
   Mail,
   Pencil,
-  Search,
   IndianRupee,
   Check,
   Undo2,
   Download,
   RefreshCw,
-  CalendarClock,
 } from 'lucide-react';
 import { cn, formatDate, exportToCsv, getTabLabel } from '../../lib/utils';
 import { isServiceProductUx } from '../../platforms/service-cloud/mode';
@@ -30,7 +30,6 @@ import { consumeAnalyticsDeepLink } from '../../lib/analyticsDeepLink';
 import {
   useToast,
   LoadingSpinner,
-  DateRangeFilter,
   AppModal,
   ModalActions,
   ModalActionButton,
@@ -914,183 +913,101 @@ export function InvoicesView({
     { id: 'paid', label: 'Paid', count: activeInvoices.filter(i => i.status === 'paid').length },
   ] as const;
 
+  const InvoiceControls = isMobileAppShell()
+    ? MobileInvoiceControls
+    : isElectronAppShell()
+      ? DesktopInvoiceControls
+      : WebInvoiceControls;
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       className="space-y-4 sm:space-y-6 pb-14 sm:pb-0"
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">{invoicesLabel}</h1>
-          <p className="mt-1 text-sm text-gray-500">Create bills, follow payments, and spot overdue balances.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              exportToCsv(
-                filteredInvoices.map(inv => ({
-                  Invoice: inv.invoiceNumber,
-                  Customer: inv.customerName,
-                  Date: String(inv.invoiceDate || '').slice(0, 10),
-                  Due: inv.dueDate ? String(inv.dueDate).slice(0, 10) : '',
-                  Status: isOverdueInvoice(inv) ? 'Overdue' : inv.status,
-                  Total: inv.grandTotal,
-                  Paid: Number(inv.paidAmount) || 0,
-                  Balance: invoiceDue(inv),
-                })),
-                'invoices',
-              )
-            }
-            disabled={filteredInvoices.length === 0}
-            className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-45"
-          >
-            <Download size={16} /> <span className="hidden sm:inline">Export CSV</span>
-          </button>
-          <button
-            type="button"
-            onClick={load}
-            aria-label="Refresh invoices"
-            title="Refresh invoices"
-            className="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
-          >
-            <RefreshCw size={16} />
-          </button>
-          {canEdit && (
+      <InvoiceControls
+        title={invoicesLabel}
+        tools={
+          <>
             <button
               type="button"
-              onClick={() => setCreateOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 bg-brand text-white rounded-xl text-sm font-bold shadow-sm hover:bg-brand-dark whitespace-nowrap"
+              onClick={() =>
+                exportToCsv(
+                  filteredInvoices.map(inv => ({
+                    Invoice: inv.invoiceNumber,
+                    Customer: inv.customerName,
+                    Date: String(inv.invoiceDate || '').slice(0, 10),
+                    Due: inv.dueDate ? String(inv.dueDate).slice(0, 10) : '',
+                    Status: isOverdueInvoice(inv) ? 'Overdue' : inv.status,
+                    Total: inv.grandTotal,
+                    Paid: Number(inv.paidAmount) || 0,
+                    Balance: invoiceDue(inv),
+                  })),
+                  'invoices',
+                )
+              }
+              disabled={filteredInvoices.length === 0}
             >
-              <Plus size={16} /> {t('invoices.newInvoice')}
+              <Download size={16} /> Export CSV
             </button>
-          )}
-          {onCreatePurchase && (
-            <button
-              type="button"
-              onClick={onCreatePurchase}
-              className="hidden lg:inline-flex items-center gap-1.5 px-4 py-2.5 border border-gray-200 bg-white text-gray-800 rounded-xl text-sm font-bold"
-            >
-              <Plus size={16} /> New Purchase
+            <button type="button" onClick={load} aria-label="Refresh invoices" title="Refresh invoices">
+              <RefreshCw size={16} />
             </button>
-          )}
-        </div>
-      </div>
-
-      {!loadError && (
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-3">
-          {[
-            {
-              label: 'Invoices',
-              value: String(activeInvoices.length),
-              detail: `${activeInvoices.filter(i => i.status === 'draft').length} drafts`,
-              tone: 'text-gray-900',
-              icon: <FileText size={17} />,
-            },
-            {
-              label: t('invoices.collected'),
-              value: `₹${paidTotal.toLocaleString('en-IN')}`,
-              detail: 'Payments recorded',
-              tone: 'text-emerald-700',
-              icon: <Check size={17} />,
-            },
-            {
-              label: t('invoices.outstanding'),
-              value: `₹${outstanding.toLocaleString('en-IN')}`,
-              detail: 'Unpaid sent invoices',
-              tone: 'text-amber-700',
-              icon: <IndianRupee size={17} />,
-            },
-            {
-              label: 'Overdue',
-              value: `₹${overdueInvoices.reduce((sum, inv) => sum + invoiceDue(inv), 0).toLocaleString('en-IN')}`,
-              detail: `${overdueInvoices.length} invoice${overdueInvoices.length === 1 ? '' : 's'} past due`,
-              tone: 'text-rose-700',
-              icon: <CalendarClock size={17} />,
-            },
-          ].map(card => (
-            <div
-              key={card.label}
-              className="min-w-0 rounded-2xl border border-gray-200/80 bg-white p-3 sm:p-4 shadow-sm"
-            >
-              <div className="flex items-center justify-between gap-2 text-gray-400">
-                <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wide">{card.label}</span>
-                {card.icon}
-              </div>
-              <p className={cn('mt-2 text-lg sm:text-2xl font-bold tabular-nums truncate', card.tone)}>{card.value}</p>
-              <p className="mt-1 text-[10px] sm:text-xs text-gray-500 truncate">{card.detail}</p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="rounded-2xl border border-gray-200/80 bg-white p-3 sm:p-4 shadow-sm space-y-3">
-        <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
-          <label className="relative block flex-1 min-w-0">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-            <input
-              type="search"
-              value={customerQuery}
-              onChange={e => setCustomerQuery(e.target.value)}
-              placeholder={t('invoices.filterCustomer')}
-              aria-label={t('invoices.filterCustomer')}
-              className="w-full min-h-11 pl-10 pr-3 border border-gray-200 rounded-xl text-sm bg-gray-50/60 focus:bg-white focus:ring-2 focus:ring-brand focus:outline-none"
-            />
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <DateRangeFilter value={dateFilter} onChange={setDateFilter} />
-            {!serviceProductUx && (
-              <select
-                value={pdfStyle}
-                onChange={e => {
-                  const v = e.target.value as 'modern' | 'classic' | 'minimal';
-                  setPdfStyle(v);
-                  localStorage.setItem('dg_inv_style', v);
-                  void api.settings
-                    .updateBillSettings({ ...billSettings, invoiceTemplateStyle: v })
-                    .then(saved => setBillSettings(saved || { ...billSettings, invoiceTemplateStyle: v }))
-                    .catch(() => {});
-                }}
-                className="px-3 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-brand"
-                aria-label="Invoice template"
-              >
-                <option value="modern">Modern template</option>
-                <option value="classic">Classic (Tally)</option>
-                <option value="minimal">Minimal template</option>
-              </select>
-            )}
-          </div>
-        </div>
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="Filter invoices by status">
-          {invoiceStatusTabs.map(tab => {
-            const selected = statusFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => setStatusFilter(tab.id)}
-                className={cn(
-                  'inline-flex items-center gap-2 shrink-0 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold transition-colors',
-                  selected ? 'bg-gray-900 text-white' : 'bg-gray-50 text-gray-600 hover:bg-gray-100',
-                )}
-              >
-                {tab.label}
-                <span
-                  className={cn(
-                    'rounded-full px-1.5 py-0.5 text-[10px]',
-                    selected ? 'bg-white/15 text-white' : 'bg-white text-gray-500',
-                  )}
-                >
-                  {tab.count}
-                </span>
+            {canEdit && (
+              <button type="button" className="business-primary" onClick={() => setCreateOpen(true)}>
+                <Plus size={16} /> {t('invoices.newInvoice')}
               </button>
-            );
-          })}
-        </div>
-      </div>
+            )}
+            {onCreatePurchase && (
+              <button type="button" onClick={onCreatePurchase}>
+                <Plus size={16} /> New Purchase
+              </button>
+            )}
+          </>
+        }
+        query={customerQuery}
+        onQuery={setCustomerQuery}
+        queryLabel={t('invoices.filterCustomer')}
+        date={dateFilter}
+        onDate={setDateFilter}
+        template={serviceProductUx ? undefined : pdfStyle}
+        onTemplate={value => {
+          setPdfStyle(value);
+          localStorage.setItem('dg_inv_style', value);
+          void api.settings
+            .updateBillSettings({ ...billSettings, invoiceTemplateStyle: value })
+            .then(saved => setBillSettings(saved || { ...billSettings, invoiceTemplateStyle: value }))
+            .catch(() => {});
+        }}
+        status={statusFilter}
+        onStatus={setStatusFilter}
+        statuses={invoiceStatusTabs}
+        metrics={
+          loadError
+            ? []
+            : [
+                {
+                  label: 'Invoices',
+                  value: String(activeInvoices.length),
+                  detail: `${activeInvoices.filter(i => i.status === 'draft').length} drafts`,
+                },
+                {
+                  label: t('invoices.collected'),
+                  value: `₹${paidTotal.toLocaleString('en-IN')}`,
+                  detail: 'Payments recorded',
+                },
+                {
+                  label: t('invoices.outstanding'),
+                  value: `₹${outstanding.toLocaleString('en-IN')}`,
+                  detail: 'Unpaid sent invoices',
+                },
+                {
+                  label: 'Overdue',
+                  value: `₹${overdueInvoices.reduce((sum, inv) => sum + invoiceDue(inv), 0).toLocaleString('en-IN')}`,
+                  detail: `${overdueInvoices.length} past due`,
+                },
+              ]
+        }
+      />
 
       {loadError && (
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
