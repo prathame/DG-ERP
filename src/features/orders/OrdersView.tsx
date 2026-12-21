@@ -1,3 +1,7 @@
+import { WebDocumentEditor } from '../../../apps/web/features/billing/WebDocumentEditor';
+import { DesktopDocumentEditor } from '../../../apps/desktop/src/features/billing/DesktopDocumentEditor';
+import { MobileDocumentEditor } from '../../../apps/mobile/src/features/billing/MobileDocumentEditor';
+import { MobileOrderItems } from '../../../apps/mobile/src/features/orders/MobileOrderItems';
 import { WebRecordDirectory } from '../../../apps/web/features/masters/WebRecordDirectory';
 import { DesktopRecordDirectory } from '../../../apps/desktop/src/features/masters/DesktopRecordDirectory';
 import { MobileRecordDirectory } from '../../../apps/mobile/src/features/masters/MobileRecordDirectory';
@@ -160,6 +164,7 @@ export function OrdersView() {
   );
 
   const handleCreate = async () => {
+    if (submitting) return;
     const validRows = rows.filter(r => r.productId && r.quantity > 0);
     if (validRows.length === 0) {
       toast('Add at least one product', 'error');
@@ -500,6 +505,238 @@ export function OrdersView() {
     onOpen: () => setSelectedId(order.id),
     actions: [],
   }));
+  const Editor = isMobileAppShell()
+    ? MobileDocumentEditor
+    : isElectronAppShell()
+      ? DesktopDocumentEditor
+      : WebDocumentEditor;
+  const orderDetails = (
+    <>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label htmlFor="order-vendorId" className="text-xs font-bold text-gray-400 uppercase block mb-1">
+            Vendor / Customer
+          </label>
+          <select
+            id="order-vendorId"
+            value={form.vendorId}
+            onChange={e => setForm({ ...form, vendorId: e.target.value })}
+            className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
+          >
+            <option value="">Select vendor (optional)</option>
+            {vendors.map(v => (
+              <option key={v.id} value={v.id}>
+                {v.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="order-customerName" className="text-xs font-bold text-gray-400 uppercase block mb-1">
+            Customer Name
+          </label>
+          <input
+            id="order-customerName"
+            value={form.customerName}
+            onChange={e => setForm({ ...form, customerName: e.target.value })}
+            className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
+            placeholder="Or enter customer name"
+          />
+        </div>
+        <div>
+          <label htmlFor="order-date" className="text-xs font-bold text-gray-400 uppercase block mb-1">
+            Order Date
+          </label>
+          <input
+            id="order-date"
+            type="date"
+            value={form.date}
+            onChange={e => setForm({ ...form, date: e.target.value })}
+            className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
+          />
+        </div>
+        <div>
+          <label htmlFor="order-requiredDate" className="text-xs font-bold text-gray-400 uppercase block mb-1">
+            Required By
+          </label>
+          <input
+            id="order-requiredDate"
+            type="date"
+            value={form.requiredDate}
+            onChange={e => setForm({ ...form, requiredDate: e.target.value })}
+            className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
+          />
+        </div>
+      </div>
+    </>
+  );
+  const orderItems = (
+    <>
+      <div className={isMobileAppShell() ? '' : 'sm:hidden'}>
+        <MobileOrderItems
+          rows={rows}
+          products={products}
+          onChange={(index, patch) =>
+            setRows(current => current.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+          }
+          onRemove={index => setRows(current => current.filter((_, i) => i !== index))}
+          onAdd={() =>
+            setRows(current => [
+              ...current,
+              { productId: '', quantity: 1, customPrice: '', discount: 0, withGst: true },
+            ])
+          }
+        />
+      </div>
+      <div className={isMobileAppShell() ? 'hidden' : 'hidden sm:block'}>
+        {' '}
+        <div className="border border-gray-200 rounded-xl overflow-hidden overflow-x-auto">
+          <table className="w-full text-left min-w-[640px]">
+            <thead>
+              <tr className="text-xs font-bold text-gray-400 uppercase bg-gray-50 border-b border-gray-200">
+                <th className="px-3 py-2">#</th>
+                <th className="px-3 py-2">Product</th>
+                <th className="px-3 py-2 w-20">Qty</th>
+                <th className="px-3 py-2 w-24">Price</th>
+                <th className="px-3 py-2 w-20">Disc%</th>
+                <th className="px-3 py-2 w-12">GST</th>
+                <th className="px-3 py-2 w-8"></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {rows.map((row, idx) => (
+                <tr key={idx}>
+                  <td className="px-3 py-2 text-xs text-gray-400">{idx + 1}</td>
+                  <td className="px-3 py-2">
+                    <select
+                      aria-label={`Product for line ${idx + 1}`}
+                      value={row.productId}
+                      onChange={e => setRows(rows.map((r, i) => (i === idx ? { ...r, productId: e.target.value } : r)))}
+                      className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm"
+                    >
+                      <option value="">Select</option>
+                      {products.map(p => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} (₹{Number(p.price).toLocaleString('en-IN')})
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="px-3 py-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      aria-label={`Quantity for line ${idx + 1}`}
+                      value={row.quantity || ''}
+                      onChange={e => {
+                        const v = e.target.value.replace(/[^0-9]/g, '');
+                        setRows(rows.map((r, i) => (i === idx ? { ...r, quantity: v ? parseInt(v) : 0 } : r)));
+                      }}
+                      className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                    />
+                  </td>
+                  <td className="px-3 py-2">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={`Unit price for line ${idx + 1}`}
+                      value={row.customPrice}
+                      onChange={e => {
+                        const v = e.target.value.replace(/[^0-9.]/g, '');
+                        setRows(rows.map((r, i) => (i === idx ? { ...r, customPrice: v } : r)));
+                      }}
+                      placeholder={products.find(p => p.id === row.productId)?.price?.toString() || '—'}
+                      className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                    />
+                  </td>
+                  <td className="px-3 py-2">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={`Discount percent for line ${idx + 1}`}
+                      value={row.discount || ''}
+                      onChange={e => {
+                        const v = e.target.value.replace(/[^0-9.]/g, '');
+                        setRows(rows.map((r, i) => (i === idx ? { ...r, discount: v ? parseFloat(v) : 0 } : r)));
+                      }}
+                      placeholder="0"
+                      className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                    />
+                  </td>
+                  <td className="px-3 py-2 text-center">
+                    <input
+                      type="checkbox"
+                      aria-label={`GST for line ${idx + 1}`}
+                      checked={row.withGst}
+                      onChange={e => setRows(rows.map((r, i) => (i === idx ? { ...r, withGst: e.target.checked } : r)))}
+                      className="rounded text-brand"
+                    />
+                  </td>
+                  <td className="px-3 py-2">
+                    {rows.length > 1 && (
+                      <button
+                        type="button"
+                        aria-label={`Remove line ${idx + 1}`}
+                        onClick={() => setRows(rows.filter((_, i) => i !== idx))}
+                        className="text-rose-400 hover:text-rose-600"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <button
+            type="button"
+            onClick={() =>
+              setRows([...rows, { productId: '', quantity: 1, customPrice: '', discount: 0, withGst: true }])
+            }
+            className="w-full py-2 text-sm font-bold text-brand hover:bg-gray-50 border-t border-gray-200"
+          >
+            + Add Product Row
+          </button>
+        </div>
+      </div>
+    </>
+  );
+  const orderReview = (
+    <>
+      <div className="bg-gray-50 rounded-xl p-4 space-y-1">
+        <div className="flex justify-between text-sm">
+          <span className="text-gray-500">Items</span>
+          <span className="font-bold">{totals.items}</span>
+        </div>
+        <div className="flex justify-between text-sm">
+          <span className="text-gray-500">Subtotal</span>
+          <span className="font-bold">₹{totals.net.toLocaleString('en-IN')}</span>
+        </div>
+        <div className="flex justify-between text-sm">
+          <span className="text-gray-500">GST ({defaultGstRate}%)</span>
+          <span className="font-bold">₹{totals.gst.toLocaleString('en-IN')}</span>
+        </div>
+        <div className="flex justify-between text-sm border-t border-gray-200 pt-1">
+          <span className="font-medium">Total</span>
+          <span className="font-bold text-lg text-brand">₹{totals.total.toLocaleString('en-IN')}</span>
+        </div>
+      </div>
+
+      <div>
+        <label htmlFor="order-notes" className="text-xs font-bold text-gray-400 uppercase block mb-1">
+          Notes
+        </label>
+        <textarea
+          id="order-notes"
+          rows={2}
+          value={form.notes}
+          onChange={e => setForm({ ...form, notes: e.target.value })}
+          className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm resize-none"
+          placeholder="Optional notes..."
+        />
+      </div>
+    </>
+  );
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-2 sm:space-y-6 pb-14 sm:pb-0">
       <div className="hidden sm:flex items-center justify-between flex-wrap gap-4">
@@ -610,14 +847,18 @@ export function OrdersView() {
         {modalOpen && (
           <AppModal
             title="New Order"
-            onClose={() => setModalOpen(false)}
-            size="lg"
+            closeDisabled={submitting}
+            onClose={() => {
+              if (!submitting) setModalOpen(false);
+            }}
+            size="2xl"
             zIndex={100}
             footer={
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
+                  disabled={submitting}
                   className="flex-1 py-2.5 border rounded-xl font-medium"
                 >
                   Cancel
@@ -633,204 +874,9 @@ export function OrdersView() {
               </div>
             }
           >
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="order-vendorId" className="text-xs font-bold text-gray-400 uppercase block mb-1">
-                    Vendor / Customer
-                  </label>
-                  <select
-                    id="order-vendorId"
-                    value={form.vendorId}
-                    onChange={e => setForm({ ...form, vendorId: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                  >
-                    <option value="">Select vendor (optional)</option>
-                    {vendors.map(v => (
-                      <option key={v.id} value={v.id}>
-                        {v.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="order-customerName" className="text-xs font-bold text-gray-400 uppercase block mb-1">
-                    Customer Name
-                  </label>
-                  <input
-                    id="order-customerName"
-                    value={form.customerName}
-                    onChange={e => setForm({ ...form, customerName: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                    placeholder="Or enter customer name"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="order-date" className="text-xs font-bold text-gray-400 uppercase block mb-1">
-                    Order Date
-                  </label>
-                  <input
-                    id="order-date"
-                    type="date"
-                    value={form.date}
-                    onChange={e => setForm({ ...form, date: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="order-requiredDate" className="text-xs font-bold text-gray-400 uppercase block mb-1">
-                    Required By
-                  </label>
-                  <input
-                    id="order-requiredDate"
-                    type="date"
-                    value={form.requiredDate}
-                    onChange={e => setForm({ ...form, requiredDate: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                  />
-                </div>
-              </div>
-
-              <div className="border border-gray-200 rounded-xl overflow-hidden overflow-x-auto">
-                <table className="w-full text-left min-w-[640px]">
-                  <thead>
-                    <tr className="text-xs font-bold text-gray-400 uppercase bg-gray-50 border-b border-gray-200">
-                      <th className="px-3 py-2">#</th>
-                      <th className="px-3 py-2">Product</th>
-                      <th className="px-3 py-2 w-20">Qty</th>
-                      <th className="px-3 py-2 w-24">Price</th>
-                      <th className="px-3 py-2 w-20">Disc%</th>
-                      <th className="px-3 py-2 w-12">GST</th>
-                      <th className="px-3 py-2 w-8"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {rows.map((row, idx) => (
-                      <tr key={idx}>
-                        <td className="px-3 py-2 text-xs text-gray-400">{idx + 1}</td>
-                        <td className="px-3 py-2">
-                          <select
-                            value={row.productId}
-                            onChange={e =>
-                              setRows(rows.map((r, i) => (i === idx ? { ...r, productId: e.target.value } : r)))
-                            }
-                            className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm"
-                          >
-                            <option value="">Select</option>
-                            {products.map(p => (
-                              <option key={p.id} value={p.id}>
-                                {p.name} (₹{Number(p.price).toLocaleString('en-IN')})
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="px-3 py-2">
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={row.quantity || ''}
-                            onChange={e => {
-                              const v = e.target.value.replace(/[^0-9]/g, '');
-                              setRows(rows.map((r, i) => (i === idx ? { ...r, quantity: v ? parseInt(v) : 0 } : r)));
-                            }}
-                            className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
-                          />
-                        </td>
-                        <td className="px-3 py-2">
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            value={row.customPrice}
-                            onChange={e => {
-                              const v = e.target.value.replace(/[^0-9.]/g, '');
-                              setRows(rows.map((r, i) => (i === idx ? { ...r, customPrice: v } : r)));
-                            }}
-                            placeholder={products.find(p => p.id === row.productId)?.price?.toString() || '—'}
-                            className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
-                          />
-                        </td>
-                        <td className="px-3 py-2">
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            value={row.discount || ''}
-                            onChange={e => {
-                              const v = e.target.value.replace(/[^0-9.]/g, '');
-                              setRows(rows.map((r, i) => (i === idx ? { ...r, discount: v ? parseFloat(v) : 0 } : r)));
-                            }}
-                            placeholder="0"
-                            className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
-                          />
-                        </td>
-                        <td className="px-3 py-2 text-center">
-                          <input
-                            type="checkbox"
-                            checked={row.withGst}
-                            onChange={e =>
-                              setRows(rows.map((r, i) => (i === idx ? { ...r, withGst: e.target.checked } : r)))
-                            }
-                            className="rounded text-brand"
-                          />
-                        </td>
-                        <td className="px-3 py-2">
-                          {rows.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => setRows(rows.filter((_, i) => i !== idx))}
-                              className="text-rose-400 hover:text-rose-600"
-                            >
-                              ×
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setRows([...rows, { productId: '', quantity: 1, customPrice: '', discount: 0, withGst: true }])
-                  }
-                  className="w-full py-2 text-sm font-bold text-brand hover:bg-gray-50 border-t border-gray-200"
-                >
-                  + Add Product Row
-                </button>
-              </div>
-
-              <div className="bg-gray-50 rounded-xl p-4 space-y-1">
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">Items</span>
-                  <span className="font-bold">{totals.items}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">Subtotal</span>
-                  <span className="font-bold">₹{totals.net.toLocaleString('en-IN')}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">GST ({defaultGstRate}%)</span>
-                  <span className="font-bold">₹{totals.gst.toLocaleString('en-IN')}</span>
-                </div>
-                <div className="flex justify-between text-sm border-t border-gray-200 pt-1">
-                  <span className="font-medium">Total</span>
-                  <span className="font-bold text-lg text-brand">₹{totals.total.toLocaleString('en-IN')}</span>
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="order-notes" className="text-xs font-bold text-gray-400 uppercase block mb-1">
-                  Notes
-                </label>
-                <textarea
-                  id="order-notes"
-                  rows={2}
-                  value={form.notes}
-                  onChange={e => setForm({ ...form, notes: e.target.value })}
-                  className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm resize-none"
-                  placeholder="Optional notes..."
-                />
-              </div>
-            </div>
+            <fieldset disabled={submitting} className="document-editor-fields">
+              <Editor details={orderDetails} items={orderItems} review={orderReview} />
+            </fieldset>
           </AppModal>
         )}
       </AnimatePresence>

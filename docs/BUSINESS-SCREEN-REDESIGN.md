@@ -27,9 +27,9 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | Purchases | Desktop module moved | Separate web/mobile presentations and purchase/return review |
 | Product verification | Desktop panel moved | Dedicated web/mobile presentations and scanner review |
 | Analytics | Existing separate mobile panel; web still uses desktop presentation | Independent web reporting layout |
-| Invoices / quotations | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract | Platform dialog frames and invoice-detail shell implemented; invoice controls/editor section composition and quotation list/detail now platform-adapted; leaf field components and quotation creation/conversion dialogs remain; GST-on and cloud/native workflow review pending |
+| Invoices / quotations | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract | Platform dialog frames and invoice-detail shell implemented; invoice controls/editor section composition and quotation list/detail now platform-adapted; quotation creation/conversion dialogs now adapted; shared leaf field components and interactive review remain; GST-on and cloud/native workflow review pending |
 | Sales | Web entry/history flow, desktop side-by-side panes, mobile entry/history tabs; entered values survive tab changes | Form internals, transaction controller and sale-sharing actions still shared; real vendor/metal workflows need review |
-| Orders | Platform document lists and create-dialog frame; labelled fields and persistent creation footer; shared controller retained | Platform detail uses item ledger/inspector/cards with guarded loading/actions; adapt creation form internals and list headers; verify transitions, fulfillment and imports against disposable data |
+| Orders | Platform document lists and create-dialog frame; labelled fields and persistent creation footer; shared controller retained | Platform detail uses item ledger/inspector/cards with guarded loading/actions; creation forms now use platform sections and mobile item cards; adapt list headers; verify transitions, fulfillment and imports against disposable data |
 | Books / rewards / warranty / replacements | Existing workflows retained | Redesign and separate presentation |
 | Hospitality | Existing floor, waiter, kitchen, queue, parcels, menu, members and reports retained | Role-appropriate tablet/desktop/mobile layouts and operational testing |
 | Super-admin | Existing workflows retained | Separate administrative screen review; preserve tenant boundaries |
@@ -138,3 +138,13 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - Detail loading/error/retry and late-response guards added; status updates apply to the matching selected quotation, and pending status/delete disables repeated actions. RecordDirectoryHeader supports omitting Back for a top-level directory without changing existing callers.
 - Validation: TypeScript, scoped lint with three existing hook warnings, formatting and whitespace checks. Browser/build/native verification was not repeated per prior user direction; real financial writes and sharing were not executed.
 - Next: quotation create/conversion dialogs and order create fields, finer billing field extraction, reports and operational modules. This is not completion of the full redesign.
+
+
+## Quotation and order editor checkpoint
+
+- Baseline #541 (`dd8c57ae`); branch `codex/quote-order-editors`.
+- Web/desktop/mobile DocumentEditor compositions separate details, line items and review sections. Quotation/order creation uses these with existing fields and business controllers. Saving disables fields, dismissal and repeat submit.
+- MobileOrderItems replaces sideways order-table entry on native mobile/narrow browsers, retaining existing input sanitizers and mutations. Desktop/browser table inputs now have explicit accessible names. Quotation line cards remain active on native tablets as well as phones; the customer picker has an associated label.
+- Quotation conversion uses a platform AppModal with labelled quantity inputs, remaining hints and persistent actions. The controller retains quantity limits/parsing, full/partial payloads, target routing, stock effects and confirmation. Pending conversion is guarded across confirmation and network completion.
+- Checks: TypeScript, scoped lint (one existing quotation hook warning), formatting and whitespace. No browser/build/native suites rerun, and no real financial or stock writes were made. Interactive validation is pending.
+- Next: purchase/distribution presentation, report internals, remaining operations and finer-grained field extraction. Overall redesign remains incomplete.
