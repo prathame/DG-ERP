@@ -1,15 +1,14 @@
-import { MobileBillingDocumentList } from '../../../apps/mobile/src/features/billing/MobileBillingDocumentList';
-import { DesktopBillingDocumentList } from '../../../apps/desktop/src/features/billing/DesktopBillingDocumentList';
-import { WebBillingDocumentList } from '../../../apps/web/features/billing/WebBillingDocumentList';
+import { MobileRecordDirectory } from '../../../apps/mobile/src/features/masters/MobileRecordDirectory';
+import { DesktopRecordDirectory } from '../../../apps/desktop/src/features/masters/DesktopRecordDirectory';
+import { WebRecordDirectory } from '../../../apps/web/features/masters/WebRecordDirectory';
 import { isElectronAppShell, isMobileAppShell } from '../../lib/mobileAppShell';
-import type { BillingDocumentRow, BillingDocumentAction } from '../../../packages/design/billingDocuments';
+import type { DirectoryRecord } from '../../../packages/design/recordDirectory';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   FileText,
   Plus,
   Pencil,
-  ArrowLeft,
   Send,
   MessageCircle,
   Check,
@@ -36,8 +35,6 @@ import {
   formControlClass,
   LineItemCard,
   type LineItemCardField,
-  MobilePillTabs,
-  MobileFab,
   BillLineUnitLabel,
 } from '../../components/ui';
 import { useEscapeKey } from '../../lib/useEscapeKey';
@@ -119,10 +116,50 @@ export function QuotationsView({
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Quotation | null>(null);
+  const [quoteSearch, setQuoteSearch] = useState('');
+  const [itemSearch, setItemSearch] = useState('');
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailBusy, setDetailBusy] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const detailRequest = useRef(0);
+  useEffect(
+    () => () => {
+      detailRequest.current += 1;
+    },
+    [],
+  );
+  const closeDetail = () => {
+    if (detailBusy) return;
+    detailRequest.current += 1;
+    setSelectedId(null);
+    setSelected(null);
+    setItemSearch('');
+  };
+  const openDetail = (quote: Pick<Quotation, 'id'>) => {
+    const request = ++detailRequest.current;
+    setSelectedId(quote.id);
+    setSelected(null);
+    setDetailError(null);
+    setDetailLoading(true);
+    fetchApi<Quotation>(`/quotations/${quote.id}`)
+      .then(value => {
+        if (request === detailRequest.current) setSelected(value);
+      })
+      .catch(error => {
+        if (request === detailRequest.current)
+          setDetailError(error instanceof Error ? error.message : 'Unable to load quotation');
+      })
+      .finally(() => {
+        if (request === detailRequest.current) setDetailLoading(false);
+      });
+  };
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<'all' | 'Draft' | 'Sent' | 'Accepted' | 'Converted'>('all');
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'Draft' | 'Sent' | 'Accepted' | 'Rejected' | 'Expired' | 'Converted'
+  >('all');
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const [partialConvert, setPartialConvert] = useState<{
     quote: Quotation;
@@ -203,8 +240,7 @@ export function QuotationsView({
       return true;
     }
     if (selectedId) {
-      setSelectedId(null);
-      setSelected(null);
+      closeDetail();
       return true;
     }
     return false;
@@ -664,21 +700,27 @@ export function QuotationsView({
   };
 
   const handleStatusChange = async (q: Quotation, status: string) => {
+    if (detailBusy) return;
+    setDetailBusy(true);
     try {
       await fetchApi(`/quotations/${q.id}/status`, { method: 'PUT', body: JSON.stringify({ status }) });
       load();
-      if (selected) setSelected({ ...selected, status });
+      setSelected(current => (current?.id === q.id ? { ...current, status } : current));
       toast(`Status updated to ${status}`, 'success');
     } catch (err) {
       toast((err as Error).message, 'error');
       void reportActionFailed('quote.status', err, { status, quotationNumber: q.quotationNumber });
+    } finally {
+      setDetailBusy(false);
     }
   };
 
   const handleDelete = async (q: Quotation) => {
-    if (!(await confirm({ message: `Delete ${q.quotationNumber}? This cannot be undone.`, confirmLabel: 'Delete' })))
-      return;
+    if (detailBusy) return;
+    setDetailBusy(true);
     try {
+      if (!(await confirm({ message: `Delete ${q.quotationNumber}? This cannot be undone.`, confirmLabel: 'Delete' })))
+        return;
       await fetchApi(`/quotations/${q.id}`, { method: 'DELETE' });
       load();
       setSelectedId(null);
@@ -686,6 +728,8 @@ export function QuotationsView({
       toast('Deleted', 'success');
     } catch (err) {
       toast((err as Error).message, 'error');
+    } finally {
+      setDetailBusy(false);
     }
   };
 
@@ -733,339 +777,265 @@ export function QuotationsView({
   );
   const filtered = statusFilter === 'all' ? quotations : quotations.filter(q => q.status === statusFilter);
 
-  const QuotationList = isMobileAppShell()
-    ? MobileBillingDocumentList
+  const Directory = isMobileAppShell()
+    ? MobileRecordDirectory
     : isElectronAppShell()
-      ? DesktopBillingDocumentList
-      : WebBillingDocumentList;
-  const documentRows: BillingDocumentRow[] = filtered.map(q => {
-    const actions: BillingDocumentAction[] = [
-      {
-        id: 'print',
-        label: offlinePdf ? t('common.downloadPdf') : 'Print quotation',
-        icon: offlinePdf ? <Download size={16} /> : <Printer size={16} />,
-        primary: true,
-        onSelect: () => void printQuotation(q),
-      },
-    ];
-    if (q.status === 'Draft')
-      actions.push({
-        id: 'edit',
-        label: 'Edit draft quotation',
-        icon: <Pencil size={16} />,
-        primary: true,
-        onSelect: () => void openEditDraft(q),
-      });
-    actions.push({
-      id: 'whatsapp',
-      label: 'Share quotation on WhatsApp',
-      icon: <MessageCircle size={16} />,
-      disabled: whatsappBusyId === q.id,
-      onSelect: () => void shareQuotationWhatsApp(q),
-    });
-    return {
+      ? DesktopRecordDirectory
+      : WebRecordDirectory;
+  const money = (value: number) => `₹${value.toLocaleString('en-IN')}`;
+  const directoryRows: DirectoryRecord[] = filtered
+    .filter(q =>
+      [q.quotationNumber, q.customerName, q.vendorName]
+        .join(' ')
+        .toLowerCase()
+        .includes(quoteSearch.trim().toLowerCase()),
+    )
+    .map(q => ({
       id: q.id,
-      number: q.quotationNumber,
-      party: q.customerName || q.vendorName || 'No customer',
-      date: formatDate(q.quotationDate),
-      dueDate: q.validUntil ? formatDate(q.validUntil) : undefined,
-      total: `₹${q.total.toLocaleString('en-IN')}`,
-      balance: '',
-      showBalance: false,
-      overdue: false,
-      detail: `${q.items.length} item${q.items.length === 1 ? '' : 's'}`,
-      status: statusBadge(q.status),
-      actions,
-      onOpen: () => {
-        setSelectedId(q.id);
-        fetchApi<Quotation>(`/quotations/${q.id}`)
-          .then(setSelected)
-          .catch(err => toast(err.message, 'error'));
+      name: q.quotationNumber,
+      summary: q.customerName || q.vendorName || 'No customer',
+      fields: {
+        party: q.customerName || q.vendorName || 'No customer',
+        date: formatDate(q.quotationDate),
+        validity: q.validUntil ? formatDate(q.validUntil) : '—',
+        total: money(q.total),
+        status: statusBadge(q.status),
+        items: q.items.length,
       },
-    };
-  });
-
-  const detailPane =
-    selectedId && selected ? (
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 bg-gray-50 border-b border-gray-100 flex items-center justify-between flex-wrap gap-3">
-            <div className="flex items-center gap-3 flex-wrap">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedId(null);
-                  setSelected(null);
-                }}
-                className="p-2 hover:bg-gray-200 rounded-lg"
-              >
-                <ArrowLeft size={20} className="text-gray-600" />
-              </button>
-              <h3 className="font-bold text-lg">{selected.quotationNumber}</h3>
-              {statusBadge(selected.status)}
-              {selected.status === 'Draft' && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => openEditDraft(selected)}
-                    className="flex items-center gap-1 px-3 py-1.5 text-sm font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg"
-                  >
-                    Edit Draft
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleStatusChange(selected, 'Sent')}
-                    className="flex items-center gap-1 px-3 py-1.5 text-sm font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg"
-                  >
-                    <Send size={14} /> Mark Sent
-                  </button>
-                </>
-              )}
-              {selected.status === 'Sent' && (
+      actions: [
+        { label: 'View', icon: FileText, onClick: () => openDetail(q) },
+        {
+          label: offlinePdf ? t('common.downloadPdf') : 'Print',
+          icon: offlinePdf ? Download : Printer,
+          onClick: () => void printQuotation(q),
+        },
+        ...(q.status === 'Draft' ? [{ label: 'Edit draft', icon: Pencil, onClick: () => void openEditDraft(q) }] : []),
+        {
+          label: 'WhatsApp',
+          icon: MessageCircle,
+          disabled: !!whatsappBusyId,
+          onClick: () => void shareQuotationWhatsApp(q),
+        },
+      ],
+    }));
+  const detailPane = selectedId ? (
+    <Directory
+      title={selected?.quotationNumber || 'Quotation details'}
+      subtitle={
+        selected
+          ? `${selected.customerName || selected.vendorName || 'No customer'} · ${selected.status}`
+          : 'Items, validity and conversion history'
+      }
+      backLabel="Back to quotations"
+      onBack={closeDetail}
+      search={itemSearch}
+      onSearch={setItemSearch}
+      searchLabel="Search quotation items"
+      searchPlaceholder="Product…"
+      loading={detailLoading}
+      emptyTitle={detailError ? 'Unable to load quotation' : 'No matching items'}
+      rows={(selected?.items || [])
+        .map((item, index) => ({
+          id: String(index),
+          name: item.productName,
+          summary: `Line ${index + 1}`,
+          fields: {
+            quantity: `${formatBillQty(Number(item.quantity) || 0)}${item.unit ? ` ${item.unit}` : ''}`,
+            price: money(item.price),
+            discount: `${item.discountPercent}%`,
+            net: money(item.lineNet),
+            gst: money(item.lineGst),
+            total: money(item.lineTotal),
+            converted: Number(item.convertedQty) || 0,
+            remaining: item.quantity - (Number(item.convertedQty) || 0),
+          },
+          actions: [],
+        }))
+        .filter(item => item.name.toLowerCase().includes(itemSearch.trim().toLowerCase()))}
+      columns={[
+        { key: 'quantity', label: 'Quantity' },
+        { key: 'price', label: 'Unit price' },
+        { key: 'discount', label: 'Discount' },
+        { key: 'net', label: 'Net' },
+        { key: 'gst', label: 'GST' },
+        { key: 'total', label: 'Total' },
+        { key: 'converted', label: 'Converted' },
+        { key: 'remaining', label: 'Remaining' },
+      ]}
+      filters={
+        <>
+          {detailError && (
+            <div className="business-sheet business-empty" role="alert">
+              <p>{detailError}</p>
+              <div className="business-actions">
                 <button
                   type="button"
-                  onClick={() => handleStatusChange(selected, 'Accepted')}
-                  className="flex items-center gap-1 px-3 py-1.5 text-sm font-bold text-emerald-600 bg-emerald-50 hover:bg-emerald-100 rounded-lg"
+                  onClick={() => {
+                    if (selectedId) openDetail({ id: selectedId });
+                  }}
                 >
-                  <Check size={14} /> Accepted
+                  Retry loading quotation
                 </button>
+              </div>
+            </div>
+          )}
+          {selected && (
+            <dl className="business-sheet record-summary">
+              <div>
+                <dt>Issued</dt>
+                <dd>{formatDate(selected.quotationDate)}</dd>
+              </div>
+              <div>
+                <dt>Valid until</dt>
+                <dd>{selected.validUntil ? formatDate(selected.validUntil) : '—'}</dd>
+              </div>
+              <div>
+                <dt>Subtotal</dt>
+                <dd>{money(selected.subtotal)}</dd>
+              </div>
+              <div>
+                <dt>GST</dt>
+                <dd>{money(selected.gstAmount)}</dd>
+              </div>
+              <div>
+                <dt>Total</dt>
+                <dd>{money(selected.total)}</dd>
+              </div>
+              {selected.customerPhone && (
+                <div>
+                  <dt>Phone</dt>
+                  <dd>{selected.customerPhone}</dd>
+                </div>
               )}
-              {(selected.status === 'Draft' || selected.status === 'Sent' || selected.status === 'Accepted') && (
-                <button
-                  type="button"
-                  onClick={() => openConvert(selected)}
-                  className="flex items-center gap-1 px-3 py-1.5 text-sm font-bold text-purple-600 bg-purple-50 hover:bg-purple-100 rounded-lg"
-                >
-                  <ArrowRight size={14} /> {convertLabel}
+              {selected.vendorName && (
+                <div>
+                  <dt>{partyLabel}</dt>
+                  <dd>{selected.vendorName}</dd>
+                </div>
+              )}
+              {selected.notes && (
+                <div>
+                  <dt>Notes</dt>
+                  <dd className="whitespace-pre-wrap">{selected.notes}</dd>
+                </div>
+              )}
+              {selected.convertedBatchId && (
+                <div>
+                  <dt>Distribution batch</dt>
+                  <dd>{selected.convertedBatchId}</dd>
+                </div>
+              )}
+            </dl>
+          )}
+        </>
+      }
+      tools={
+        selected && (
+          <>
+            {selected.status === 'Draft' && (
+              <>
+                <button type="button" disabled={detailBusy} onClick={() => openEditDraft(selected)}>
+                  <Pencil size={16} />
+                  Edit draft
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => printQuotation(selected)}
-                className="flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg"
-              >
-                {offlinePdf ? (
-                  <>
-                    <Download size={14} /> {t('common.downloadPdf')}
-                  </>
-                ) : (
-                  <>
-                    <Printer size={14} /> Print / PDF
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                disabled={whatsappBusyId === selected.id}
-                onClick={() => void shareQuotationWhatsApp(selected)}
-                className="flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-green-600 hover:bg-green-50 rounded-lg disabled:opacity-60"
-                title="Share on WhatsApp"
-                aria-label="Share quotation on WhatsApp"
-              >
-                <MessageCircle size={14} /> {whatsappBusyId === selected.id ? 'Preparing…' : 'WhatsApp'}
-              </button>
-              {(selected.status === 'Draft' || selected.status === 'Rejected') && (
-                <button
-                  type="button"
-                  onClick={() => handleDelete(selected)}
-                  className="flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-rose-600 hover:bg-rose-50 rounded-lg"
-                >
-                  <Trash2 size={14} /> Delete
+                <button type="button" disabled={detailBusy} onClick={() => handleStatusChange(selected, 'Sent')}>
+                  <Send size={16} />
+                  Mark sent
                 </button>
-              )}
-            </div>
-            <div className="text-right">
-              <span className="text-sm text-gray-600">Date: {formatDate(selected.quotationDate)}</span>
-              {selected.validUntil && (
-                <span className="text-sm text-gray-500 ml-2">Valid until: {formatDate(selected.validUntil)}</span>
-              )}
-            </div>
-          </div>
-          <div className="p-6">
-            {selected.customerName && (
-              <p className="text-sm text-gray-600 mb-1">
-                To: <strong>{selected.customerName}</strong> {selected.customerPhone && `• ${selected.customerPhone}`}
-              </p>
+              </>
             )}
-            {selected.vendorName && (
-              <p className="text-sm text-gray-600 mb-4">
-                {partyLabel}: <strong>{selected.vendorName}</strong>
-              </p>
+            {selected.status === 'Sent' && (
+              <button type="button" disabled={detailBusy} onClick={() => handleStatusChange(selected, 'Accepted')}>
+                <Check size={16} />
+                Accept
+              </button>
             )}
-            <div className="overflow-x-auto -mx-1 mb-4">
-              <table className="w-full text-sm min-w-[560px]">
-                <thead>
-                  <tr className="border-b border-gray-200 text-xs font-bold text-gray-400 uppercase">
-                    <th className="py-2 text-left">Product</th>
-                    <th className="py-2 text-right">Qty</th>
-                    <th className="py-2 text-right">Price</th>
-                    <th className="py-2 text-right">Disc%</th>
-                    <th className="py-2 text-right">Net</th>
-                    <th className="py-2 text-right">GST</th>
-                    <th className="py-2 text-right">Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {selected.items.map((item, i) => {
-                    const converted = Number(item.convertedQty) || 0;
-                    const remaining = item.quantity - converted;
-                    return (
-                      <tr key={i}>
-                        <td className="py-2">
-                          {item.productName}
-                          {converted > 0 && (
-                            <span className="block text-xs text-gray-400">
-                              Converted {converted} · Remaining {remaining}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-2 text-right">
-                          {formatBillQty(Number(item.quantity) || 0)}
-                          {item.unit ? ` ${item.unit}` : ''}
-                        </td>
-                        <td className="py-2 text-right">₹{item.price.toLocaleString('en-IN')}</td>
-                        <td className="py-2 text-right">{item.discountPercent}%</td>
-                        <td className="py-2 text-right">₹{item.lineNet.toLocaleString('en-IN')}</td>
-                        <td className="py-2 text-right">₹{item.lineGst.toLocaleString('en-IN')}</td>
-                        <td className="py-2 text-right font-bold">₹{item.lineTotal.toLocaleString('en-IN')}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t-2 border-gray-300 font-bold">
-                    <td colSpan={4}>Total</td>
-                    <td className="py-2 text-right">₹{selected.subtotal.toLocaleString('en-IN')}</td>
-                    <td className="py-2 text-right">₹{selected.gstAmount.toLocaleString('en-IN')}</td>
-                    <td className="py-2 text-right text-brand">₹{selected.total.toLocaleString('en-IN')}</td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-            {selected.notes && <p className="text-sm text-gray-500 italic">Notes: {selected.notes}</p>}
-            {selected.convertedBatchId && (
-              <p className="text-sm text-purple-600 font-medium mt-2">
-                Converted to distribution: {selected.convertedBatchId}
-              </p>
-            )}
-            {/* Cap / phone: Print + WhatsApp always visible (header can wrap with status actions) */}
-            <div className="sm:hidden flex gap-2 mt-4 pt-3 border-t border-gray-100">
+            {['Draft', 'Sent', 'Accepted'].includes(selected.status) && (
               <button
                 type="button"
-                onClick={() => void printQuotation(selected)}
-                className="flex-1 py-2.5 bg-brand text-white rounded-xl font-bold flex items-center justify-center gap-2"
+                className="business-primary"
+                disabled={detailBusy}
+                onClick={() => openConvert(selected)}
               >
-                {offlinePdf ? <Download size={16} /> : <Printer size={16} />}
-                {offlinePdf ? t('common.downloadPdf') : 'Print'}
+                <ArrowRight size={16} />
+                {convertLabel}
               </button>
-              <button
-                type="button"
-                disabled={whatsappBusyId === selected.id}
-                onClick={() => void shareQuotationWhatsApp(selected)}
-                className="px-4 py-2.5 border border-green-200 text-green-700 rounded-xl font-medium text-sm inline-flex items-center gap-1.5 disabled:opacity-50"
-                title="Share on WhatsApp"
-                aria-label="Share quotation on WhatsApp"
-              >
-                <MessageCircle size={16} />
-                {whatsappBusyId === selected.id ? 'Preparing…' : 'WhatsApp'}
+            )}
+            <button type="button" onClick={() => void printQuotation(selected)}>
+              {offlinePdf ? <Download size={16} /> : <Printer size={16} />}
+              {offlinePdf ? t('common.downloadPdf') : 'Print / PDF'}
+            </button>
+            <button type="button" disabled={!!whatsappBusyId} onClick={() => void shareQuotationWhatsApp(selected)}>
+              <MessageCircle size={16} />
+              {whatsappBusyId === selected.id ? 'Preparing…' : 'WhatsApp'}
+            </button>
+            {['Draft', 'Rejected'].includes(selected.status) && (
+              <button type="button" disabled={detailBusy} onClick={() => handleDelete(selected)}>
+                <Trash2 size={16} />
+                Delete
               </button>
-            </div>
-          </div>
-        </div>
-      </motion.div>
-    ) : null;
-
+            )}
+          </>
+        )
+      }
+    />
+  ) : null;
   const listPane = (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-2 sm:space-y-6 pb-14 sm:pb-0">
-      <div className="hidden sm:flex items-center justify-between flex-wrap gap-4">
-        <div>
-          <h2 className="text-xl font-bold flex items-center gap-2">
-            <FileText size={22} /> Quotations
-          </h2>
-          <p className="text-sm text-gray-500">Create quotes, share with customers, convert to distribution</p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setCsvImportOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 border border-gray-200 text-gray-600 rounded-xl text-sm font-bold hover:bg-gray-50"
-          >
-            <Upload size={16} /> Import
-          </button>
-          <button
-            type="button"
-            onClick={openCreate}
-            className="flex items-center gap-2 px-4 py-2 bg-brand text-white rounded-xl text-sm font-bold"
-          >
-            <Plus size={16} /> New Quotation
-          </button>
-        </div>
-      </div>
-
-      {/* Phone: status pills + Import on one row */}
-      <div className="sm:hidden flex items-center gap-2">
-        <MobilePillTabs
-          className="min-w-0 flex-1"
-          items={(['all', 'Draft', 'Sent', 'Accepted', 'Converted'] as const).map(s => ({
-            id: s,
-            label:
-              s === 'all'
+    <Directory
+      title="Quotations"
+      subtitle="Prepare quotes, share with customers and follow conversions."
+      search={quoteSearch}
+      onSearch={setQuoteSearch}
+      loading={loading}
+      emptyTitle={quotations.length === 0 ? t('quotations.noQuotationsYet') : t('quotations.noMatching')}
+      rows={directoryRows}
+      columns={[
+        { key: 'party', label: 'Customer' },
+        { key: 'date', label: 'Issued' },
+        { key: 'validity', label: 'Valid until' },
+        { key: 'total', label: 'Total' },
+        { key: 'status', label: 'Status' },
+        { key: 'items', label: 'Items' },
+      ]}
+      filters={
+        <div className="business-actions record-scope-tabs" role="group" aria-label="Quotation status">
+          {(['all', 'Draft', 'Sent', 'Accepted', 'Rejected', 'Expired', 'Converted'] as const).map(status => (
+            <button
+              type="button"
+              key={status}
+              className={statusFilter === status ? 'business-primary' : ''}
+              aria-pressed={statusFilter === status}
+              onClick={() => setStatusFilter(status)}
+            >
+              {status === 'all'
                 ? t('common.all')
-                : s === 'Draft'
+                : status === 'Draft'
                   ? t('common.draft')
-                  : s === 'Sent'
+                  : status === 'Sent'
                     ? t('common.sent')
-                    : s === 'Accepted'
+                    : status === 'Accepted'
                       ? t('common.accepted')
-                      : t('common.converted'),
-          }))}
-          value={statusFilter}
-          onChange={id => setStatusFilter(id as typeof statusFilter)}
-        />
-        <button
-          type="button"
-          onClick={() => setCsvImportOpen(true)}
-          className="dg-compact shrink-0 inline-flex items-center gap-1 h-8 min-h-8 max-h-8 !min-h-8 px-2.5 rounded-full border border-gray-200 bg-white text-gray-600 text-[11px] font-bold"
-          title="Import quotations"
-        >
-          <Upload size={12} /> Import
-        </button>
-      </div>
-
-      {/* Desktop filters */}
-      <div className="hidden sm:flex gap-2 flex-wrap">
-        {(['all', 'Draft', 'Sent', 'Accepted', 'Converted'] as const).map(s => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => setStatusFilter(s)}
-            className={cn(
-              'px-4 py-2 rounded-xl text-sm font-bold transition-all',
-              statusFilter === s ? 'bg-brand text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200',
-            )}
-          >
-            {s === 'all'
-              ? t('common.all')
-              : s === 'Draft'
-                ? t('common.draft')
-                : s === 'Sent'
-                  ? t('common.sent')
-                  : s === 'Accepted'
-                    ? t('common.accepted')
-                    : t('common.converted')}
+                      : status === 'Converted'
+                        ? t('common.converted')
+                        : status}{' '}
+              ({status === 'all' ? quotations.length : quotations.filter(q => q.status === status).length})
+            </button>
+          ))}
+        </div>
+      }
+      tools={
+        <>
+          <button type="button" onClick={() => setCsvImportOpen(true)}>
+            <Upload size={16} />
+            Import
           </button>
-        ))}
-      </div>
-
-      <QuotationList
-        rows={documentRows}
-        kind="quotation"
-        emptyTitle={quotations.length === 0 ? t('quotations.noQuotationsYet') : t('quotations.noMatching')}
-        emptyDescription="Create a quotation or adjust the status filter to find an existing one."
-      />
-
-      <MobileFab label={t('quotations.newQuote')} onClick={openCreate} />
-    </motion.div>
+          <button type="button" className="business-primary" onClick={openCreate}>
+            <Plus size={16} />
+            New quotation
+          </button>
+        </>
+      }
+    />
   );
 
   return (

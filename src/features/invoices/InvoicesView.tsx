@@ -1,3 +1,6 @@
+import { WebInvoiceEditor } from '../../../apps/web/features/billing/WebInvoiceEditor';
+import { DesktopInvoiceEditor } from '../../../apps/desktop/src/features/billing/DesktopInvoiceEditor';
+import { MobileInvoiceEditor } from '../../../apps/mobile/src/features/billing/MobileInvoiceEditor';
 import { WebInvoiceControls } from '../../../apps/web/features/billing/WebInvoiceControls';
 import { DesktopInvoiceControls } from '../../../apps/desktop/src/features/billing/DesktopInvoiceControls';
 import { MobileInvoiceControls } from '../../../apps/mobile/src/features/billing/MobileInvoiceControls';
@@ -37,7 +40,6 @@ import {
   FormGrid,
   FormField,
   formControlClass,
-  MobileStepper,
   LineItemCard,
   type LineItemCardField,
   QuickAddProductModal,
@@ -1522,7 +1524,9 @@ export function CreateInvoiceModal({
   });
   /** Phone stepper only; desktop shows all sections. */
   const [step, setStep] = useState(0);
-  const INVOICE_STEPS = ['Party', 'Items', 'Review'];
+  const nativeMobileEditor = isMobileAppShell();
+  const desktopEditor = isElectronAppShell();
+  const Editor = nativeMobileEditor ? MobileInvoiceEditor : desktopEditor ? DesktopInvoiceEditor : WebInvoiceEditor;
   const resolveTokenRef = useRef<Record<number, number>>({});
 
   const pricingVendorId = partyKey.startsWith('vendor:') ? partyKey.slice('vendor:'.length) : null;
@@ -1803,6 +1807,7 @@ export function CreateInvoiceModal({
   };
 
   const handleSubmit = async (status: 'draft' | 'sent') => {
+    if (submitting) return;
     if (!form.customerName.trim()) {
       toast('Customer name is required', 'error');
       setStep(0);
@@ -2169,6 +2174,362 @@ export function CreateInvoiceModal({
     </div>
   );
 
+  const partyFields = (
+    <>
+      <FormSection title={t('masters.customer')} description="Type a name — pick a match or leave as custom">
+        <FormGrid>
+          <FormField
+            htmlFor={`${lineFieldPrefix}-customer`}
+            label={t('invoices.customerName')}
+            required
+            className="sm:col-span-2"
+          >
+            <SearchSelect
+              id={`${lineFieldPrefix}-customer`}
+              allowCustom
+              value={partyKey}
+              onChange={selectParty}
+              inputValue={form.customerName}
+              onInputChange={text =>
+                setForm(f => ({
+                  ...f,
+                  customerName: text,
+                  customerEmail:
+                    text.trim().toLowerCase() === f.customerName.trim().toLowerCase() ? f.customerEmail : '',
+                }))
+              }
+              placeholder={isService ? 'Type client name…' : 'Type customer or vendor name…'}
+              emptyHint={
+                parties.length === 0
+                  ? `No ${isService ? 'clients' : 'parties'} yet — type a name, or add in Masters`
+                  : undefined
+              }
+              customLabel={isService ? 'client' : 'customer'}
+              options={parties.map(p => ({
+                value: p.key,
+                label: p.name,
+                sublabel: p.phone || undefined,
+              }))}
+              className="w-full [&_input]:min-h-11 [&_input]:rounded-xl [&_input]:px-3 [&_input]:sm:px-4 [&_button]:min-h-11 [&_button]:rounded-xl"
+            />
+          </FormField>
+          <FormField label="GSTIN">
+            <input
+              value={form.customerGstin}
+              onChange={e => setForm({ ...form, customerGstin: e.target.value.toUpperCase() })}
+              maxLength={15}
+              className={cn(formControlClass, 'font-mono')}
+              placeholder="Optional"
+            />
+          </FormField>
+          <FormField label={t('common.address')} className="sm:col-span-2">
+            <input
+              value={form.customerAddress}
+              onChange={e => setForm({ ...form, customerAddress: e.target.value })}
+              className={formControlClass}
+              placeholder="Street, City, State"
+            />
+          </FormField>
+          <FormField label={t('common.phone')}>
+            <input
+              type="tel"
+              value={form.customerPhone}
+              onChange={e => setForm({ ...form, customerPhone: e.target.value })}
+              className={formControlClass}
+              placeholder="Optional"
+            />
+          </FormField>
+          <FormField label="Email">
+            <input
+              type="email"
+              value={form.customerEmail}
+              onChange={e => setForm({ ...form, customerEmail: e.target.value })}
+              className={formControlClass}
+              placeholder="Optional"
+            />
+          </FormField>
+          <FormField label={t('invoices.invoiceDate')} required>
+            <input
+              type="date"
+              value={form.invoiceDate}
+              onChange={e => setForm({ ...form, invoiceDate: e.target.value })}
+              className={formControlClass}
+              required
+            />
+          </FormField>
+          <FormField label="Due date">
+            <input
+              type="date"
+              min={form.invoiceDate || undefined}
+              value={form.dueDate}
+              onChange={e => setForm({ ...form, dueDate: e.target.value })}
+              className={formControlClass}
+            />
+            <span className="mt-1 block text-[11px] text-gray-400">Leave blank to use the party’s credit terms.</span>
+          </FormField>
+        </FormGrid>
+      </FormSection>
+    </>
+  );
+  const itemFields = (
+    <>
+      <FormSection
+        title={t('invoices.lineItems')}
+        description={
+          serviceProductUx
+            ? 'Pick from Price List (Catalog / Clients rates), or type a custom line'
+            : 'Pick from Masters / Price List, or choose Custom'
+        }
+      >
+        {/* Mobile cards */}
+        <div className="sm:hidden space-y-3">
+          {rows.map((row, idx) => {
+            const taxable = lineTaxable(row.qty, row.rate, row.discountPercent);
+            const tax = Math.round(((taxable * (row.gstPercent || 0)) / 100) * 100) / 100;
+            return (
+              <div key={idx}>
+                <LineItemCard
+                  index={idx}
+                  title={row.description || `Item ${idx + 1}`}
+                  amountLabel={taxable + tax > 0 ? `₹${(taxable + tax).toLocaleString('en-IN')}` : undefined}
+                  canRemove={rows.length > 1}
+                  onRemove={() => setRows(rows.filter((_, i) => i !== idx))}
+                  fields={renderLineItemFields(row, idx)}
+                />
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Desktop table — wide item column so long service names stay readable */}
+        <div className="hidden sm:block border border-gray-200 rounded-xl overflow-hidden overflow-x-auto">
+          <table className="w-full text-sm min-w-[960px] table-fixed">
+            <thead className="bg-gray-50">
+              <tr className="text-xs font-bold text-gray-400 uppercase">
+                <th className="px-3 py-2 text-left w-[44%]">Item</th>
+                {gstBilling && <th className="px-3 py-2 w-[9%]">HSN/SAC</th>}
+                <th className="px-3 py-2 w-[7%]">Qty</th>
+                <th className="px-3 py-2 w-[8%]">Unit</th>
+                <th className="px-3 py-2 w-[11%]">Rate</th>
+                <th className="px-3 py-2 w-[7%]">Disc%</th>
+                {gstBilling && <th className="px-3 py-2 w-[8%]">GST%</th>}
+                <th className="px-3 py-2 w-[12%] text-right">Total</th>
+                <th className="px-3 py-2 w-10"></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {rows.map((row, idx) => {
+                const taxable = lineTaxable(row.qty, row.rate, row.discountPercent);
+                const tax = Math.round(((taxable * (row.gstPercent || 0)) / 100) * 100) / 100;
+                const catalogPrice =
+                  row.productId && products.find(p => p.id === row.productId)
+                    ? resolveCatalogPrice(
+                        products.find(p => p.id === row.productId)!,
+                        priceRules,
+                        pricingVendorId,
+                        row.qty || 1,
+                      )
+                    : null;
+                return (
+                  <tr key={idx}>
+                    <td className="px-3 py-2 space-y-1.5 align-top w-[44%] min-w-0">
+                      <select
+                        value={row.productId}
+                        onChange={e => applyCatalogItem(idx, e.target.value)}
+                        title={
+                          row.productId
+                            ? products.find(p => p.id === row.productId)?.name || row.description
+                            : 'Custom item'
+                        }
+                        className="w-full min-w-0 px-2 py-1.5 border border-gray-200 rounded-lg text-sm bg-white"
+                      >
+                        <option value="">Custom item</option>
+                        {productSelectOptions(row.qty || 1)}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => setQuickAdd({ idx, name: row.description })}
+                        className="text-[11px] font-bold text-brand"
+                      >
+                        + Add new product
+                      </button>
+                      {(!serviceProductUx || !row.productId) && (
+                        <input
+                          value={row.description}
+                          onChange={e =>
+                            setRows(rows.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))
+                          }
+                          title={row.description}
+                          className="w-full min-w-0 px-2 py-1.5 border border-gray-200 rounded-lg text-sm"
+                          placeholder={serviceProductUx ? 'Type custom service' : 'Type custom service or item'}
+                        />
+                      )}
+                      {catalogPrice != null && row.rate !== catalogPrice && (
+                        <p className="text-[10px] text-amber-600">
+                          Rate edited from price list ₹{catalogPrice.toLocaleString('en-IN')}
+                        </p>
+                      )}
+                    </td>
+                    {gstBilling && (
+                      <td className="px-3 py-2">
+                        <input
+                          value={row.hsnSac}
+                          onChange={e => {
+                            const v = e.target.value;
+                            const hint = suggestHsnRate(v);
+                            setRows(
+                              rows.map((r, i) =>
+                                i === idx
+                                  ? {
+                                      ...r,
+                                      hsnSac: v,
+                                      ...(hint && r.gstPercent === 18 ? { gstPercent: hint.rate } : {}),
+                                    }
+                                  : r,
+                              ),
+                            );
+                          }}
+                          className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm font-mono"
+                          placeholder="9983"
+                        />
+                      </td>
+                    )}
+                    <td className="px-3 py-2">
+                      <input
+                        type="number"
+                        min={0.001}
+                        step="any"
+                        value={row.qty || ''}
+                        onChange={e => updateRowQty(idx, parseBillQty(e.target.value, 0))}
+                        className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                      />
+                    </td>
+                    <td className="px-3 py-2">
+                      <BillLineUnitLabel unit={normalizeLineUnit(row.unit, defaultBillUnit(billUnits))} />
+                    </td>
+                    <td className="px-3 py-2">
+                      <input
+                        type="number"
+                        min={0}
+                        value={row.rate || ''}
+                        disabled={!editingInvoice && !!row.productId}
+                        title={!editingInvoice && row.productId ? 'Rate comes from the product' : undefined}
+                        onChange={e => {
+                          if (!editingInvoice && row.productId) return;
+                          const rate = parseFloat(e.target.value) || 0;
+                          setRows(rows.map((r, i) => (i === idx ? { ...r, rate } : r)));
+                        }}
+                        className={cn(
+                          'w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center',
+                          !editingInvoice && row.productId && 'bg-gray-50 text-gray-600 cursor-not-allowed',
+                        )}
+                      />
+                    </td>
+                    <td className="px-3 py-2">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={row.discountPercent || ''}
+                        onChange={e =>
+                          setRows(
+                            rows.map((r, i) =>
+                              i === idx
+                                ? {
+                                    ...r,
+                                    discountPercent: Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)),
+                                  }
+                                : r,
+                            ),
+                          )
+                        }
+                        className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                        placeholder="0"
+                      />
+                    </td>
+                    {gstBilling && (
+                      <td className="px-3 py-2">
+                        <input
+                          type="number"
+                          min={0}
+                          max={40}
+                          value={row.gstPercent}
+                          onChange={e =>
+                            setRows(
+                              rows.map((r, i) => (i === idx ? { ...r, gstPercent: parseInt(e.target.value) || 0 } : r)),
+                            )
+                          }
+                          className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                        />
+                      </td>
+                    )}
+                    <td className="px-3 py-2 text-right text-sm font-medium">
+                      {taxable + tax > 0 ? `₹${(taxable + tax).toLocaleString('en-IN')}` : '—'}
+                    </td>
+                    <td className="px-3 py-2">
+                      {rows.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setRows(rows.filter((_, i) => i !== idx))}
+                          className="text-rose-400 hover:text-rose-600 min-h-9 min-w-9"
+                          aria-label="Remove line"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setRows([...rows, emptyRow(gstBilling, defaultBillUnit(billUnits))])}
+          className="text-sm font-bold text-brand min-h-11 inline-flex items-center"
+        >
+          + Add Line
+        </button>
+        <div>{totalsBar}</div>
+      </FormSection>
+    </>
+  );
+  const reviewFields = (
+    <>
+      <div className="space-y-2 text-sm">
+        <p className="font-medium text-gray-800">{form.customerName || '—'}</p>
+        <p className="text-xs text-gray-500">
+          {rows.filter(r => r.description.trim()).length} item(s) · Invoice date {form.invoiceDate || '—'}
+        </p>
+      </div>
+      {totalsBar}
+      {/* Offline: Notes / payment terms / bank / T&C are set in Settings → Bill Customization */}
+      {!serviceProductUx && (
+        <FormGrid>
+          <FormField label="Notes">
+            <textarea
+              value={form.notes}
+              onChange={e => setForm({ ...form, notes: e.target.value })}
+              rows={3}
+              className={cn(formControlClass, 'min-h-[5rem]')}
+              placeholder="Payment terms, bank details..."
+            />
+          </FormField>
+          <FormField label="Terms & Conditions">
+            <textarea
+              value={form.terms}
+              onChange={e => setForm({ ...form, terms: e.target.value })}
+              rows={3}
+              className={cn(formControlClass, 'min-h-[5rem]')}
+              placeholder="E&OE, goods once sold..."
+            />
+          </FormField>
+        </FormGrid>
+      )}
+    </>
+  );
   const footer = createdInvoice ? (
     <ModalActions>
       <ModalActionButton variant="ghost" onClick={finishCreated}>
@@ -2181,19 +2542,19 @@ export function CreateInvoiceModal({
   ) : (
     <>
       {/* Phone stepper actions */}
-      <div className="sm:hidden">
+      <div className={nativeMobileEditor ? '' : desktopEditor ? 'hidden' : 'sm:hidden'}>
         <ModalActions>
           {step === 0 ? (
-            <ModalActionButton variant="ghost" onClick={onClose}>
+            <ModalActionButton variant="ghost" disabled={submitting} onClick={onClose}>
               {t('common.cancel')}
             </ModalActionButton>
           ) : (
-            <ModalActionButton variant="ghost" onClick={() => setStep(s => Math.max(0, s - 1))}>
+            <ModalActionButton variant="ghost" disabled={submitting} onClick={() => setStep(s => Math.max(0, s - 1))}>
               {t('common.back')}
             </ModalActionButton>
           )}
           {step < 2 ? (
-            <ModalActionButton variant="primary" onClick={goNext}>
+            <ModalActionButton variant="primary" disabled={submitting} onClick={goNext}>
               {t('common.next')}
             </ModalActionButton>
           ) : editingInvoice ? (
@@ -2213,9 +2574,9 @@ export function CreateInvoiceModal({
         </ModalActions>
       </div>
       {/* Desktop actions */}
-      <div className="hidden sm:block">
+      <div className={nativeMobileEditor ? 'hidden' : desktopEditor ? '' : 'hidden sm:block'}>
         <ModalActions>
-          <ModalActionButton variant="ghost" onClick={onClose}>
+          <ModalActionButton variant="ghost" disabled={submitting} onClick={onClose}>
             {t('common.cancel')}
           </ModalActionButton>
           {editingInvoice ? (
@@ -2248,7 +2609,14 @@ export function CreateInvoiceModal({
               : t('invoices.newInvoice')
         }
         subtitle={<span className="font-mono">{createdInvoice?.invoiceNumber || invoiceNumber}</span>}
-        onClose={createdInvoice ? finishCreated : onClose}
+        onClose={
+          createdInvoice
+            ? finishCreated
+            : () => {
+                if (!submitting) onClose();
+              }
+        }
+        closeDisabled={submitting}
         footer={footer}
         size="2xl"
         className="max-w-[calc(100vw-2rem)] sm:w-[calc(100vw-2rem)]"
@@ -2269,383 +2637,17 @@ export function CreateInvoiceModal({
             </div>
           ) : null}
           {!createdInvoice && (
-            <MobileStepper
-              className="sm:hidden"
-              steps={INVOICE_STEPS}
-              current={step}
-              onStepClick={i => {
-                if (i <= step) setStep(i);
-              }}
-            />
-          )}
-          {!createdInvoice && (
             <>
-              {/* Step 0 — Party */}
-              <div className={cn(step !== 0 && 'hidden', 'sm:block space-y-4')}>
-                <FormSection title={t('masters.customer')} description="Type a name — pick a match or leave as custom">
-                  <FormGrid>
-                    <FormField
-                      htmlFor={`${lineFieldPrefix}-customer`}
-                      label={t('invoices.customerName')}
-                      required
-                      className="sm:col-span-2"
-                    >
-                      <SearchSelect
-                        id={`${lineFieldPrefix}-customer`}
-                        allowCustom
-                        value={partyKey}
-                        onChange={selectParty}
-                        inputValue={form.customerName}
-                        onInputChange={text =>
-                          setForm(f => ({
-                            ...f,
-                            customerName: text,
-                            customerEmail:
-                              text.trim().toLowerCase() === f.customerName.trim().toLowerCase() ? f.customerEmail : '',
-                          }))
-                        }
-                        placeholder={isService ? 'Type client name…' : 'Type customer or vendor name…'}
-                        emptyHint={
-                          parties.length === 0
-                            ? `No ${isService ? 'clients' : 'parties'} yet — type a name, or add in Masters`
-                            : undefined
-                        }
-                        customLabel={isService ? 'client' : 'customer'}
-                        options={parties.map(p => ({
-                          value: p.key,
-                          label: p.name,
-                          sublabel: p.phone || undefined,
-                        }))}
-                        className="w-full [&_input]:min-h-11 [&_input]:rounded-xl [&_input]:px-3 [&_input]:sm:px-4 [&_button]:min-h-11 [&_button]:rounded-xl"
-                      />
-                    </FormField>
-                    <FormField label="GSTIN">
-                      <input
-                        value={form.customerGstin}
-                        onChange={e => setForm({ ...form, customerGstin: e.target.value.toUpperCase() })}
-                        maxLength={15}
-                        className={cn(formControlClass, 'font-mono')}
-                        placeholder="Optional"
-                      />
-                    </FormField>
-                    <FormField label={t('common.address')} className="sm:col-span-2">
-                      <input
-                        value={form.customerAddress}
-                        onChange={e => setForm({ ...form, customerAddress: e.target.value })}
-                        className={formControlClass}
-                        placeholder="Street, City, State"
-                      />
-                    </FormField>
-                    <FormField label={t('common.phone')}>
-                      <input
-                        type="tel"
-                        value={form.customerPhone}
-                        onChange={e => setForm({ ...form, customerPhone: e.target.value })}
-                        className={formControlClass}
-                        placeholder="Optional"
-                      />
-                    </FormField>
-                    <FormField label="Email">
-                      <input
-                        type="email"
-                        value={form.customerEmail}
-                        onChange={e => setForm({ ...form, customerEmail: e.target.value })}
-                        className={formControlClass}
-                        placeholder="Optional"
-                      />
-                    </FormField>
-                    <FormField label={t('invoices.invoiceDate')} required>
-                      <input
-                        type="date"
-                        value={form.invoiceDate}
-                        onChange={e => setForm({ ...form, invoiceDate: e.target.value })}
-                        className={formControlClass}
-                        required
-                      />
-                    </FormField>
-                    <FormField label="Due date">
-                      <input
-                        type="date"
-                        min={form.invoiceDate || undefined}
-                        value={form.dueDate}
-                        onChange={e => setForm({ ...form, dueDate: e.target.value })}
-                        className={formControlClass}
-                      />
-                      <span className="mt-1 block text-[11px] text-gray-400">
-                        Leave blank to use the party’s credit terms.
-                      </span>
-                    </FormField>
-                  </FormGrid>
-                </FormSection>
-              </div>
-
-              {/* Step 1 — Items */}
-              <div className={cn(step !== 1 && 'hidden', 'sm:block space-y-3')}>
-                <FormSection
-                  title={t('invoices.lineItems')}
-                  description={
-                    serviceProductUx
-                      ? 'Pick from Price List (Catalog / Clients rates), or type a custom line'
-                      : 'Pick from Masters / Price List, or choose Custom'
-                  }
-                >
-                  {/* Mobile cards */}
-                  <div className="sm:hidden space-y-3">
-                    {rows.map((row, idx) => {
-                      const taxable = lineTaxable(row.qty, row.rate, row.discountPercent);
-                      const tax = Math.round(((taxable * (row.gstPercent || 0)) / 100) * 100) / 100;
-                      return (
-                        <div key={idx}>
-                          <LineItemCard
-                            index={idx}
-                            title={row.description || `Item ${idx + 1}`}
-                            amountLabel={taxable + tax > 0 ? `₹${(taxable + tax).toLocaleString('en-IN')}` : undefined}
-                            canRemove={rows.length > 1}
-                            onRemove={() => setRows(rows.filter((_, i) => i !== idx))}
-                            fields={renderLineItemFields(row, idx)}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Desktop table — wide item column so long service names stay readable */}
-                  <div className="hidden sm:block border border-gray-200 rounded-xl overflow-hidden overflow-x-auto">
-                    <table className="w-full text-sm min-w-[960px] table-fixed">
-                      <thead className="bg-gray-50">
-                        <tr className="text-xs font-bold text-gray-400 uppercase">
-                          <th className="px-3 py-2 text-left w-[44%]">Item</th>
-                          {gstBilling && <th className="px-3 py-2 w-[9%]">HSN/SAC</th>}
-                          <th className="px-3 py-2 w-[7%]">Qty</th>
-                          <th className="px-3 py-2 w-[8%]">Unit</th>
-                          <th className="px-3 py-2 w-[11%]">Rate</th>
-                          <th className="px-3 py-2 w-[7%]">Disc%</th>
-                          {gstBilling && <th className="px-3 py-2 w-[8%]">GST%</th>}
-                          <th className="px-3 py-2 w-[12%] text-right">Total</th>
-                          <th className="px-3 py-2 w-10"></th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100">
-                        {rows.map((row, idx) => {
-                          const taxable = lineTaxable(row.qty, row.rate, row.discountPercent);
-                          const tax = Math.round(((taxable * (row.gstPercent || 0)) / 100) * 100) / 100;
-                          const catalogPrice =
-                            row.productId && products.find(p => p.id === row.productId)
-                              ? resolveCatalogPrice(
-                                  products.find(p => p.id === row.productId)!,
-                                  priceRules,
-                                  pricingVendorId,
-                                  row.qty || 1,
-                                )
-                              : null;
-                          return (
-                            <tr key={idx}>
-                              <td className="px-3 py-2 space-y-1.5 align-top w-[44%] min-w-0">
-                                <select
-                                  value={row.productId}
-                                  onChange={e => applyCatalogItem(idx, e.target.value)}
-                                  title={
-                                    row.productId
-                                      ? products.find(p => p.id === row.productId)?.name || row.description
-                                      : 'Custom item'
-                                  }
-                                  className="w-full min-w-0 px-2 py-1.5 border border-gray-200 rounded-lg text-sm bg-white"
-                                >
-                                  <option value="">Custom item</option>
-                                  {productSelectOptions(row.qty || 1)}
-                                </select>
-                                <button
-                                  type="button"
-                                  onClick={() => setQuickAdd({ idx, name: row.description })}
-                                  className="text-[11px] font-bold text-brand"
-                                >
-                                  + Add new product
-                                </button>
-                                {(!serviceProductUx || !row.productId) && (
-                                  <input
-                                    value={row.description}
-                                    onChange={e =>
-                                      setRows(
-                                        rows.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)),
-                                      )
-                                    }
-                                    title={row.description}
-                                    className="w-full min-w-0 px-2 py-1.5 border border-gray-200 rounded-lg text-sm"
-                                    placeholder={
-                                      serviceProductUx ? 'Type custom service' : 'Type custom service or item'
-                                    }
-                                  />
-                                )}
-                                {catalogPrice != null && row.rate !== catalogPrice && (
-                                  <p className="text-[10px] text-amber-600">
-                                    Rate edited from price list ₹{catalogPrice.toLocaleString('en-IN')}
-                                  </p>
-                                )}
-                              </td>
-                              {gstBilling && (
-                                <td className="px-3 py-2">
-                                  <input
-                                    value={row.hsnSac}
-                                    onChange={e => {
-                                      const v = e.target.value;
-                                      const hint = suggestHsnRate(v);
-                                      setRows(
-                                        rows.map((r, i) =>
-                                          i === idx
-                                            ? {
-                                                ...r,
-                                                hsnSac: v,
-                                                ...(hint && r.gstPercent === 18 ? { gstPercent: hint.rate } : {}),
-                                              }
-                                            : r,
-                                        ),
-                                      );
-                                    }}
-                                    className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm font-mono"
-                                    placeholder="9983"
-                                  />
-                                </td>
-                              )}
-                              <td className="px-3 py-2">
-                                <input
-                                  type="number"
-                                  min={0.001}
-                                  step="any"
-                                  value={row.qty || ''}
-                                  onChange={e => updateRowQty(idx, parseBillQty(e.target.value, 0))}
-                                  className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
-                                />
-                              </td>
-                              <td className="px-3 py-2">
-                                <BillLineUnitLabel unit={normalizeLineUnit(row.unit, defaultBillUnit(billUnits))} />
-                              </td>
-                              <td className="px-3 py-2">
-                                <input
-                                  type="number"
-                                  min={0}
-                                  value={row.rate || ''}
-                                  disabled={!editingInvoice && !!row.productId}
-                                  title={!editingInvoice && row.productId ? 'Rate comes from the product' : undefined}
-                                  onChange={e => {
-                                    if (!editingInvoice && row.productId) return;
-                                    const rate = parseFloat(e.target.value) || 0;
-                                    setRows(rows.map((r, i) => (i === idx ? { ...r, rate } : r)));
-                                  }}
-                                  className={cn(
-                                    'w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center',
-                                    !editingInvoice && row.productId && 'bg-gray-50 text-gray-600 cursor-not-allowed',
-                                  )}
-                                />
-                              </td>
-                              <td className="px-3 py-2">
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={100}
-                                  value={row.discountPercent || ''}
-                                  onChange={e =>
-                                    setRows(
-                                      rows.map((r, i) =>
-                                        i === idx
-                                          ? {
-                                              ...r,
-                                              discountPercent: Math.min(
-                                                100,
-                                                Math.max(0, parseFloat(e.target.value) || 0),
-                                              ),
-                                            }
-                                          : r,
-                                      ),
-                                    )
-                                  }
-                                  className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
-                                  placeholder="0"
-                                />
-                              </td>
-                              {gstBilling && (
-                                <td className="px-3 py-2">
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    max={40}
-                                    value={row.gstPercent}
-                                    onChange={e =>
-                                      setRows(
-                                        rows.map((r, i) =>
-                                          i === idx ? { ...r, gstPercent: parseInt(e.target.value) || 0 } : r,
-                                        ),
-                                      )
-                                    }
-                                    className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
-                                  />
-                                </td>
-                              )}
-                              <td className="px-3 py-2 text-right text-sm font-medium">
-                                {taxable + tax > 0 ? `₹${(taxable + tax).toLocaleString('en-IN')}` : '—'}
-                              </td>
-                              <td className="px-3 py-2">
-                                {rows.length > 1 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setRows(rows.filter((_, i) => i !== idx))}
-                                    className="text-rose-400 hover:text-rose-600 min-h-9 min-w-9"
-                                    aria-label="Remove line"
-                                  >
-                                    ×
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setRows([...rows, emptyRow(gstBilling, defaultBillUnit(billUnits))])}
-                    className="text-sm font-bold text-brand min-h-11 inline-flex items-center"
-                  >
-                    + Add Line
-                  </button>
-                  <div className={cn(step !== 1 && 'max-sm:hidden')}>{totalsBar}</div>
-                </FormSection>
-              </div>
-
-              {/* Step 2 — Review */}
-              <div className={cn(step !== 2 && 'hidden', 'sm:block space-y-4')}>
-                <div className="sm:hidden space-y-2 text-sm">
-                  <p className="font-medium text-gray-800">{form.customerName || '—'}</p>
-                  <p className="text-xs text-gray-500">
-                    {rows.filter(r => r.description.trim()).length} item(s) · Invoice date {form.invoiceDate || '—'}
-                  </p>
-                </div>
-                {totalsBar}
-                {/* Offline: Notes / payment terms / bank / T&C are set in Settings → Bill Customization */}
-                {!serviceProductUx && (
-                  <FormGrid>
-                    <FormField label="Notes">
-                      <textarea
-                        value={form.notes}
-                        onChange={e => setForm({ ...form, notes: e.target.value })}
-                        rows={3}
-                        className={cn(formControlClass, 'min-h-[5rem]')}
-                        placeholder="Payment terms, bank details..."
-                      />
-                    </FormField>
-                    <FormField label="Terms & Conditions">
-                      <textarea
-                        value={form.terms}
-                        onChange={e => setForm({ ...form, terms: e.target.value })}
-                        rows={3}
-                        className={cn(formControlClass, 'min-h-[5rem]')}
-                        placeholder="E&OE, goods once sold..."
-                      />
-                    </FormField>
-                  </FormGrid>
-                )}
-              </div>
+              <fieldset disabled={submitting} className="min-w-0 border-0 p-0 m-0" aria-label="Invoice editor">
+                <Editor
+                  party={partyFields}
+                  items={itemFields}
+                  review={reviewFields}
+                  step={step}
+                  onStep={setStep}
+                  busy={submitting}
+                />
+              </fieldset>
             </>
           )}
         </div>
