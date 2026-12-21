@@ -2272,3 +2272,32 @@ html.dark .web-invoice-ledger thead th {
     border-left: 0;
   }
 }
+
+/* Purchase entry reuses each platform's document composition. */
+.purchase-editor-summary {
+  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.purchase-editor-table {
+  border: 1px solid var(--workspace-rule);
+  border-radius: 12px;
+}
+.purchase-editor-table table {
+  min-width: 720px;
+}
+.purchase-editor-table thead {
+  background: var(--workspace-panel);
+}
+.purchase-editor-table th {
+  color: var(--workspace-muted);
+}
+.purchase-editor-table td {
+  color: var(--workspace-ink);
+}
+.purchase-editor-table tbody tr:hover {
+  background: var(--workspace-panel);
+}
+.purchase-editor-table button {
+  min-width: 44px;
+  min-height: 44px;
+}
