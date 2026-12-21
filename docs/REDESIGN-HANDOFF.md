@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-The previous redesign batches are merged into `main` through PR #545 (`45fb6e32`), including supplier/expense/payment dialogs. The current branch is `codex/purchase-detail-workspace`, based on that commit. It adds platform-specific purchase bill details and a redesigned return dialog. Do not resume older merged branches.
+The previous redesign batches are merged into `main` through PR #546 (`2b4005de`), including purchase detail layouts and returns. The current branch is `codex/purchase-creation-editor`, based on that commit. It applies platform document compositions to purchase creation, with guarded saving and supplier creation. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/purchase-detail-workspace` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Supplier/expense/payment dialogs merged through #545. Purchase detail now uses browser ledger, desktop summary sidebar and native mobile cards; returns have a guarded platform dialog. Next: purchase creation, remaining distribution edit/split/compliance dialogs, native supplier/history and distribution presentation, then reports/operations. Preserve GST document splits, stock/returns, payments, RCM, reminders, imports and printing. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/purchase-creation-editor` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Purchase details and returns merged through #546. Purchase creation now uses platform DocumentEditor compositions; native mobile keeps line cards at tablet widths. Next: remaining distribution create/edit/split/compliance dialogs, native supplier/history and distribution presentation, then reports/operations. Preserve GST document splits, stock/returns, payments, RCM, reminders, imports and printing. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -192,3 +192,13 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - PurchaseReturnDialog uses the platform frame, labelled quantities and hints, selected-unit count and persistent actions. Saving disables fields/dismissal/repeat submission. Integer parsing and purchased-quantity clamps are retained. Successful returns refresh via the guarded batch-loading effect instead of a detached request.
 - Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and one pre-existing purchases unused-import warning. No browser/build/native suites rerun per prior user direction; no real stock/financial writes or printing executed. Interactive layout, keyboard/touch, return error/retry and native verification remain pending.
 - Next: purchase creation editor; remaining distribution edit/split/compliance dialogs; native supplier/history and distribution presentation; reporting/operations. Overall redesign remains incomplete.
+
+
+## Purchase creation editor checkpoint
+
+- Baseline #546 (`2b4005de`); branch `codex/purchase-creation-editor`.
+- Purchase creation uses the existing app-owned DocumentEditor compositions: browser details above line entry/review, desktop details sidebar, native mobile stacked sections. Native/service mobile keeps product cards at tablet widths; narrow browser cards and wider table remain. Review shows received units, gross/GST and supplier bill with RCM wording.
+- Supplier picker and product pickers have associated labels; quantity/pack/loose/cost/GST/lot/expiry inputs and remove actions have accessible names. Desktop table region supports keyboard scrolling. Uses the existing platform dialog sizing instead of overriding phone fullscreen width.
+- Purchase and inline supplier creation now guard repeat submission and dismissal. Pending state disables fields, picker triggers and footer actions. Successful purchase closes explicitly, while errors retain the editor. Original pack arithmetic, tax/RCM logic, validation, supplier/product creation, lot/expiry fields and API payloads remain in the controller.
+- Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and one pre-existing purchases unused-import warning. No browser/build/native suites rerun per prior user direction; no real supplier/product/stock/financial writes executed. Interactive platform layouts, nested product creation, pending/error/retry and RCM/pack flows remain to verify.
+- Next: distribution creation/edit/split/compliance dialogs, native supplier/history and distribution presentation, reports/operations. Finer field extraction and full production verification remain; overall redesign is incomplete.

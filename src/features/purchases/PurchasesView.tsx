@@ -1,3 +1,6 @@
+import { WebDocumentEditor } from '../../../apps/web/features/billing/WebDocumentEditor';
+import { DesktopDocumentEditor } from '../../../apps/desktop/src/features/billing/DesktopDocumentEditor';
+import { MobileDocumentEditor } from '../../../apps/mobile/src/features/billing/MobileDocumentEditor';
 import { PurchaseReturnDialog } from './components/PurchaseReturnDialog';
 import { WebPurchaseDetail } from '../../../apps/web/features/purchases/WebPurchaseDetail';
 import { DesktopPurchaseDetail } from '../../../apps/desktop/src/features/purchases/DesktopPurchaseDetail';
@@ -6,7 +9,7 @@ import { RecordEditorDialog } from '../masters/components/RecordEditorDialog';
 import { WebSupplierHistory } from '../../../apps/web/features/purchases/WebSupplierHistory';
 import { WebPurchasesModule } from '../../../apps/web/features/purchases/WebPurchasesModule';
 import { isElectronAppShell, isMobileAppShell } from '../../lib/mobileAppShell';
-import React, { Fragment, useState, useEffect } from 'react';
+import React, { Fragment, useState, useEffect, useId } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ShoppingBag,
@@ -171,6 +174,14 @@ export function PurchasesView({
   const { toast } = useToast();
   const cfg = useBusinessConfig();
   const desktopGlass = isDesktopGlassUi(cfg.type);
+  const purchaseEditorId = useId();
+  const mobilePurchaseEditor = isMobileAppShell();
+  const PurchaseEditor = mobilePurchaseEditor
+    ? MobileDocumentEditor
+    : isElectronAppShell()
+      ? DesktopDocumentEditor
+      : WebDocumentEditor;
+  const [supplierCreating, setSupplierCreating] = useState(false);
   const PurchaseDetail = isMobileAppShell()
     ? MobilePurchaseDetail
     : isElectronAppShell()
@@ -313,7 +324,7 @@ export function PurchasesView({
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const closePurchaseModal = () => {
-    setSubmitting(false);
+    if (submitting || supplierCreating) return;
     setModalOpen(false);
     setPurchasePrefill(null);
   };
@@ -662,6 +673,7 @@ export function PurchasesView({
   );
 
   const createSupplierFromTypedName = async (name: string) => {
+    if (submitting || supplierCreating) return;
     const trimmed = name.trim();
     if (!trimmed) return;
     const existing = suppliers.find(s => s.name.toLowerCase() === trimmed.toLowerCase());
@@ -670,6 +682,7 @@ export function PurchasesView({
       setSupplierQuery(existing.name);
       return;
     }
+    setSupplierCreating(true);
     try {
       const created = (await fetchApi('/suppliers', {
         method: 'POST',
@@ -681,6 +694,8 @@ export function PurchasesView({
       setSupplierQuery(created.name);
     } catch (err) {
       toast((err as Error).message, 'error');
+    } finally {
+      setSupplierCreating(false);
     }
   };
 
@@ -692,8 +707,10 @@ export function PurchasesView({
       sublabel: `₹${Number(Number(pr.costPrice) > 0 ? pr.costPrice : pr.price || 0).toLocaleString('en-IN')} cost${(pr.packSize ?? 1) > 1 ? ` · ${pr.packName}=${pr.packSize}` : ''}`,
     }));
 
-  const purchaseProductSelect = (row: PurchaseRow, idx: number, className?: string) => (
+  const purchaseProductSelect = (row: PurchaseRow, idx: number, variant: 'card' | 'table') => (
     <SearchSelect
+      id={`${purchaseEditorId}-${variant}-product-${idx}`}
+      disabled={submitting || supplierCreating}
       allowCustom
       value={row.productId}
       inputValue={row.productQuery}
@@ -720,7 +737,7 @@ export function PurchasesView({
       customLabel="product"
       emptyHint={products.length === 0 ? 'No products yet — type a name to add one' : undefined}
       options={purchaseProductOptions}
-      className={className || 'w-full'}
+      className="w-full"
     />
   );
 
@@ -875,6 +892,7 @@ export function PurchasesView({
   ) : null;
 
   const handleCreatePurchase = async () => {
+    if (submitting || supplierCreating) return;
     const typedSupplier = supplierQuery.trim();
     let supplierId = purchaseForm.supplierId;
     if (!supplierId && typedSupplier) {
@@ -930,7 +948,8 @@ export function PurchasesView({
           }),
         }),
       })) as { invoiceNumber?: string | null; isRcm?: boolean };
-      closePurchaseModal();
+      setModalOpen(false);
+      setPurchasePrefill(null);
       setPurchaseRows([emptyPurchaseRow()]);
       setSupplierQuery('');
       setPurchaseForm({
@@ -2018,286 +2037,141 @@ export function PurchasesView({
       <AnimatePresence>
         {modalOpen && (
           <AppModal
-            title="New Purchase from Supplier"
+            title="Record purchase"
+            subtitle="Add supplier details, received products and the payment made."
+            closeDisabled={submitting || supplierCreating}
             onClose={closePurchaseModal}
             zIndex={100}
             size="2xl"
-            className="max-w-[calc(100vw-2rem)] sm:w-[calc(100vw-2rem)]"
+            className="purchase-editor-dialog"
             bodyClassName="min-h-[min(60vh,32rem)]"
             footer={
               <ModalActions>
-                <ModalActionButton variant="ghost" onClick={closePurchaseModal}>
+                <ModalActionButton
+                  variant="ghost"
+                  disabled={submitting || supplierCreating}
+                  onClick={closePurchaseModal}
+                >
                   Cancel
                 </ModalActionButton>
-                <ModalActionButton variant="primary" disabled={submitting} onClick={handleCreatePurchase}>
-                  {submitting ? 'Saving…' : `Record Purchase (${purchaseTotals.items})`}
+                <ModalActionButton
+                  variant="primary"
+                  disabled={submitting || supplierCreating}
+                  onClick={handleCreatePurchase}
+                >
+                  {submitting
+                    ? 'Saving…'
+                    : supplierCreating
+                      ? 'Adding supplier…'
+                      : `Record purchase (${purchaseTotals.items})`}
                 </ModalActionButton>
               </ModalActions>
             }
           >
-            <div className="space-y-4">
-              <FormGrid className="sm:grid-cols-3">
-                <FormField label="Supplier" required className="sm:col-span-1">
-                  <SearchSelect
-                    allowCustom
-                    value={purchaseForm.supplierId}
-                    inputValue={supplierQuery}
-                    onInputChange={text => {
-                      setSupplierQuery(text);
-                      const match = suppliers.find(s => s.name.toLowerCase() === text.trim().toLowerCase());
-                      setPurchaseForm(f => ({ ...f, supplierId: match?.id ?? '' }));
-                    }}
-                    onChange={id => {
-                      if (!id) return;
-                      const s = suppliers.find(x => x.id === id);
-                      setPurchaseForm(f => ({ ...f, supplierId: id }));
-                      setSupplierQuery(s?.name ?? supplierQuery);
-                    }}
-                    onCreateNew={name => void createSupplierFromTypedName(name)}
-                    placeholder="Type supplier name…"
-                    createNewLabel="supplier"
-                    customLabel="supplier"
-                    emptyHint={suppliers.length === 0 ? 'No suppliers yet — type a name to add one' : undefined}
-                    options={suppliers
-                      .filter(s => s.id && s.name)
-                      .map(s => ({
-                        value: s.id,
-                        label: s.name,
-                        sublabel: s.gstNumber || s.phone || undefined,
-                      }))}
-                    className="w-full [&_input]:min-h-11 [&_input]:rounded-xl [&_input]:px-3"
-                  />
-                </FormField>
-                <FormField label={purchaseForm.isRcm ? 'Self-invoice no.' : 'Invoice No.'}>
-                  <input
-                    value={purchaseForm.invoiceNumber}
-                    onChange={e => setPurchaseForm({ ...purchaseForm, invoiceNumber: e.target.value })}
-                    className={cn(formControlClass, 'font-mono')}
-                    placeholder={purchaseForm.isRcm ? 'Auto SI/FY/#### if blank' : 'e.g. INV-001'}
-                  />
-                </FormField>
-                <FormField label="Date">
-                  <input
-                    type="date"
-                    value={purchaseForm.date}
-                    onChange={e => setPurchaseForm({ ...purchaseForm, date: e.target.value })}
-                    className={formControlClass}
-                  />
-                </FormField>
-              </FormGrid>
-              <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={purchaseForm.isRcm}
-                  onChange={e => setPurchaseForm({ ...purchaseForm, isRcm: e.target.checked })}
-                  className="rounded border-gray-300"
-                />
-                Reverse charge (RCM) — GST remitted by you, not the supplier
-              </label>
-
-              {/* Mobile line cards */}
-              <div className="sm:hidden space-y-3">
-                {purchaseRows.map((row, idx) => {
-                  const p = products.find(x => x.id === row.productId);
-                  const ps = p?.packSize ?? 1;
-                  const hasPack = ps > 1;
-                  const line = linePurchase(row, p, purchaseForm.isRcm);
-                  const billed = line.billed;
-                  const fields: LineItemCardField[] = [
-                    {
-                      key: 'product',
-                      label: 'Product',
-                      wide: true,
-                      node: purchaseProductSelect(row, idx),
-                    },
-                  ];
-                  if (hasPack) {
-                    fields.push(
-                      {
-                        key: 'packs',
-                        label: p?.packName || 'Packs',
-                        node: (
-                          <input
-                            type="number"
-                            min={0}
-                            inputMode="numeric"
-                            value={row.packs || ''}
-                            onChange={e =>
-                              setPurchaseRows(
-                                purchaseRows.map((r, i) =>
-                                  i === idx ? { ...r, packs: parseInt(e.target.value) || 0 } : r,
-                                ),
-                              )
-                            }
-                            className={formControlClass}
-                          />
-                        ),
-                      },
-                      {
-                        key: 'loose',
-                        label: 'Loose pcs',
-                        node: (
-                          <input
-                            type="number"
-                            min={0}
-                            inputMode="numeric"
-                            value={row.loosePieces || ''}
-                            onChange={e =>
-                              setPurchaseRows(
-                                purchaseRows.map((r, i) =>
-                                  i === idx ? { ...r, loosePieces: parseInt(e.target.value) || 0 } : r,
-                                ),
-                              )
-                            }
-                            className={formControlClass}
-                          />
-                        ),
-                      },
-                    );
-                  } else {
-                    fields.push({
-                      key: 'qty',
-                      label: 'Quantity',
-                      node: (
-                        <input
-                          type="number"
-                          min={1}
-                          inputMode="numeric"
-                          value={row.quantity || ''}
-                          onChange={e =>
-                            setPurchaseRows(
-                              purchaseRows.map((r, i) =>
-                                i === idx ? { ...r, quantity: parseInt(e.target.value) || 0 } : r,
-                              ),
-                            )
-                          }
-                          className={formControlClass}
+            <fieldset disabled={submitting || supplierCreating} className="document-editor-fields">
+              <PurchaseEditor
+                details={
+                  <>
+                    <h3 className="business-eyebrow">Supplier and bill</h3>
+                    <FormGrid
+                      className={mobilePurchaseEditor || isElectronAppShell() ? 'sm:grid-cols-1' : 'sm:grid-cols-3'}
+                    >
+                      <FormField
+                        label="Supplier"
+                        htmlFor={`${purchaseEditorId}-supplier`}
+                        required
+                        className="sm:col-span-1"
+                      >
+                        <SearchSelect
+                          id={`${purchaseEditorId}-supplier`}
+                          disabled={submitting || supplierCreating}
+                          allowCustom
+                          value={purchaseForm.supplierId}
+                          inputValue={supplierQuery}
+                          onInputChange={text => {
+                            setSupplierQuery(text);
+                            const match = suppliers.find(s => s.name.toLowerCase() === text.trim().toLowerCase());
+                            setPurchaseForm(f => ({ ...f, supplierId: match?.id ?? '' }));
+                          }}
+                          onChange={id => {
+                            if (!id) return;
+                            const s = suppliers.find(x => x.id === id);
+                            setPurchaseForm(f => ({ ...f, supplierId: id }));
+                            setSupplierQuery(s?.name ?? supplierQuery);
+                          }}
+                          onCreateNew={name => void createSupplierFromTypedName(name)}
+                          placeholder="Type supplier name…"
+                          createNewLabel="supplier"
+                          customLabel="supplier"
+                          emptyHint={suppliers.length === 0 ? 'No suppliers yet — type a name to add one' : undefined}
+                          options={suppliers
+                            .filter(s => s.id && s.name)
+                            .map(s => ({
+                              value: s.id,
+                              label: s.name,
+                              sublabel: s.gstNumber || s.phone || undefined,
+                            }))}
+                          className="w-full [&_input]:min-h-11 [&_input]:rounded-xl [&_input]:px-3"
                         />
-                      ),
-                    });
-                  }
-                  fields.push(
-                    {
-                      key: 'cost',
-                      label: 'Cost Price',
-                      node: (
+                      </FormField>
+                      <FormField label={purchaseForm.isRcm ? 'Self-invoice no.' : 'Invoice No.'}>
                         <input
-                          type="number"
-                          min={0}
-                          step={0.01}
-                          inputMode="decimal"
-                          value={row.costPrice}
-                          onChange={e =>
-                            setPurchaseRows(
-                              purchaseRows.map((r, i) => (i === idx ? { ...r, costPrice: e.target.value } : r)),
-                            )
-                          }
-                          placeholder={p ? `₹${Number(p.costPrice) > 0 ? p.costPrice : p.price}` : '—'}
-                          className={formControlClass}
+                          value={purchaseForm.invoiceNumber}
+                          onChange={e => setPurchaseForm({ ...purchaseForm, invoiceNumber: e.target.value })}
+                          className={cn(formControlClass, 'font-mono')}
+                          placeholder={purchaseForm.isRcm ? 'Auto SI/FY/#### if blank' : 'e.g. INV-001'}
                         />
-                      ),
-                    },
-                    {
-                      key: 'gst',
-                      label: 'GST',
-                      node: (
-                        <label className="flex items-center gap-2 min-h-11 text-sm">
-                          <input
-                            type="checkbox"
-                            checked={row.withGst}
-                            onChange={e =>
-                              setPurchaseRows(
-                                purchaseRows.map((r, i) => (i === idx ? { ...r, withGst: e.target.checked } : r)),
-                              )
-                            }
-                            className="rounded text-brand w-5 h-5"
-                          />
-                          Add GST{p?.gstRate != null ? ` ${p.gstRate}%` : ''}
-                        </label>
-                      ),
-                    },
-                    {
-                      key: 'lot',
-                      label: 'Batch / lot',
-                      node: (
-                        <input
-                          type="text"
-                          value={row.lotNumber}
-                          onChange={e =>
-                            setPurchaseRows(
-                              purchaseRows.map((r, i) => (i === idx ? { ...r, lotNumber: e.target.value } : r)),
-                            )
-                          }
-                          placeholder="Batch no."
-                          className={formControlClass}
-                        />
-                      ),
-                    },
-                    {
-                      key: 'expiry',
-                      label: 'Expiry',
-                      node: (
+                      </FormField>
+                      <FormField label="Date">
                         <input
                           type="date"
-                          value={row.expiryDate}
-                          onChange={e =>
-                            setPurchaseRows(
-                              purchaseRows.map((r, i) => (i === idx ? { ...r, expiryDate: e.target.value } : r)),
-                            )
-                          }
+                          value={purchaseForm.date}
+                          onChange={e => setPurchaseForm({ ...purchaseForm, date: e.target.value })}
                           className={formControlClass}
                         />
-                      ),
-                    },
-                  );
-                  return (
-                    <div key={idx}>
-                      <LineItemCard
-                        index={idx}
-                        title={p?.name || `Product ${idx + 1}`}
-                        amountLabel={billed > 0 ? `₹${billed.toLocaleString('en-IN')}` : undefined}
-                        canRemove={purchaseRows.length > 1}
-                        onRemove={() => setPurchaseRows(purchaseRows.filter((_, i) => i !== idx))}
-                        fields={fields}
+                      </FormField>
+                    </FormGrid>
+                    <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={purchaseForm.isRcm}
+                        onChange={e => setPurchaseForm({ ...purchaseForm, isRcm: e.target.checked })}
+                        className="rounded border-gray-300"
                       />
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Desktop table */}
-              <div className="hidden sm:block border border-gray-200 rounded-xl overflow-hidden overflow-x-auto">
-                <table className="w-full text-left">
-                  <thead className="bg-gray-50">
-                    <tr className="text-xs font-bold text-gray-400 uppercase">
-                      <th className="px-3 py-3 w-8">#</th>
-                      <th className="px-3 py-3">Product</th>
-                      <th className="px-3 py-3 w-20">Qty</th>
-                      <th className="px-3 py-3 w-24">Cost Price</th>
-                      <th className="px-3 py-3 w-12 text-center">GST</th>
-                      <th className="px-3 py-3 w-24">Batch / expiry</th>
-                      <th className="px-3 py-3 w-28 text-right">Billed</th>
-                      <th className="px-3 py-3 w-10"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {purchaseRows.map((row, idx) => {
-                      const p = products.find(x => x.id === row.productId);
-                      const ps = p?.packSize ?? 1;
-                      const hasPack = ps > 1;
-                      const line = linePurchase(row, p, purchaseForm.isRcm);
-                      const actualQty = line.actualQty;
-                      const billed = line.billed;
-                      return (
-                        <tr key={idx} className="hover:bg-gray-50">
-                          <td className="px-3 py-2 text-xs text-gray-400">{idx + 1}</td>
-                          <td className="px-3 py-2">{purchaseProductSelect(row, idx)}</td>
-                          <td className="px-3 py-2">
-                            {hasPack ? (
-                              <div className="flex items-center gap-1">
+                      Reverse charge (RCM) — GST remitted by you, not the supplier
+                    </label>
+                  </>
+                }
+                items={
+                  <>
+                    <h3 className="business-eyebrow">Received products</h3> {/* Mobile line cards */}
+                    <div className={mobilePurchaseEditor ? 'space-y-3' : 'sm:hidden space-y-3'}>
+                      {purchaseRows.map((row, idx) => {
+                        const p = products.find(x => x.id === row.productId);
+                        const ps = p?.packSize ?? 1;
+                        const hasPack = ps > 1;
+                        const line = linePurchase(row, p, purchaseForm.isRcm);
+                        const billed = line.billed;
+                        const fields: LineItemCardField[] = [
+                          {
+                            key: 'product',
+                            label: 'Product',
+                            wide: true,
+                            controlId: `${purchaseEditorId}-card-product-${idx}`,
+                            node: purchaseProductSelect(row, idx, 'card'),
+                          },
+                        ];
+                        if (hasPack) {
+                          fields.push(
+                            {
+                              key: 'packs',
+                              label: p?.packName || 'Packs',
+                              node: (
                                 <input
                                   type="number"
                                   min={0}
+                                  inputMode="numeric"
+                                  aria-label={`Packs for line ${idx + 1}`}
                                   value={row.packs || ''}
                                   onChange={e =>
                                     setPurchaseRows(
@@ -2306,14 +2180,19 @@ export function PurchasesView({
                                       ),
                                     )
                                   }
-                                  className="w-12 px-1 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
-                                  placeholder="0"
+                                  className={formControlClass}
                                 />
-                                <span className="text-[9px] text-gray-400">{p?.packName}</span>
-                                <span className="text-gray-300">+</span>
+                              ),
+                            },
+                            {
+                              key: 'loose',
+                              label: 'Loose pcs',
+                              node: (
                                 <input
                                   type="number"
                                   min={0}
+                                  inputMode="numeric"
+                                  aria-label={`Loose pieces for line ${idx + 1}`}
                                   value={row.loosePieces || ''}
                                   onChange={e =>
                                     setPurchaseRows(
@@ -2322,16 +2201,21 @@ export function PurchasesView({
                                       ),
                                     )
                                   }
-                                  className="w-12 px-1 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
-                                  placeholder="0"
+                                  className={formControlClass}
                                 />
-                                <span className="text-[9px] text-gray-400">pcs</span>
-                                {actualQty > 0 && <span className="text-[9px] text-emerald-500">={actualQty}</span>}
-                              </div>
-                            ) : (
+                              ),
+                            },
+                          );
+                        } else {
+                          fields.push({
+                            key: 'qty',
+                            label: 'Quantity',
+                            node: (
                               <input
                                 type="number"
                                 min={1}
+                                inputMode="numeric"
+                                aria-label={`Quantity for line ${idx + 1}`}
                                 value={row.quantity || ''}
                                 onChange={e =>
                                   setPurchaseRows(
@@ -2340,120 +2224,332 @@ export function PurchasesView({
                                     ),
                                   )
                                 }
-                                className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                                className={formControlClass}
                               />
-                            )}
-                          </td>
-                          <td className="px-3 py-2">
-                            <input
-                              type="number"
-                              min={0}
-                              step={0.01}
-                              value={row.costPrice}
-                              onChange={e =>
-                                setPurchaseRows(
-                                  purchaseRows.map((r, i) => (i === idx ? { ...r, costPrice: e.target.value } : r)),
-                                )
-                              }
-                              placeholder={p ? `₹${Number(p.costPrice) > 0 ? p.costPrice : p.price}` : '—'}
-                              className={cn(
-                                'w-full px-2 py-1.5 border rounded-lg text-sm text-center',
-                                row.costPrice ? 'border-amber-300 bg-amber-50' : 'border-gray-200',
-                              )}
+                            ),
+                          });
+                        }
+                        fields.push(
+                          {
+                            key: 'cost',
+                            label: 'Cost Price',
+                            node: (
+                              <input
+                                type="number"
+                                min={0}
+                                step={0.01}
+                                inputMode="decimal"
+                                aria-label={`Unit cost for line ${idx + 1}`}
+                                value={row.costPrice}
+                                onChange={e =>
+                                  setPurchaseRows(
+                                    purchaseRows.map((r, i) => (i === idx ? { ...r, costPrice: e.target.value } : r)),
+                                  )
+                                }
+                                placeholder={p ? `₹${Number(p.costPrice) > 0 ? p.costPrice : p.price}` : '—'}
+                                className={formControlClass}
+                              />
+                            ),
+                          },
+                          {
+                            key: 'gst',
+                            label: 'GST',
+                            node: (
+                              <label className="flex items-center gap-2 min-h-11 text-sm">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Add GST for line ${idx + 1}`}
+                                  checked={row.withGst}
+                                  onChange={e =>
+                                    setPurchaseRows(
+                                      purchaseRows.map((r, i) => (i === idx ? { ...r, withGst: e.target.checked } : r)),
+                                    )
+                                  }
+                                  className="rounded text-brand w-5 h-5"
+                                />
+                                Add GST{p?.gstRate != null ? ` ${p.gstRate}%` : ''}
+                              </label>
+                            ),
+                          },
+                          {
+                            key: 'lot',
+                            label: 'Batch / lot',
+                            node: (
+                              <input
+                                type="text"
+                                aria-label={`Batch or lot for line ${idx + 1}`}
+                                value={row.lotNumber}
+                                onChange={e =>
+                                  setPurchaseRows(
+                                    purchaseRows.map((r, i) => (i === idx ? { ...r, lotNumber: e.target.value } : r)),
+                                  )
+                                }
+                                placeholder="Batch no."
+                                className={formControlClass}
+                              />
+                            ),
+                          },
+                          {
+                            key: 'expiry',
+                            label: 'Expiry',
+                            node: (
+                              <input
+                                type="date"
+                                aria-label={`Expiry date for line ${idx + 1}`}
+                                value={row.expiryDate}
+                                onChange={e =>
+                                  setPurchaseRows(
+                                    purchaseRows.map((r, i) => (i === idx ? { ...r, expiryDate: e.target.value } : r)),
+                                  )
+                                }
+                                className={formControlClass}
+                              />
+                            ),
+                          },
+                        );
+                        return (
+                          <div key={idx}>
+                            <LineItemCard
+                              index={idx}
+                              title={p?.name || `Product ${idx + 1}`}
+                              amountLabel={billed > 0 ? `₹${billed.toLocaleString('en-IN')}` : undefined}
+                              canRemove={purchaseRows.length > 1}
+                              onRemove={() => setPurchaseRows(purchaseRows.filter((_, i) => i !== idx))}
+                              fields={fields}
                             />
-                          </td>
-                          <td className="px-3 py-2 text-center">
-                            <input
-                              type="checkbox"
-                              checked={row.withGst}
-                              onChange={e =>
-                                setPurchaseRows(
-                                  purchaseRows.map((r, i) => (i === idx ? { ...r, withGst: e.target.checked } : r)),
-                                )
-                              }
-                              className="rounded text-brand"
-                              title={p?.gstRate != null ? `${p.gstRate}%` : 'GST'}
-                            />
-                          </td>
-                          <td className="px-3 py-2">
-                            <input
-                              type="text"
-                              value={row.lotNumber}
-                              onChange={e =>
-                                setPurchaseRows(
-                                  purchaseRows.map((r, i) => (i === idx ? { ...r, lotNumber: e.target.value } : r)),
-                                )
-                              }
-                              placeholder="Lot"
-                              className="w-full px-2 py-1 mb-1 border border-gray-200 rounded-lg text-sm"
-                            />
-                            <input
-                              type="date"
-                              value={row.expiryDate}
-                              onChange={e =>
-                                setPurchaseRows(
-                                  purchaseRows.map((r, i) => (i === idx ? { ...r, expiryDate: e.target.value } : r)),
-                                )
-                              }
-                              className="w-full px-2 py-1 border border-gray-200 rounded-lg text-sm"
-                            />
-                          </td>
-                          <td className="px-3 py-2 text-right text-sm font-bold">
-                            {billed > 0 ? `₹${billed.toLocaleString('en-IN')}` : '—'}
-                          </td>
-                          <td className="px-3 py-2">
-                            {purchaseRows.length > 1 && (
-                              <button
-                                type="button"
-                                onClick={() => setPurchaseRows(purchaseRows.filter((_, i) => i !== idx))}
-                                className="p-1 text-rose-400 hover:text-rose-600 rounded"
-                              >
-                                ×
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setPurchaseRows([...purchaseRows, emptyPurchaseRow()])}
-                className="text-sm font-bold text-brand min-h-11 inline-flex items-center"
-              >
-                + Add Product
-              </button>
-              <div className="bg-gray-50 rounded-xl p-3 sm:p-4 flex items-center justify-between flex-wrap gap-2">
-                <span className="text-xs sm:text-sm text-gray-600">
-                  {purchaseTotals.items} items · Gross ₹{purchaseTotals.gross.toLocaleString('en-IN')} · GST ₹
-                  {purchaseTotals.gst.toLocaleString('en-IN')}
-                  {purchaseForm.isRcm ? ' (RCM)' : ''}
-                </span>
-                <span className="text-lg font-bold text-brand tabular-nums">
-                  ₹{purchaseTotals.billed.toLocaleString('en-IN')}
-                  {purchaseForm.isRcm ? (
-                    <span className="block text-xs font-medium text-gray-500 text-right">
-                      Supplier bill (excl. GST)
-                    </span>
-                  ) : null}
-                </span>
-              </div>
-              <FormField label="Amount Paid (₹)">
-                <input
-                  type="number"
-                  min={0}
-                  step={0.01}
-                  inputMode="decimal"
-                  value={purchaseForm.amountPaid}
-                  onChange={e => setPurchaseForm({ ...purchaseForm, amountPaid: e.target.value })}
-                  placeholder="0"
-                  className={formControlClass}
-                />
-              </FormField>
-            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {/* Desktop table */}
+                    <div
+                      role="region"
+                      aria-label="Purchase product entry table"
+                      tabIndex={0}
+                      className={
+                        mobilePurchaseEditor ? 'hidden' : 'hidden sm:block purchase-editor-table overflow-x-auto'
+                      }
+                    >
+                      <table className="w-full text-left">
+                        <thead className="bg-gray-50">
+                          <tr className="text-xs font-bold text-gray-400 uppercase">
+                            <th className="px-3 py-3 w-8">#</th>
+                            <th className="px-3 py-3">Product</th>
+                            <th className="px-3 py-3 w-20">Qty</th>
+                            <th className="px-3 py-3 w-24">Cost Price</th>
+                            <th className="px-3 py-3 w-12 text-center">GST</th>
+                            <th className="px-3 py-3 w-24">Batch / expiry</th>
+                            <th className="px-3 py-3 w-28 text-right">Billed</th>
+                            <th className="px-3 py-3 w-10"></th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                          {purchaseRows.map((row, idx) => {
+                            const p = products.find(x => x.id === row.productId);
+                            const ps = p?.packSize ?? 1;
+                            const hasPack = ps > 1;
+                            const line = linePurchase(row, p, purchaseForm.isRcm);
+                            const actualQty = line.actualQty;
+                            const billed = line.billed;
+                            return (
+                              <tr key={idx} className="hover:bg-gray-50">
+                                <td className="px-3 py-2 text-xs text-gray-400">{idx + 1}</td>
+                                <td className="px-3 py-2">
+                                  <label className="sr-only" htmlFor={`${purchaseEditorId}-table-product-${idx}`}>
+                                    Product for line {idx + 1}
+                                  </label>
+                                  {purchaseProductSelect(row, idx, 'table')}
+                                </td>
+                                <td className="px-3 py-2">
+                                  {hasPack ? (
+                                    <div className="flex items-center gap-1">
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        aria-label={`Packs for line ${idx + 1}`}
+                                        value={row.packs || ''}
+                                        onChange={e =>
+                                          setPurchaseRows(
+                                            purchaseRows.map((r, i) =>
+                                              i === idx ? { ...r, packs: parseInt(e.target.value) || 0 } : r,
+                                            ),
+                                          )
+                                        }
+                                        className="w-12 px-1 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                                        placeholder="0"
+                                      />
+                                      <span className="text-[9px] text-gray-400">{p?.packName}</span>
+                                      <span className="text-gray-300">+</span>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        aria-label={`Loose pieces for line ${idx + 1}`}
+                                        value={row.loosePieces || ''}
+                                        onChange={e =>
+                                          setPurchaseRows(
+                                            purchaseRows.map((r, i) =>
+                                              i === idx ? { ...r, loosePieces: parseInt(e.target.value) || 0 } : r,
+                                            ),
+                                          )
+                                        }
+                                        className="w-12 px-1 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                                        placeholder="0"
+                                      />
+                                      <span className="text-[9px] text-gray-400">pcs</span>
+                                      {actualQty > 0 && (
+                                        <span className="text-[9px] text-emerald-500">={actualQty}</span>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      aria-label={`Quantity for line ${idx + 1}`}
+                                      value={row.quantity || ''}
+                                      onChange={e =>
+                                        setPurchaseRows(
+                                          purchaseRows.map((r, i) =>
+                                            i === idx ? { ...r, quantity: parseInt(e.target.value) || 0 } : r,
+                                          ),
+                                        )
+                                      }
+                                      className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                                    />
+                                  )}
+                                </td>
+                                <td className="px-3 py-2">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step={0.01}
+                                    aria-label={`Unit cost for line ${idx + 1}`}
+                                    value={row.costPrice}
+                                    onChange={e =>
+                                      setPurchaseRows(
+                                        purchaseRows.map((r, i) =>
+                                          i === idx ? { ...r, costPrice: e.target.value } : r,
+                                        ),
+                                      )
+                                    }
+                                    placeholder={p ? `₹${Number(p.costPrice) > 0 ? p.costPrice : p.price}` : '—'}
+                                    className={cn(
+                                      'w-full px-2 py-1.5 border rounded-lg text-sm text-center',
+                                      row.costPrice ? 'border-amber-300 bg-amber-50' : 'border-gray-200',
+                                    )}
+                                  />
+                                </td>
+                                <td className="px-3 py-2 text-center">
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`Add GST for line ${idx + 1}`}
+                                    checked={row.withGst}
+                                    onChange={e =>
+                                      setPurchaseRows(
+                                        purchaseRows.map((r, i) =>
+                                          i === idx ? { ...r, withGst: e.target.checked } : r,
+                                        ),
+                                      )
+                                    }
+                                    className="rounded text-brand"
+                                    title={p?.gstRate != null ? `${p.gstRate}%` : 'GST'}
+                                  />
+                                </td>
+                                <td className="px-3 py-2">
+                                  <input
+                                    type="text"
+                                    aria-label={`Batch or lot for line ${idx + 1}`}
+                                    value={row.lotNumber}
+                                    onChange={e =>
+                                      setPurchaseRows(
+                                        purchaseRows.map((r, i) =>
+                                          i === idx ? { ...r, lotNumber: e.target.value } : r,
+                                        ),
+                                      )
+                                    }
+                                    placeholder="Lot"
+                                    className="w-full px-2 py-1 mb-1 border border-gray-200 rounded-lg text-sm"
+                                  />
+                                  <input
+                                    type="date"
+                                    aria-label={`Expiry date for line ${idx + 1}`}
+                                    value={row.expiryDate}
+                                    onChange={e =>
+                                      setPurchaseRows(
+                                        purchaseRows.map((r, i) =>
+                                          i === idx ? { ...r, expiryDate: e.target.value } : r,
+                                        ),
+                                      )
+                                    }
+                                    className="w-full px-2 py-1 border border-gray-200 rounded-lg text-sm"
+                                  />
+                                </td>
+                                <td className="px-3 py-2 text-right text-sm font-bold">
+                                  {billed > 0 ? `₹${billed.toLocaleString('en-IN')}` : '—'}
+                                </td>
+                                <td className="px-3 py-2">
+                                  {purchaseRows.length > 1 && (
+                                    <button
+                                      type="button"
+                                      aria-label={`Remove line ${idx + 1}`}
+                                      onClick={() => setPurchaseRows(purchaseRows.filter((_, i) => i !== idx))}
+                                      className="p-1 text-rose-400 hover:text-rose-600 rounded"
+                                    >
+                                      ×
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPurchaseRows([...purchaseRows, emptyPurchaseRow()])}
+                      className="text-sm font-bold text-brand min-h-11 inline-flex items-center"
+                    >
+                      + Add Product
+                    </button>
+                  </>
+                }
+                review={
+                  <>
+                    <h3 className="business-eyebrow">Purchase review</h3>
+                    <dl className="record-summary purchase-editor-summary">
+                      <div>
+                        <dt>Received units</dt>
+                        <dd>{purchaseTotals.items}</dd>
+                      </div>
+                      <div>
+                        <dt>Gross value</dt>
+                        <dd>₹{purchaseTotals.gross.toLocaleString('en-IN')}</dd>
+                      </div>
+                      <div>
+                        <dt>GST{purchaseForm.isRcm ? ' (RCM)' : ''}</dt>
+                        <dd>₹{purchaseTotals.gst.toLocaleString('en-IN')}</dd>
+                      </div>
+                      <div>
+                        <dt>{purchaseForm.isRcm ? 'Supplier bill (excluding GST)' : 'Bill value'}</dt>
+                        <dd>₹{purchaseTotals.billed.toLocaleString('en-IN')}</dd>
+                      </div>
+                    </dl>
+                    <FormField label="Amount Paid (₹)">
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.01}
+                        inputMode="decimal"
+                        value={purchaseForm.amountPaid}
+                        onChange={e => setPurchaseForm({ ...purchaseForm, amountPaid: e.target.value })}
+                        placeholder="0"
+                        className={formControlClass}
+                      />
+                    </FormField>
+                  </>
+                }
+              />
+            </fieldset>
           </AppModal>
         )}
       </AnimatePresence>

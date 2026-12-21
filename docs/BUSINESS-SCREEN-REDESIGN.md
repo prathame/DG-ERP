@@ -188,3 +188,13 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - PurchaseReturnDialog uses the platform frame, labelled quantities and hints, selected-unit count and persistent actions. Saving disables fields/dismissal/repeat submission. Integer parsing and purchased-quantity clamps are retained. Successful returns refresh via the guarded batch-loading effect instead of a detached request.
 - Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and one pre-existing purchases unused-import warning. No browser/build/native suites rerun per prior user direction; no real stock/financial writes or printing executed. Interactive layout, keyboard/touch, return error/retry and native verification remain pending.
 - Next: purchase creation editor; remaining distribution edit/split/compliance dialogs; native supplier/history and distribution presentation; reporting/operations. Overall redesign remains incomplete.
+
+
+## Purchase creation editor checkpoint
+
+- Baseline #546 (`2b4005de`); branch `codex/purchase-creation-editor`.
+- Purchase creation uses the existing app-owned DocumentEditor compositions: browser details above line entry/review, desktop details sidebar, native mobile stacked sections. Native/service mobile keeps product cards at tablet widths; narrow browser cards and wider table remain. Review shows received units, gross/GST and supplier bill with RCM wording.
+- Supplier picker and product pickers have associated labels; quantity/pack/loose/cost/GST/lot/expiry inputs and remove actions have accessible names. Desktop table region supports keyboard scrolling. Uses the existing platform dialog sizing instead of overriding phone fullscreen width.
+- Purchase and inline supplier creation now guard repeat submission and dismissal. Pending state disables fields, picker triggers and footer actions. Successful purchase closes explicitly, while errors retain the editor. Original pack arithmetic, tax/RCM logic, validation, supplier/product creation, lot/expiry fields and API payloads remain in the controller.
+- Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and one pre-existing purchases unused-import warning. No browser/build/native suites rerun per prior user direction; no real supplier/product/stock/financial writes executed. Interactive platform layouts, nested product creation, pending/error/retry and RCM/pack flows remain to verify.
+- Next: distribution creation/edit/split/compliance dialogs, native supplier/history and distribution presentation, reports/operations. Finer field extraction and full production verification remain; overall redesign is incomplete.
