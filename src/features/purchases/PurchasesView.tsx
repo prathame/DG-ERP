@@ -1,3 +1,4 @@
+import { WebSupplierHistory } from '../../../apps/web/features/purchases/WebSupplierHistory';
 import { WebPurchasesModule } from '../../../apps/web/features/purchases/WebPurchasesModule';
 import { isElectronAppShell } from '../../lib/mobileAppShell';
 import React, { Fragment, useState, useEffect } from 'react';
@@ -176,6 +177,11 @@ export function PurchasesView({
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [batchDetail, setBatchDetail] = useState<Record<string, unknown> | null>(null);
+  const [loadedBatchId, setLoadedBatchId] = useState<string | null>(null);
+  const [batchLoading, setBatchLoading] = useState(false);
+  const [batchLoadError, setBatchLoadError] = useState<string | null>(null);
+  const [batchReload, setBatchReload] = useState(0);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [purchasePrefill, setPurchasePrefill] = useState<Record<string, string> | null>(null);
   const [supplierModal, setSupplierModal] = useState(false);
@@ -524,6 +530,8 @@ export function PurchasesView({
       return true;
     }
     if (selectedBatchId) {
+      if (batches.filter(batch => batch.supplierId === selectedSupplierId).length <= 1) setSelectedSupplierId(null);
+      setBatchDetail(null);
       setSelectedBatchId(null);
       return true;
     }
@@ -586,17 +594,37 @@ export function PurchasesView({
         .catch(() => {});
   }, [section]);
 
-  // Auto-open purchase detail when supplier has exactly 1 batch
+  // Selection owns loading, so late responses cannot replace another purchase.
+  useEffect(() => {
+    if (!selectedBatchId) return;
+    let active = true;
+    setBatchLoading(true);
+    setBatchLoadError(null);
+    setBatchDetail(null);
+    setLoadedBatchId(null);
+    fetchApi(`/purchases/batch/${selectedBatchId}`)
+      .then(detail => {
+        if (!active) return;
+        if (!detail || typeof detail !== 'object') throw new Error('Unable to load purchase details');
+        setBatchDetail(detail as Record<string, unknown>);
+        setLoadedBatchId(selectedBatchId);
+      })
+      .catch(error => {
+        if (active) setBatchLoadError(error instanceof Error ? error.message : 'Unable to load purchase');
+      })
+      .finally(() => {
+        if (active) setBatchLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedBatchId, batchReload]);
+
+  // Keep the existing single-bill shortcut.
   useEffect(() => {
     if (!selectedSupplierId || selectedBatchId) return;
-    const supplierBatches = batches.filter(b => b.supplierId === selectedSupplierId);
-    if (supplierBatches.length === 1) {
-      const batch = supplierBatches[0]!;
-      setSelectedBatchId(batch.batchId);
-      fetchApi(`/purchases/batch/${batch.batchId}`)
-        .then(d => setBatchDetail(d as Record<string, unknown>))
-        .catch(() => {});
-    }
+    const supplierBatches = batches.filter(batch => batch.supplierId === selectedSupplierId);
+    if (supplierBatches.length === 1) setSelectedBatchId(supplierBatches[0].batchId);
   }, [selectedSupplierId, batches, selectedBatchId]);
 
   const booksExpensesHint =
@@ -1070,6 +1098,36 @@ export function PurchasesView({
     const supplierName =
       supplierBatches[0]?.supplierName ?? suppliers.find(s => s.id === selectedSupplierId)?.name ?? 'Supplier';
 
+    if (selectedBatchId && (!batchDetail || loadedBatchId !== selectedBatchId))
+      return (
+        <section className="business-sheet business-empty" aria-busy={batchLoading}>
+          <div className="business-actions">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedBatchId(null);
+                setBatchDetail(null);
+                if (supplierBatches.length <= 1) setSelectedSupplierId(null);
+              }}
+            >
+              Back to purchases
+            </button>
+          </div>
+          {batchLoadError ? (
+            <>
+              <p role="alert">{batchLoadError}</p>
+              <div className="business-actions">
+                <button type="button" onClick={() => setBatchReload(value => value + 1)}>
+                  Retry loading purchase
+                </button>
+              </div>
+            </>
+          ) : (
+            <p role="status">Loading purchase details…</p>
+          )}
+        </section>
+      );
+
     if (selectedBatchId && batchDetail) {
       const bd = batchDetail;
       return (
@@ -1408,6 +1466,28 @@ export function PurchasesView({
     }
 
     const selectedSupplier = suppliers.find(s => s.id === selectedSupplierId);
+    if (desktopGlass && !isElectronAppShell())
+      return (
+        <>
+          <WebSupplierHistory
+            name={supplierName}
+            phone={selectedSupplier?.phone}
+            address={selectedSupplier?.address}
+            gstNumber={selectedSupplier?.gstNumber}
+            batches={supplierBatches}
+            onBack={() => setSelectedSupplierId(null)}
+            onSelectBatch={setSelectedBatchId}
+            onEdit={canEdit && selectedSupplier ? () => openEditSupplier(selectedSupplier) : undefined}
+            onDelete={
+              canEdit && selectedSupplier ? () => deleteSupplier(selectedSupplier.id, selectedSupplier.name) : undefined
+            }
+          />
+          {supplierModalNode}
+          {supplierCsvNode}
+          {ConfirmRenderer}
+        </>
+      );
+
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
         <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
@@ -1456,9 +1536,6 @@ export function PurchasesView({
                   type="button"
                   onClick={() => {
                     setSelectedBatchId(batch.batchId);
-                    fetchApi(`/purchases/batch/${batch.batchId}`)
-                      .then(d => setBatchDetail(d as Record<string, unknown>))
-                      .catch(err => toast(err.message, 'error'));
                   }}
                   className={cn(
                     'w-full px-6 py-4 text-left hover:bg-gray-50 flex items-center justify-between gap-4 transition-colors',

@@ -23,8 +23,8 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | Settings | Independent web topic strip, desktop sidebar and mobile sheets | Review individual settings sections and all permission combinations |
 | Accounts | Independent browser report directory and parameters; separate desktop/mobile panels; shared report bodies | Redesign report-body internals; real report/export/printing and device review |
 | Vendor finance | Browser ledger and full-page statement; existing desktop inspector/mobile cards; stale selection/allocation protection | Payment/reminder/bank-preview dialogs extracted in #536; real payment, print and device review |
-| Distribution | Independent browser party/document ledger; desktop list/details retained | Separate vendor/batch/barcode details and native/mobile presentation while retaining delivery and returns |
-| Purchases | Independent browser supplier/expense ledger; desktop module retained | Supplier/batch detail and native/mobile presentation, dialogs and purchase/return review |
+| Distribution | Independent browser party/document and vendor/batch/barcode detail ledgers; desktop views retained | Adapt dialogs and native/mobile presentation; review delivery, returns and compliance actions |
+| Purchases | Independent browser supplier/expense and supplier-history ledgers; guarded batch selection; desktop retained | Purchase batch body/actions, native/mobile presentation, dialogs and purchase/return review |
 | Product verification | Desktop panel moved | Dedicated web/mobile presentations and scanner review |
 | Analytics | Existing separate mobile panel; web still uses desktop presentation | Independent web reporting layout |
 | Invoices / quotations | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract | Platform dialog frames and invoice-detail shell implemented; invoice controls/editor section composition and quotation list/detail now platform-adapted; quotation creation/conversion dialogs now adapted; shared leaf field components and interactive review remain; GST-on and cloud/native workflow review pending |
@@ -158,3 +158,13 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - Distribution preserves party/document modes, payment filters, sorts, supplied balances and quantities, gated printing/creation, export and reminder callbacks. Browser uses a ledger instead of the desktop view toggle. No accounting or stock mutations/calculations changed.
 - Validation: TypeScript, formatting and whitespace passed; scoped lint has four existing controller warnings, zero errors. No browser/build/native suites rerun per user direction; no real writes/reminders/scans/imports executed.
 - Next: purchase supplier/batch details and distribution vendor/batch/barcode drill-downs, native presentation and dialogs, then reports/operations. These modules and the overall redesign remain incomplete.
+
+
+## Purchase history and distribution details checkpoint
+
+- Baseline #543 (`1f015042`); branch `codex/purchase-distribution-details`.
+- Browser distribution vendor/batch/product-barcode drill-downs consume shared detail props and existing display helpers. Search and ledgers replace desktop-only compositions while preserving GST halves, full-delivery balances, quantities/statuses, reminder gates and supplied action toolbars. Electron/native/service routes are retained.
+- Browser supplier purchase history shows searchable bills/products, quantities/value/paid/balance, RCM and contact details with existing mutation callbacks. The single-bill shortcut remains.
+- Initial purchase-batch requests have loading/retry, effect cleanup and loaded-ID matching. Back navigation from single-bill pending/error state leaves the shortcut. Existing batch-body/dialog post-mutation refreshes are unchanged.
+- Validation: TypeScript, formatting, whitespace, scoped lint with four pre-existing controller warnings and zero errors. No browser/build/native verification repeated per user direction; no actual financial/stock/reminder/compliance writes.
+- Next: purchase batch body/actions, purchase/distribution dialogs and native/mobile separation, followed by reporting/operational modules. Overall redesign remains incomplete.
