@@ -27,7 +27,7 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | Purchases | Desktop module moved | Separate web/mobile presentations and purchase/return review |
 | Product verification | Desktop panel moved | Dedicated web/mobile presentations and scanner review |
 | Analytics | Existing separate mobile panel; web still uses desktop presentation | Independent web reporting layout |
-| Invoices / quotations | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract | Platform dialog frames and invoice-detail shell implemented; invoice controls now platform-owned; form internals and quotation header/detail content still shared; GST-on and cloud/native workflow review pending |
+| Invoices / quotations | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract | Platform dialog frames and invoice-detail shell implemented; invoice controls/editor section composition and quotation list/detail now platform-adapted; leaf field components and quotation creation/conversion dialogs remain; GST-on and cloud/native workflow review pending |
 | Sales | Web entry/history flow, desktop side-by-side panes, mobile entry/history tabs; entered values survive tab changes | Form internals, transaction controller and sale-sharing actions still shared; real vendor/metal workflows need review |
 | Orders | Platform document lists and create-dialog frame; labelled fields and persistent creation footer; shared controller retained | Platform detail uses item ledger/inspector/cards with guarded loading/actions; adapt creation form internals and list headers; verify transitions, fulfillment and imports against disposable data |
 | Books / rewards / warranty / replacements | Existing workflows retained | Redesign and separate presentation |
@@ -128,3 +128,13 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - Order detail now uses each platform's record composition, including numbered line items and preserved total/GST/discount display, plus required date/contact/GSTIN and fulfillment context. Explicit loading/retry states replace falling through to the list. Late responses are discarded, pending mutations disable repeated actions, and fulfillment refreshes detail.
 - Validation: TypeScript, scoped lint with two pre-existing invoice hook warnings, formatting and whitespace checks. No browser suites, builds or native tests were run for this batch per prior user direction. No actual order/financial writes were made.
 - Next: invoice form internals, quotation header/filter/detail, order creation form internals and remaining operational/reporting modules. Full redesign remains incomplete.
+
+
+## Billing editor and quotations checkpoint
+
+- Baseline #540 (`8db3ea4b`); branch `codex/billing-editor-quotations`.
+- App-owned invoice editor compositions consume shared party/item/review nodes: web full form/narrow steps, desktop main form plus review column, mobile persistent step sections. Native mobile stepping no longer switches to the desktop flow solely at a wider viewport. Existing fields, scanner, rate/tax rules, payloads and validation remain in the controller. Saving disables editor fields and dismissal.
+- Quotation directory and item detail now use platform record layouts. Search, status counts and Rejected/Expired filters supplement existing actions. Item quantities/units, converted/remaining counts, net/GST/totals, customer, validity, notes and converted distribution reference remain visible. Print/PDF/share and edit/conversion mutations keep existing handlers.
+- Detail loading/error/retry and late-response guards added; status updates apply to the matching selected quotation, and pending status/delete disables repeated actions. RecordDirectoryHeader supports omitting Back for a top-level directory without changing existing callers.
+- Validation: TypeScript, scoped lint with three existing hook warnings, formatting and whitespace checks. Browser/build/native verification was not repeated per prior user direction; real financial writes and sharing were not executed.
+- Next: quotation create/conversion dialogs and order create fields, finer billing field extraction, reports and operational modules. This is not completion of the full redesign.

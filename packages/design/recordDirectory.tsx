@@ -24,7 +24,7 @@ export type RecordDirectoryProps = {
   backLabel?: string;
   search: string;
   onSearch: (value: string) => void;
-  onBack: () => void;
+  onBack?: () => void;
   tools: ReactNode;
   rows: DirectoryRecord[];
   columns: { key: string; label: string }[];
@@ -38,10 +38,12 @@ export function RecordDirectoryHeader(p: RecordDirectoryProps) {
     <>
       <header className="business-page-header record-directory-header">
         <div>
-          <button type="button" className="record-back" onClick={p.onBack}>
-            <ArrowLeft size={16} />
-            {p.backLabel || 'Back to records'}
-          </button>
+          {p.onBack && (
+            <button type="button" className="record-back" onClick={p.onBack}>
+              <ArrowLeft size={16} />
+              {p.backLabel || 'Back to records'}
+            </button>
+          )}
           <p className="business-eyebrow">Business records</p>
           <h2>{p.title}</h2>
           <p>{p.subtitle}</p>
