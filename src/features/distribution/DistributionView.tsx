@@ -1,3 +1,4 @@
+import { RecordEditorDialog } from '../masters/components/RecordEditorDialog';
 import {
   WebVendorSummary,
   WebBatchDetail,
@@ -3611,121 +3612,53 @@ export function DistributionView({
         </div>
       )}
       {batchPaymentModal && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setBatchPaymentModal(null)} />
-          <div className="relative bg-white w-full max-w-md rounded-2xl shadow-xl p-6 max-h-[90vh] overflow-y-auto">
-            <div className="w-14 h-14 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <IndianRupee size={28} />
-            </div>
-            <h3 className="text-lg font-bold text-center mb-1">Record Payment</h3>
-            <p className="text-sm text-gray-500 text-center mb-4">
-              Bill: ₹{batchPaymentModal.billValue.toLocaleString('en-IN')} • Due: ₹
-              {batchPaymentModal.balanceRemaining.toLocaleString('en-IN')}
-            </p>
-            <form
-              onSubmit={e => {
-                e.preventDefault();
-                const amt = parseFloat(batchPaymentForm.amount);
-                if (!amt || amt <= 0) {
-                  toast('Enter a valid amount', 'error');
-                  return;
-                }
-                setBatchPaymentSubmitting(true);
-                api.vendorFinance
-                  .recordPayment(batchPaymentModal.vendorId, {
-                    amount: amt,
-                    paymentDate: batchPaymentForm.paymentDate,
-                    paymentMethod: batchPaymentForm.paymentMethod,
-                    referenceNumber: batchPaymentForm.referenceNumber || undefined,
-                    notes: batchPaymentForm.notes || undefined,
-                    batchId: batchPaymentModal.batchId,
-                  })
-                  .then(() => {
-                    setBatchPaymentModal(null);
-                    load();
-                    toast('Payment recorded', 'success');
-                  })
-                  .catch(err => toast(err.message, 'error'))
-                  .finally(() => setBatchPaymentSubmitting(false));
-              }}
-              className="space-y-3"
-            >
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Amount (₹)</label>
-                <input
-                  type="number"
-                  min="1"
-                  step="0.01"
-                  required
-                  value={batchPaymentForm.amount}
-                  onChange={e => setBatchPaymentForm({ ...batchPaymentForm, amount: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Date</label>
-                  <input
-                    type="date"
-                    value={batchPaymentForm.paymentDate}
-                    onChange={e => setBatchPaymentForm({ ...batchPaymentForm, paymentDate: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Method</label>
-                  <select
-                    value={batchPaymentForm.paymentMethod}
-                    onChange={e => setBatchPaymentForm({ ...batchPaymentForm, paymentMethod: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
-                  >
-                    <option value="Cash">Cash</option>
-                    <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="UPI">UPI</option>
-                    <option value="Cheque">Cheque</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Reference / Transaction ID</label>
-                <input
-                  type="text"
-                  value={batchPaymentForm.referenceNumber}
-                  onChange={e => setBatchPaymentForm({ ...batchPaymentForm, referenceNumber: e.target.value })}
-                  placeholder="Optional"
-                  className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Notes</label>
-                <input
-                  type="text"
-                  value={batchPaymentForm.notes}
-                  onChange={e => setBatchPaymentForm({ ...batchPaymentForm, notes: e.target.value })}
-                  placeholder="Optional"
-                  className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
-                />
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setBatchPaymentModal(null)}
-                  className="flex-1 py-2.5 border border-gray-200 rounded-xl font-medium text-sm"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={batchPaymentSubmitting}
-                  className="flex-1 py-2.5 bg-emerald-600 text-white rounded-xl font-bold text-sm disabled:opacity-60"
-                >
-                  {batchPaymentSubmitting ? 'Saving...' : 'Record Payment'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <RecordEditorDialog
+          title="Record distribution payment"
+          subtitle={`Bill: ₹${batchPaymentModal.billValue.toLocaleString('en-IN')} · Due: ₹${batchPaymentModal.balanceRemaining.toLocaleString('en-IN')}`}
+          submitLabel="Record payment"
+          zIndex={110}
+          values={batchPaymentForm}
+          fields={[
+            { key: 'amount', label: 'Amount (₹)', type: 'number', min: 1, step: '0.01', required: true },
+            { key: 'paymentDate', label: 'Payment date', type: 'date' },
+            {
+              key: 'paymentMethod',
+              label: 'Payment method',
+              options: ['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Other'].map(value => ({ value, label: value })),
+            },
+            { key: 'referenceNumber', label: 'Reference / transaction ID' },
+            { key: 'notes', label: 'Notes' },
+          ]}
+          saving={batchPaymentSubmitting}
+          onChange={(key, value) => setBatchPaymentForm(previous => ({ ...previous, [key]: value }))}
+          onClose={() => setBatchPaymentModal(null)}
+          onSubmit={e => {
+            e.preventDefault();
+            if (batchPaymentSubmitting) return;
+            const amt = parseFloat(batchPaymentForm.amount);
+            if (!Number.isFinite(amt) || amt <= 0) {
+              toast('Enter a valid amount', 'error');
+              return;
+            }
+            setBatchPaymentSubmitting(true);
+            api.vendorFinance
+              .recordPayment(batchPaymentModal.vendorId, {
+                amount: amt,
+                paymentDate: batchPaymentForm.paymentDate,
+                paymentMethod: batchPaymentForm.paymentMethod,
+                referenceNumber: batchPaymentForm.referenceNumber || undefined,
+                notes: batchPaymentForm.notes || undefined,
+                batchId: batchPaymentModal.batchId,
+              })
+              .then(() => {
+                setBatchPaymentModal(null);
+                load();
+                toast('Payment recorded', 'success');
+              })
+              .catch(err => toast(err.message, 'error'))
+              .finally(() => setBatchPaymentSubmitting(false));
+          }}
+        />
       )}
 
       {/* E-Way Bill Modal */}

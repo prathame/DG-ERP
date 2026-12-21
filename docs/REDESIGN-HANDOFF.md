@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-The previous redesign batches are merged into `main` through PR #543 (`1f015042`), including browser purchases/distribution lists. The current branch is `codex/purchase-distribution-details`, based on that commit. It adds browser distribution vendor/batch/barcode views and supplier purchase history, with guarded purchase-batch loading. Do not resume older merged branches.
+The previous redesign batches are merged into `main` through PR #544 (`381580ad`), including browser purchase history and distribution details. The current branch is `codex/purchase-finance-dialogs`, based on that commit. It modernizes supplier, expense and purchase/distribution payment dialogs using the shared platform frames. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/purchase-distribution-details` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Browser lists merged in #543. Distribution browser drill-downs and supplier history now use app-owned ledgers; purchase batch selection has explicit loading/retry and late-response guards. Next: purchase batch-detail body/actions and purchase/distribution dialogs, native/mobile presentation, then reports/operations. Preserve GST document splits, stock/returns, payments, RCM, reminders, imports and printing. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/purchase-finance-dialogs` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Browser purchase/distribution lists and details merged through #544. Supplier, expense and purchase/distribution payment dialogs now use RecordEditorDialog with guarded saves. Next: purchase batch body/actions, purchase creation and returns, remaining distribution edit/split/compliance dialogs, native/mobile presentation, then reports/operations. Preserve GST document splits, stock/returns, payments, RCM, reminders, imports and printing. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -172,3 +172,13 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - Purchase selection now owns initial batch fetching in an effect with cleanup. Explicit loading, error/retry and loaded-ID matching prevent late responses or old detail content replacing the current selection. Back from a one-bill loading/error state exits to suppliers instead of auto-opening repeatedly. Post-mutation refreshes in the existing batch dialogs remain unchanged.
 - Checks: TypeScript, scoped ESLint (zero errors; four existing purchase/distribution warnings), formatting and whitespace checks. No browser/build/native suites rerun per user direction; no real financial writes, reminders, stock changes or compliance submissions were executed. Interactive review of the new layouts remains pending.
 - Next: purchase batch-detail presentation, purchase/distribution dialogs and native/mobile separation, then reports/operations. Overall redesign remains incomplete.
+
+
+## Purchase finance dialogs checkpoint
+
+- Baseline #544 (`381580ad`); branch `codex/purchase-finance-dialogs`.
+- Supplier editor, expense entry and purchase/distribution batch payments use RecordEditorDialog and existing web/desktop/mobile AppModal frames. Fields have explicit accessible labels, responsive layouts and persistent footer actions. Optional zIndex preserves nested supplier/payment layering.
+- Saving disables fields, close controls and repeat submission. Expense submission now has pending state and finite-amount validation; existing create payload and category/method choices remain. Expense entry supports decimal amounts; supplier payments expose the existing notes payload field.
+- Supplier and vendor payment endpoints, batch association, payment options and balances are retained. Purchase-payment refresh now uses the effect-based batch reload with loading/error/retry and late-response guards instead of a detached detail fetch. Expense list refresh failures are surfaced.
+- Validation: TypeScript and whitespace checks passed; scoped lint has four existing controller warnings and no errors. Changed TypeScript files formatted with Prettier. No browser/build/native suites repeated per prior user direction, and no real financial writes executed. Interactive keyboard/touch, nested modal and save/error flows remain to verify.
+- Next: purchase batch body/actions, purchase creation/returns, remaining distribution edit/split/compliance dialogs, native/mobile presentation and reporting/operations. Overall redesign remains incomplete.

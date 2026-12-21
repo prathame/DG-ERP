@@ -168,3 +168,13 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - Initial purchase-batch requests have loading/retry, effect cleanup and loaded-ID matching. Back navigation from single-bill pending/error state leaves the shortcut. Existing batch-body/dialog post-mutation refreshes are unchanged.
 - Validation: TypeScript, formatting, whitespace, scoped lint with four pre-existing controller warnings and zero errors. No browser/build/native verification repeated per user direction; no actual financial/stock/reminder/compliance writes.
 - Next: purchase batch body/actions, purchase/distribution dialogs and native/mobile separation, followed by reporting/operational modules. Overall redesign remains incomplete.
+
+
+## Purchase finance dialogs checkpoint
+
+- Baseline #544 (`381580ad`); branch `codex/purchase-finance-dialogs`.
+- Supplier editor, expense entry and purchase/distribution batch payments use RecordEditorDialog and existing web/desktop/mobile AppModal frames. Fields have explicit accessible labels, responsive layouts and persistent footer actions. Optional zIndex preserves nested supplier/payment layering.
+- Saving disables fields, close controls and repeat submission. Expense submission now has pending state and finite-amount validation; existing create payload and category/method choices remain. Expense entry supports decimal amounts; supplier payments expose the existing notes payload field.
+- Supplier and vendor payment endpoints, batch association, payment options and balances are retained. Purchase-payment refresh now uses the effect-based batch reload with loading/error/retry and late-response guards instead of a detached detail fetch. Expense list refresh failures are surfaced.
+- Validation: TypeScript and whitespace checks passed; scoped lint has four existing controller warnings and no errors. Changed TypeScript files formatted with Prettier. No browser/build/native suites repeated per prior user direction, and no real financial writes executed. Interactive keyboard/touch, nested modal and save/error flows remain to verify.
+- Next: purchase batch body/actions, purchase creation/returns, remaining distribution edit/split/compliance dialogs, native/mobile presentation and reporting/operations. Overall redesign remains incomplete.

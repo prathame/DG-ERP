@@ -1,3 +1,4 @@
+import { RecordEditorDialog } from '../masters/components/RecordEditorDialog';
 import { WebSupplierHistory } from '../../../apps/web/features/purchases/WebSupplierHistory';
 import { WebPurchasesModule } from '../../../apps/web/features/purchases/WebPurchasesModule';
 import { isElectronAppShell } from '../../lib/mobileAppShell';
@@ -260,6 +261,7 @@ export function PurchasesView({
     }[]
   >([]);
   const [expenseModal, setExpenseModal] = useState(false);
+  const [expenseSubmitting, setExpenseSubmitting] = useState(false);
   const [expenseForm, setExpenseForm] = useState({
     category: '',
     description: '',
@@ -781,6 +783,7 @@ export function PurchasesView({
 
   const handleSaveSupplier = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!supplierForm.name) {
       toast('Enter supplier name', 'error');
       return;
@@ -807,74 +810,24 @@ export function PurchasesView({
   };
 
   const supplierModalNode = supplierModal ? (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/40" onClick={closeSupplierModal} />
-      <div className="relative bg-white w-full max-w-md rounded-2xl shadow-xl p-6">
-        <h3 className="text-lg font-bold mb-4">{editingSupplierId ? 'Edit Supplier' : 'Add Supplier'}</h3>
-        <form onSubmit={handleSaveSupplier} className="space-y-3">
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Name *</label>
-            <input
-              required
-              value={supplierForm.name}
-              onChange={e => setSupplierForm({ ...supplierForm, name: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Contact Person</label>
-              <input
-                value={supplierForm.contactPerson}
-                onChange={e => setSupplierForm({ ...supplierForm, contactPerson: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Phone</label>
-              <input
-                value={supplierForm.phone}
-                onChange={e => setSupplierForm({ ...supplierForm, phone: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">GSTIN</label>
-            <input
-              value={supplierForm.gstNumber}
-              onChange={e => setSupplierForm({ ...supplierForm, gstNumber: e.target.value })}
-              placeholder="e.g. 24AABCU9603R1ZM"
-              className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm font-mono"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Address</label>
-            <input
-              value={supplierForm.address}
-              onChange={e => setSupplierForm({ ...supplierForm, address: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
-            />
-          </div>
-          <div className="flex gap-3 pt-2">
-            <button
-              type="button"
-              onClick={closeSupplierModal}
-              className="flex-1 py-2.5 border border-gray-200 rounded-xl font-medium text-sm"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="flex-1 py-2.5 bg-brand text-white rounded-xl font-bold text-sm disabled:opacity-60"
-            >
-              {submitting ? 'Saving...' : editingSupplierId ? 'Save Changes' : 'Add Supplier'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <RecordEditorDialog
+      title={editingSupplierId ? 'Edit supplier' : 'Add supplier'}
+      subtitle="Contact and tax details for your purchase records."
+      submitLabel={editingSupplierId ? 'Save changes' : 'Add supplier'}
+      zIndex={110}
+      values={supplierForm}
+      fields={[
+        { key: 'name', label: 'Supplier name', required: true },
+        { key: 'contactPerson', label: 'Contact person' },
+        { key: 'phone', label: 'Phone', type: 'tel' },
+        { key: 'gstNumber', label: 'GSTIN' },
+        { key: 'address', label: 'Address' },
+      ]}
+      saving={submitting}
+      onChange={(key, value) => setSupplierForm(previous => ({ ...previous, [key]: value }))}
+      onSubmit={handleSaveSupplier}
+      onClose={closeSupplierModal}
+    />
   ) : null;
 
   const supplierCsvNode = supplierCsvOpen ? (
@@ -1352,114 +1305,56 @@ export function PurchasesView({
             </AppModal>
           )}
           {paymentModal && (
-            <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-              <div className="absolute inset-0 bg-black/40" onClick={() => setPaymentModal(null)} />
-              <div className="relative bg-white w-full max-w-md rounded-2xl shadow-xl p-6">
-                <div className="w-14 h-14 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                  <IndianRupee size={28} />
-                </div>
-                <h3 className="text-lg font-bold text-center mb-1">Record Payment to Supplier</h3>
-                <p className="text-sm text-gray-500 text-center mb-4">
-                  Bill: ₹{paymentModal.billValue.toLocaleString('en-IN')} • Due: ₹
-                  {paymentModal.balanceRemaining.toLocaleString('en-IN')}
-                </p>
-                <form
-                  onSubmit={e => {
-                    e.preventDefault();
-                    const amt = parseFloat(paymentForm.amount);
-                    if (!amt || amt <= 0) {
-                      toast('Enter valid amount', 'error');
-                      return;
-                    }
-                    setPaymentSubmitting(true);
-                    fetchApi(`/supplier-finance/${paymentModal.supplierId}/payments`, {
-                      method: 'POST',
-                      body: JSON.stringify({
-                        amount: amt,
-                        paymentDate: paymentForm.paymentDate,
-                        paymentMethod: paymentForm.paymentMethod,
-                        referenceNumber: paymentForm.referenceNumber || undefined,
-                        notes: paymentForm.notes || undefined,
-                        batchId: paymentModal.batchId,
-                      }),
-                    })
-                      .then(() => {
-                        setPaymentModal(null);
-                        load();
-                        fetchApi(`/purchases/batch/${selectedBatchId}`).then(d =>
-                          setBatchDetail(d as Record<string, unknown>),
-                        );
-                        toast('Payment recorded', 'success');
-                      })
-                      .catch(err => toast(err.message, 'error'))
-                      .finally(() => setPaymentSubmitting(false));
-                  }}
-                  className="space-y-3"
-                >
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Amount (₹)</label>
-                    <input
-                      type="number"
-                      min="1"
-                      step="0.01"
-                      required
-                      value={paymentForm.amount}
-                      onChange={e => setPaymentForm({ ...paymentForm, amount: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">Date</label>
-                      <input
-                        type="date"
-                        value={paymentForm.paymentDate}
-                        onChange={e => setPaymentForm({ ...paymentForm, paymentDate: e.target.value })}
-                        className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">Method</label>
-                      <select
-                        value={paymentForm.paymentMethod}
-                        onChange={e => setPaymentForm({ ...paymentForm, paymentMethod: e.target.value })}
-                        className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
-                      >
-                        <option>Cash</option>
-                        <option>Bank Transfer</option>
-                        <option>UPI</option>
-                        <option>Cheque</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Reference</label>
-                    <input
-                      value={paymentForm.referenceNumber}
-                      onChange={e => setPaymentForm({ ...paymentForm, referenceNumber: e.target.value })}
-                      placeholder="Optional"
-                      className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
-                    />
-                  </div>
-                  <div className="flex gap-3 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentModal(null)}
-                      className="flex-1 py-2.5 border border-gray-200 rounded-xl font-medium text-sm"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={paymentSubmitting}
-                      className="flex-1 py-2.5 bg-emerald-600 text-white rounded-xl font-bold text-sm disabled:opacity-60"
-                    >
-                      {paymentSubmitting ? 'Saving...' : 'Record Payment'}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
+            <RecordEditorDialog
+              title="Record supplier payment"
+              subtitle={`Bill: ₹${paymentModal.billValue.toLocaleString('en-IN')} · Due: ₹${paymentModal.balanceRemaining.toLocaleString('en-IN')}`}
+              submitLabel="Record payment"
+              zIndex={110}
+              values={paymentForm}
+              fields={[
+                { key: 'amount', label: 'Amount (₹)', type: 'number', min: 1, step: '0.01', required: true },
+                { key: 'paymentDate', label: 'Payment date', type: 'date' },
+                {
+                  key: 'paymentMethod',
+                  label: 'Payment method',
+                  options: ['Cash', 'Bank Transfer', 'UPI', 'Cheque'].map(value => ({ value, label: value })),
+                },
+                { key: 'referenceNumber', label: 'Reference / transaction ID' },
+                { key: 'notes', label: 'Notes' },
+              ]}
+              saving={paymentSubmitting}
+              onChange={(key, value) => setPaymentForm(previous => ({ ...previous, [key]: value }))}
+              onClose={() => setPaymentModal(null)}
+              onSubmit={e => {
+                e.preventDefault();
+                if (paymentSubmitting) return;
+                const amt = parseFloat(paymentForm.amount);
+                if (!Number.isFinite(amt) || amt <= 0) {
+                  toast('Enter valid amount', 'error');
+                  return;
+                }
+                setPaymentSubmitting(true);
+                fetchApi(`/supplier-finance/${paymentModal.supplierId}/payments`, {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    amount: amt,
+                    paymentDate: paymentForm.paymentDate,
+                    paymentMethod: paymentForm.paymentMethod,
+                    referenceNumber: paymentForm.referenceNumber || undefined,
+                    notes: paymentForm.notes || undefined,
+                    batchId: paymentModal.batchId,
+                  }),
+                })
+                  .then(() => {
+                    setPaymentModal(null);
+                    load();
+                    setBatchReload(value => value + 1);
+                    toast('Payment recorded', 'success');
+                  })
+                  .catch(err => toast(err.message, 'error'))
+                  .finally(() => setPaymentSubmitting(false));
+              }}
+            />
           )}
         </motion.div>
       );
@@ -2115,131 +2010,70 @@ export function PurchasesView({
         </>
       )}
 
-      {/* Expense Modal */}
-      <AnimatePresence>
-        {expenseModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/40" onClick={() => setExpenseModal(false)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="relative bg-white w-full max-w-md rounded-2xl shadow-xl p-6"
-            >
-              <h3 className="text-lg font-bold mb-4">Add Expense</h3>
-              <div className="space-y-3">
-                <div>
-                  <label className="text-xs font-bold text-gray-400 block mb-1">Category *</label>
-                  <select
-                    value={expenseForm.category}
-                    onChange={e => setExpenseForm({ ...expenseForm, category: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                  >
-                    <option value="">Select category</option>
-                    {expenseCategories.map(c => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-400 block mb-1">Description</label>
-                  <input
-                    value={expenseForm.description}
-                    onChange={e => setExpenseForm({ ...expenseForm, description: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand"
-                    placeholder="e.g. July electricity bill"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-400 block mb-1">Amount (₹) *</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={expenseForm.amount}
-                    onChange={e => setExpenseForm({ ...expenseForm, amount: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand"
-                    placeholder="2500"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 block mb-1">Date</label>
-                    <input
-                      type="date"
-                      value={expenseForm.expenseDate}
-                      onChange={e => setExpenseForm({ ...expenseForm, expenseDate: e.target.value })}
-                      className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 block mb-1">Method</label>
-                    <select
-                      value={expenseForm.paymentMethod}
-                      onChange={e => setExpenseForm({ ...expenseForm, paymentMethod: e.target.value })}
-                      className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand"
-                    >
-                      <option>Cash</option>
-                      <option>Bank Transfer</option>
-                      <option>UPI</option>
-                      <option>Cheque</option>
-                    </select>
-                  </div>
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-400 block mb-1">Notes</label>
-                  <input
-                    value={expenseForm.notes}
-                    onChange={e => setExpenseForm({ ...expenseForm, notes: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand"
-                    placeholder="Optional"
-                  />
-                </div>
-              </div>
-              <div className="flex gap-3 mt-6">
-                <button
-                  type="button"
-                  onClick={() => setExpenseModal(false)}
-                  className="flex-1 py-2 border border-gray-200 rounded-xl font-bold text-gray-500"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (!expenseForm.category) {
-                      toast('Select a category', 'error');
-                      return;
-                    }
-                    if (!expenseForm.amount || Number(expenseForm.amount) <= 0) {
-                      toast('Enter valid amount', 'error');
-                      return;
-                    }
-                    try {
-                      await api.expenses.create({
-                        category: expenseForm.category,
-                        description: expenseForm.description || undefined,
-                        amount: Number(expenseForm.amount),
-                        expenseDate: expenseForm.expenseDate,
-                        paymentMethod: expenseForm.paymentMethod,
-                        notes: expenseForm.notes || undefined,
-                      });
-                      toast('Expense recorded', 'success');
-                      setExpenseModal(false);
-                      api.expenses.list().then(setExpenses);
-                    } catch (e) {
-                      toast((e as Error).message, 'error');
-                    }
-                  }}
-                  className="flex-1 py-2 bg-brand text-white rounded-xl font-bold"
-                >
-                  Save Expense
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {expenseModal && (
+        <RecordEditorDialog
+          title="Add expense"
+          subtitle="Record an operating cost and its payment details."
+          submitLabel="Save expense"
+          values={expenseForm}
+          fields={[
+            {
+              key: 'category',
+              label: 'Category',
+              required: true,
+              options: [
+                { value: '', label: 'Select category' },
+                ...expenseCategories.map(value => ({ value, label: value })),
+              ],
+            },
+            { key: 'description', label: 'Description' },
+            { key: 'amount', label: 'Amount (₹)', type: 'number', min: 0.01, step: '0.01', required: true },
+            { key: 'expenseDate', label: 'Expense date', type: 'date' },
+            {
+              key: 'paymentMethod',
+              label: 'Payment method',
+              options: ['Cash', 'Bank Transfer', 'UPI', 'Cheque'].map(value => ({ value, label: value })),
+            },
+            { key: 'notes', label: 'Notes' },
+          ]}
+          saving={expenseSubmitting}
+          onChange={(key, value) => setExpenseForm(previous => ({ ...previous, [key]: value }))}
+          onClose={() => setExpenseModal(false)}
+          onSubmit={async event => {
+            event.preventDefault();
+            if (expenseSubmitting) return;
+            if (!expenseForm.category) {
+              toast('Select a category', 'error');
+              return;
+            }
+            if (!Number.isFinite(Number(expenseForm.amount)) || Number(expenseForm.amount) <= 0) {
+              toast('Enter valid amount', 'error');
+              return;
+            }
+            setExpenseSubmitting(true);
+            try {
+              await api.expenses.create({
+                category: expenseForm.category,
+                description: expenseForm.description || undefined,
+                amount: Number(expenseForm.amount),
+                expenseDate: expenseForm.expenseDate,
+                paymentMethod: expenseForm.paymentMethod,
+                notes: expenseForm.notes || undefined,
+              });
+              toast('Expense recorded', 'success');
+              setExpenseModal(false);
+              api.expenses
+                .list()
+                .then(setExpenses)
+                .catch(error => toast(error.message, 'error'));
+            } catch (e) {
+              toast((e as Error).message, 'error');
+            } finally {
+              setExpenseSubmitting(false);
+            }
+          }}
+        />
+      )}
 
       {/* New Purchase Modal */}
       <AnimatePresence>

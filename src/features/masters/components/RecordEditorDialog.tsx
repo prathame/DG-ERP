@@ -14,6 +14,7 @@ type Field<T> = {
 export function RecordEditorDialog<T extends Record<string, string>>(p: {
   title: string;
   submitLabel?: string;
+  zIndex?: number;
   subtitle: string;
   values: T;
   fields: Field<T>[];
@@ -31,7 +32,7 @@ export function RecordEditorDialog<T extends Record<string, string>>(p: {
       title={p.title}
       subtitle={p.subtitle}
       size="lg"
-      zIndex={100}
+      zIndex={p.zIndex ?? 100}
       onClose={close}
       closeDisabled={p.saving}
       className="record-editor"
