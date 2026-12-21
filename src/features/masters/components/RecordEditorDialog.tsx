@@ -13,6 +13,7 @@ type Field<T> = {
 };
 export function RecordEditorDialog<T extends Record<string, string>>(p: {
   title: string;
+  submitLabel?: string;
   subtitle: string;
   values: T;
   fields: Field<T>[];
@@ -40,7 +41,7 @@ export function RecordEditorDialog<T extends Record<string, string>>(p: {
             Cancel
           </button>
           <button type="submit" form={id} disabled={p.saving} className="business-primary">
-            {p.saving ? 'Saving…' : 'Save'}
+            {p.saving ? 'Saving…' : p.submitLabel || 'Save'}
           </button>
         </div>
       }
