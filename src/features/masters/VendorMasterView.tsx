@@ -1,31 +1,19 @@
+import type { DirectoryRecord } from '../../../packages/design/recordDirectory';
+import { RecordEditorDialog } from './components/RecordEditorDialog';
+import { VendorCredentialsDialog } from './components/VendorCredentialsDialog';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { WebRecordDirectory } from '../../../apps/web/features/masters/WebRecordDirectory';
 import { DesktopRecordDirectory } from '../../../apps/desktop/src/features/masters/DesktopRecordDirectory';
 import { MobileRecordDirectory } from '../../../apps/mobile/src/features/masters/MobileRecordDirectory';
 import { isMobileAppShell, isElectronAppShell } from '../../lib/mobileAppShell';
 import { PartyEditorDialog } from './components/PartyEditorDialog';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import {
-  Plus,
-  Pencil,
-  Trash2,
-  ArrowLeft,
-  CheckCircle2,
-  AlertTriangle,
-  MessageCircle,
-  Mail,
-  Download,
-  Upload,
-  FileText,
-  IndianRupee,
-  Clock,
-  Printer,
-} from 'lucide-react';
+import { Plus, Pencil, Trash2, MessageCircle, Download, Upload, IndianRupee, Printer } from 'lucide-react';
 import { cn, exportToCsv, shareViaWhatsApp, formatDate } from '../../lib/utils';
 import { api, fetchApi } from '../../api';
 import type { Vendor } from '../../types';
-import { useToast, LoadingSpinner, isBillFullyPaid, partyBillDue, PaidBadge } from '../../components/ui';
+import { useToast, LoadingSpinner, isBillFullyPaid, partyBillDue } from '../../components/ui';
 import { useConfirm } from '../../hooks/useConfirm';
 import { CsvImport } from '../../components/ui/CsvImport';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -121,6 +109,15 @@ export function VendorMasterView({
     notes: '',
   });
   const [paySubmitting, setPaySubmitting] = useState(false);
+  const [detailTab, setDetailTab] = useState<'invoices' | 'payments'>('invoices');
+  const [detailSearch, setDetailSearch] = useState('');
+  const detailRequest = useRef(0);
+  useEffect(
+    () => () => {
+      detailRequest.current += 1;
+    },
+    [],
+  );
 
   const load = () => {
     api.vendors
@@ -142,10 +139,12 @@ export function VendorMasterView({
   const partyKeyFor = (v: Vendor) => `vendor:${v.id}`;
 
   const loadDetail = (v: Vendor) => {
+    const request = ++detailRequest.current;
     setDetailLoading(true);
     api.invoiceFinance
       .client(partyKeyFor(v))
       .then(d => {
+        if (request !== detailRequest.current) return;
         if (!d || typeof d !== 'object') {
           setDetail(null);
           return;
@@ -164,11 +163,17 @@ export function VendorMasterView({
           customerGstin: d.customerGstin || v.gstNumber || null,
         });
       })
-      .catch(() => setDetail(null))
-      .finally(() => setDetailLoading(false));
+      .catch(() => {
+        if (request === detailRequest.current) setDetail(null);
+      })
+      .finally(() => {
+        if (request === detailRequest.current) setDetailLoading(false);
+      });
   };
 
   const selectClient = (v: Vendor) => {
+    setDetailTab('invoices');
+    setDetailSearch('');
     setSelected(v);
     setDetail(null);
     loadDetail(v);
@@ -185,6 +190,8 @@ export function VendorMasterView({
   }, [isServiceBusiness, initialVendorId, list, loading, focusedInitial]);
 
   const backFromDetail = () => {
+    if (paySubmitting) return;
+    detailRequest.current += 1;
     setSelected(null);
     setDetail(null);
     setCreateOpen(false);
@@ -326,9 +333,9 @@ export function VendorMasterView({
 
   const handlePay = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canWrite || !payModal || !selected) return;
+    if (!canWrite || !payModal || !selected || paySubmitting) return;
     const amount = parseFloat(payForm.amount);
-    if (!amount || amount <= 0) {
+    if (!Number.isFinite(amount) || amount <= 0) {
       toast('Enter a valid amount', 'error');
       return;
     }
@@ -478,6 +485,12 @@ export function VendorMasterView({
       .catch(err => toast(err.message, 'error'));
   };
 
+  const Directory = isMobileAppShell()
+    ? MobileRecordDirectory
+    : isElectronAppShell()
+      ? DesktopRecordDirectory
+      : WebRecordDirectory;
+
   // Hub deep-link into Collections-style invoice hub is disabled for service (use Collections tab).
   // Non-service: wait until the named party is selected (avoid list flash).
   if (!isServiceBusiness && initialVendorId && !focusedInitial && !selected) {
@@ -491,227 +504,196 @@ export function VendorMasterView({
   // ── Client detail hub (invoices + payments; Back → list) — not used for service ──
   if (selected && !isServiceBusiness) {
     const overallPaid = detail ? isBillFullyPaid(detail.totalInvoiced, detail.balance) : false;
+    const rows: DirectoryRecord[] =
+      detailTab === 'invoices'
+        ? (detail?.invoices || []).map(inv => {
+            const paid = isBillFullyPaid(inv.grandTotal, inv.balance);
+            const advance = inv.advanceApplied || 0;
+            return {
+              id: inv.id,
+              name: inv.invoiceNumber,
+              summary: formatDate(inv.invoiceDate),
+              fields: {
+                date: formatDate(inv.invoiceDate),
+                total: fmt(inv.grandTotal),
+                advance: fmt(advance),
+                paid: fmt(Math.max(0, inv.paid - advance)),
+                balance: fmt(inv.balance),
+                status: paid ? 'Paid' : inv.balance > 0 ? 'Unpaid' : '—',
+              },
+              actions: [
+                { label: 'Print', icon: Printer, onClick: () => void printInvoicePdf(inv.id) },
+                {
+                  label: whatsappBusyId === inv.id ? 'Preparing…' : 'WhatsApp',
+                  icon: MessageCircle,
+                  disabled: !!whatsappBusyId,
+                  onClick: () => void shareInvoiceWhatsApp(inv.id),
+                },
+                ...(!paid && inv.balance > 0 && canWrite
+                  ? [{ label: 'Pay', icon: IndianRupee, onClick: () => openPay(inv) }]
+                  : []),
+              ],
+            };
+          })
+        : (detail?.payments || []).map(payment => ({
+            id: payment.id,
+            name:
+              payment.isAdvance || !payment.invoiceId
+                ? payment.invoiceNumber && payment.invoiceNumber !== 'Advance'
+                  ? `Advance → ${payment.invoiceNumber}`
+                  : 'Advance payment'
+                : `Invoice ${payment.invoiceNumber}`,
+            summary: formatDate(payment.paymentDate),
+            fields: {
+              date: formatDate(payment.paymentDate),
+              amount: fmt(payment.amount),
+              method: payment.paymentMethod,
+              reference: payment.referenceNumber || '—',
+              notes: payment.notes || '—',
+            },
+            actions: canWrite
+              ? [
+                  {
+                    label: 'Delete payment',
+                    icon: Trash2,
+                    danger: true,
+                    onClick: () => handleDeletePayment(payment.id, payment.amount),
+                  },
+                ]
+              : [],
+          }));
+    const visibleRows = rows.filter(row =>
+      [row.name, row.summary, ...Object.values(row.fields)]
+        .join(' ')
+        .toLowerCase()
+        .includes(detailSearch.trim().toLowerCase()),
+    );
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4 pb-8">
-        <div className="flex items-center gap-3 flex-wrap">
-          <button
-            type="button"
-            onClick={backFromDetail}
-            className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center hover:bg-gray-100 rounded-lg"
-            aria-label={`Back to ${label.toLowerCase()} list`}
-          >
-            <ArrowLeft size={20} />
-          </button>
-          <div className="flex-1 min-w-0">
-            <h2 className="text-xl font-bold flex items-center gap-2 flex-wrap">
-              <span className="truncate">{selected.name || detail?.clientName}</span>
-              {overallPaid && <PaidBadge />}
-            </h2>
-            <p className="text-sm text-gray-500">
-              {detailLoading
-                ? 'Loading invoices…'
-                : detail
-                  ? `${detail.invoices.length} invoice${detail.invoices.length !== 1 ? 's' : ''}`
-                  : `${label} invoices & payments`}
-            </p>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            {canWrite && (
+        <Directory
+          title={selected.name || detail?.clientName || label}
+          subtitle={overallPaid ? 'Invoices and payments · Paid' : 'Invoices and payment history'}
+          backLabel={`Back to ${label.toLowerCase()} list`}
+          onBack={backFromDetail}
+          searchLabel={`Search ${detailTab}`}
+          searchPlaceholder="Number, date or amount…"
+          search={detailSearch}
+          onSearch={setDetailSearch}
+          loading={detailLoading}
+          rows={detailLoading ? [] : visibleRows}
+          emptyTitle={!detail ? 'Unable to load records' : `No matching ${detailTab}`}
+          columns={
+            detailTab === 'invoices'
+              ? [
+                  { key: 'date', label: 'Date' },
+                  { key: 'total', label: 'Total' },
+                  { key: 'advance', label: 'Advance applied' },
+                  { key: 'paid', label: 'Cash paid' },
+                  { key: 'balance', label: 'Outstanding' },
+                  { key: 'status', label: 'Status' },
+                ]
+              : [
+                  { key: 'date', label: 'Date' },
+                  { key: 'amount', label: 'Amount' },
+                  { key: 'method', label: 'Method' },
+                  { key: 'reference', label: 'Reference' },
+                  { key: 'notes', label: 'Notes' },
+                ]
+          }
+          filters={
+            <>
+              {detail && (
+                <dl className="business-sheet record-summary">
+                  <div>
+                    <dt>
+                      {detail.advanceBalance && detail.advanceBalance > 0.005 ? 'Net outstanding' : 'Outstanding'}
+                    </dt>
+                    <dd>{detail.balance < 0 ? `${fmt(detail.balance)} credit` : fmt(detail.balance)}</dd>
+                    {!!detail.advanceBalance && detail.advanceBalance > 0.005 && (
+                      <dd>
+                        Bill due {fmt(partyBillDue(detail.billDue, detail.balance))} · Advance{' '}
+                        {fmt(detail.advanceBalance)}
+                      </dd>
+                    )}
+                  </div>
+                  <div>
+                    <dt>Received</dt>
+                    <dd>{fmt(detail.totalPaid)}</dd>
+                  </div>
+                  <div>
+                    <dt>Invoiced</dt>
+                    <dd>{fmt(detail.totalInvoiced)}</dd>
+                  </div>
+                  <div>
+                    <dt>Contact</dt>
+                    <dd>
+                      {selected.contactPerson || '—'}
+                      {selected.phone ? ` · ${selected.phone}` : ''}
+                    </dd>
+                  </div>
+                  {selected.gstNumber && (
+                    <div>
+                      <dt>GSTIN</dt>
+                      <dd>{selected.gstNumber}</dd>
+                    </div>
+                  )}
+                </dl>
+              )}
+              <div className="business-actions record-scope-tabs" role="group" aria-label="Record type">
+                <button
+                  type="button"
+                  aria-pressed={detailTab === 'invoices'}
+                  className={detailTab === 'invoices' ? 'business-primary' : ''}
+                  onClick={() => {
+                    setDetailTab('invoices');
+                    setDetailSearch('');
+                  }}
+                >
+                  Invoices ({detail?.invoices.length || 0})
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={detailTab === 'payments'}
+                  className={detailTab === 'payments' ? 'business-primary' : ''}
+                  onClick={() => {
+                    setDetailTab('payments');
+                    setDetailSearch('');
+                  }}
+                >
+                  Payments ({detail?.payments.length || 0})
+                </button>
+              </div>
+              {!detailLoading && !detail && (
+                <div className="business-actions">
+                  <button type="button" onClick={() => loadDetail(selected)}>
+                    Retry loading records
+                  </button>
+                </div>
+              )}
+            </>
+          }
+          tools={
+            canWrite && (
               <>
                 <button
                   type="button"
+                  className="business-primary"
                   onClick={openRecordPayment}
-                  disabled={!offlineAdvance && !!detail && detail.balance <= 0}
-                  className="flex items-center gap-1.5 px-3 py-2 min-h-[44px] border border-emerald-200 text-emerald-700 rounded-xl text-sm font-bold hover:bg-emerald-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={detailLoading || !detail || paySubmitting || (!offlineAdvance && detail.balance <= 0)}
                 >
-                  <IndianRupee size={16} /> Record Payment
+                  <IndianRupee size={16} />
+                  Record payment
                 </button>
                 {isServiceBusiness && (
-                  <button
-                    type="button"
-                    onClick={openNewInvoice}
-                    className="flex items-center gap-1.5 px-4 py-2 min-h-[44px] bg-brand text-white rounded-xl text-sm font-bold"
-                  >
-                    <Plus size={16} /> New Invoice
+                  <button type="button" onClick={openNewInvoice}>
+                    <Plus size={16} />
+                    New invoice
                   </button>
                 )}
               </>
-            )}
-          </div>
-        </div>
-
-        {detailLoading && !detail ? (
-          <div className="py-16 text-center">
-            <LoadingSpinner />
-          </div>
-        ) : !detail ? (
-          <div className="rounded-2xl border border-rose-200 bg-white p-8 text-center">
-            <p className="text-rose-600 font-medium mb-2">Failed to load invoices</p>
-            <button
-              type="button"
-              onClick={() => loadDetail(selected)}
-              className="px-4 py-2 bg-brand text-white rounded-xl text-sm font-bold"
-            >
-              Retry
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div className="rounded-2xl border border-gray-100 bg-white p-4">
-                <p className="text-[10px] font-bold text-gray-400 uppercase">
-                  {detail.advanceBalance && detail.advanceBalance > 0.005 ? 'Net outstanding' : 'Outstanding'}
-                </p>
-                <p className={cn('text-xl font-bold mt-1', detail.balance > 0 ? 'text-rose-600' : 'text-emerald-600')}>
-                  {detail.balance < 0 ? `${fmt(detail.balance)} credit` : fmt(detail.balance)}
-                </p>
-                {detail.advanceBalance && detail.advanceBalance > 0.005 ? (
-                  <p className="text-[11px] text-gray-500 mt-1">
-                    Bill due {fmt(partyBillDue(detail.billDue, detail.balance))} · Advance {fmt(detail.advanceBalance)}
-                  </p>
-                ) : null}
-              </div>
-              <div className="rounded-2xl border border-gray-100 bg-white p-4">
-                <p className="text-[10px] font-bold text-gray-400 uppercase">Received</p>
-                <p className="text-xl font-bold text-emerald-600 mt-1">{fmt(detail.totalPaid)}</p>
-              </div>
-              <div className="rounded-2xl border border-gray-100 bg-white p-4 col-span-2 sm:col-span-1">
-                <p className="text-[10px] font-bold text-gray-400 uppercase">Invoiced</p>
-                <p className="text-xl font-bold text-blue-600 mt-1">{fmt(detail.totalInvoiced)}</p>
-              </div>
-            </div>
-
-            {(selected.phone || selected.contactPerson || selected.gstNumber) && (
-              <div className="rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-600 space-y-1">
-                {selected.contactPerson && <p>Contact: {selected.contactPerson}</p>}
-                {selected.phone && <p>{selected.phone}</p>}
-                {selected.gstNumber && <p className="font-mono text-xs">GSTIN: {selected.gstNumber}</p>}
-              </div>
-            )}
-
-            <div>
-              <h3 className="text-sm font-bold text-gray-600 mb-2 flex items-center gap-2">
-                <FileText size={14} /> Invoices
-              </h3>
-              {detail.invoices.length === 0 ? (
-                <div className="py-12 text-center text-gray-400 rounded-2xl border border-dashed border-gray-200">
-                  <FileText size={32} className="mx-auto mb-2 opacity-30" />
-                  <p className="font-medium text-sm">No invoices yet</p>
-                  {isServiceBusiness && detail.payments.length > 0 ? (
-                    <p className="text-xs mt-1">
-                      Payments are listed below (Miracle cash / advances). Tap “New Invoice” to bill this{' '}
-                      {label.toLowerCase()}.
-                    </p>
-                  ) : isServiceBusiness ? (
-                    <p className="text-xs mt-1">Tap “New Invoice” to bill this {label.toLowerCase()}</p>
-                  ) : null}
-                </div>
-              ) : (
-                <ul className="space-y-2">
-                  {detail.invoices.map(inv => {
-                    const paid = isBillFullyPaid(inv.grandTotal, inv.balance);
-                    const advance = inv.advanceApplied || 0;
-                    const cashPaid = Math.max(0, inv.paid - advance);
-                    return (
-                      <li key={inv.id} className="p-3 rounded-xl border border-gray-100 bg-white space-y-2.5">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="font-bold font-mono text-sm">{inv.invoiceNumber}</p>
-                            <p className="text-xs text-gray-500">{formatDate(inv.invoiceDate)}</p>
-                            <p className="text-sm font-bold mt-1">{fmt(inv.grandTotal)}</p>
-                            {advance > 0.001 && (
-                              <p className="text-xs text-emerald-600">Advance payment: {fmt(advance)}</p>
-                            )}
-                            {cashPaid > 0.001 && <p className="text-xs text-emerald-600">Paid: {fmt(cashPaid)}</p>}
-                            {inv.balance > 0.001 && (
-                              <p className="text-xs text-rose-600">Outstanding: {fmt(inv.balance)}</p>
-                            )}
-                          </div>
-                          {paid ? (
-                            <PaidBadge size="sm" />
-                          ) : (
-                            inv.balance > 0 && (
-                              <span className="text-xs bg-rose-100 text-rose-700 font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0">
-                                <Clock size={10} /> Unpaid
-                              </span>
-                            )
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() => void printInvoicePdf(inv.id)}
-                            className="flex items-center gap-1 px-3 py-1.5 min-h-[36px] border border-gray-200 text-gray-700 rounded-lg text-xs font-bold hover:bg-gray-50"
-                            title="Print invoice"
-                          >
-                            <Printer size={12} /> Print
-                          </button>
-                          <button
-                            type="button"
-                            disabled={whatsappBusyId === inv.id}
-                            onClick={() => void shareInvoiceWhatsApp(inv.id)}
-                            className="flex items-center gap-1 px-3 py-1.5 min-h-[36px] border border-green-200 text-green-700 rounded-lg text-xs font-bold hover:bg-green-50 disabled:opacity-50"
-                            title="Share on WhatsApp"
-                          >
-                            <MessageCircle size={12} />
-                            {whatsappBusyId === inv.id ? '…' : 'WhatsApp'}
-                          </button>
-                          {!paid && inv.balance > 0 && canWrite && (
-                            <button
-                              type="button"
-                              onClick={() => openPay(inv)}
-                              className="flex items-center gap-1 px-3 py-1.5 min-h-[36px] bg-emerald-600 text-white rounded-lg text-xs font-bold"
-                            >
-                              <Plus size={12} /> Pay
-                            </button>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-
-            {detail.payments.length > 0 && (
-              <div>
-                <h3 className="text-sm font-bold text-gray-600 mb-2 flex items-center gap-2">
-                  <IndianRupee size={14} /> Payment History
-                </h3>
-                <ul className="space-y-2">
-                  {detail.payments.map(p => (
-                    <li
-                      key={p.id}
-                      className="flex items-center justify-between gap-3 p-3 rounded-xl border border-gray-100 bg-white"
-                    >
-                      <div>
-                        <p className="font-bold text-emerald-600">+{fmt(p.amount)}</p>
-                        <p className="text-xs text-gray-500">
-                          {formatDate(p.paymentDate)} · {p.paymentMethod} ·{' '}
-                          {p.isAdvance || !p.invoiceId
-                            ? p.invoiceNumber && p.invoiceNumber !== 'Advance'
-                              ? `Advance → ${p.invoiceNumber}`
-                              : 'Advance payment'
-                            : `Invoice ${p.invoiceNumber}`}
-                        </p>
-                      </div>
-                      {canWrite && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePayment(p.id, p.amount)}
-                          className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center text-rose-400 hover:text-rose-600"
-                          aria-label="Delete payment"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </>
-        )}
+            )
+          }
+        />
 
         {isServiceBusiness && createOpen && (
           <CreateInvoiceModal
@@ -730,100 +712,34 @@ export function VendorMasterView({
 
         <AnimatePresence>
           {payModal && (
-            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-              <div className="absolute inset-0 bg-black/40" onClick={() => setPayModal(null)} />
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="relative bg-white w-full max-w-md rounded-2xl shadow-xl p-6 max-h-[90vh] overflow-y-auto"
-              >
-                <h3 className="text-lg font-bold mb-1">
-                  {payModal.isAdvance ? 'Record Advance Payment' : 'Record Payment'}
-                </h3>
-                <p className="text-sm text-gray-500 mb-4">
-                  {payModal.isAdvance ? (
-                    <>
-                      No outstanding invoice — this cash is held as advance and will apply to the next bill for{' '}
-                      <span className="font-bold text-gray-700">{selected?.name}</span>.
-                    </>
-                  ) : (
-                    <>
-                      Invoice {payModal.invoiceNumber} · Balance{' '}
-                      <span className="font-bold text-rose-600">{fmt(payModal.balance)}</span>
-                    </>
-                  )}
-                </p>
-                <form onSubmit={handlePay} className="space-y-4">
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 uppercase">Amount (₹)</label>
-                    <input
-                      type="number"
-                      required
-                      min={0.01}
-                      step={0.01}
-                      value={payForm.amount}
-                      onChange={e => setPayForm(f => ({ ...f, amount: e.target.value }))}
-                      className="w-full mt-1 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 uppercase">Payment Date</label>
-                    <input
-                      type="date"
-                      value={payForm.paymentDate}
-                      onChange={e => setPayForm(f => ({ ...f, paymentDate: e.target.value }))}
-                      className="w-full mt-1 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 uppercase">Method</label>
-                    <select
-                      value={payForm.paymentMethod}
-                      onChange={e => setPayForm(f => ({ ...f, paymentMethod: e.target.value }))}
-                      className="w-full mt-1 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                    >
-                      {['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Other'].map(m => (
-                        <option key={m}>{m}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 uppercase">Reference</label>
-                    <input
-                      value={payForm.referenceNumber}
-                      onChange={e => setPayForm(f => ({ ...f, referenceNumber: e.target.value }))}
-                      className="w-full mt-1 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                      placeholder="Optional"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 uppercase">Notes</label>
-                    <input
-                      value={payForm.notes}
-                      onChange={e => setPayForm(f => ({ ...f, notes: e.target.value }))}
-                      className="w-full mt-1 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                      placeholder="Optional"
-                    />
-                  </div>
-                  <div className="flex gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setPayModal(null)}
-                      className="flex-1 py-2 border rounded-lg font-medium"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={paySubmitting}
-                      className="flex-1 py-2 bg-emerald-600 text-white rounded-lg font-bold"
-                    >
-                      {paySubmitting ? 'Saving...' : 'Record Payment'}
-                    </button>
-                  </div>
-                </form>
-              </motion.div>
-            </div>
+            <RecordEditorDialog
+              title={payModal.isAdvance ? 'Record advance payment' : 'Record payment'}
+              subtitle={
+                payModal.isAdvance
+                  ? `No outstanding invoice. This advance will apply to the next bill for ${selected.name}.`
+                  : `Invoice ${payModal.invoiceNumber} · Balance ${fmt(payModal.balance)}`
+              }
+              values={payForm}
+              saving={paySubmitting}
+              submitLabel="Record payment"
+              onClose={() => setPayModal(null)}
+              onSubmit={handlePay}
+              onChange={(key, value) => setPayForm(current => ({ ...current, [key]: value }))}
+              fields={[
+                { key: 'amount', label: 'Amount (₹)', type: 'number', required: true, min: 0.01, step: '0.01' },
+                { key: 'paymentDate', label: 'Payment date', type: 'date' },
+                {
+                  key: 'paymentMethod',
+                  label: 'Method',
+                  options: ['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Other'].map(method => ({
+                    value: method,
+                    label: method,
+                  })),
+                },
+                { key: 'referenceNumber', label: 'Reference' },
+                { key: 'notes', label: 'Notes' },
+              ]}
+            />
           )}
         </AnimatePresence>
         {ConfirmRenderer}
@@ -834,11 +750,6 @@ export function VendorMasterView({
   const btnGhost = '';
   const btnDanger = 'record-danger';
   const btnPrimary = 'business-primary';
-  const Directory = isMobileAppShell()
-    ? MobileRecordDirectory
-    : isElectronAppShell()
-      ? DesktopRecordDirectory
-      : WebRecordDirectory;
 
   return (
     <motion.div
@@ -992,98 +903,44 @@ export function VendorMasterView({
           />
         )}
         {credsModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/40" onClick={() => setCredsModal(null)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="relative bg-white w-full max-w-md rounded-2xl shadow-xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
-            >
-              <div className="text-center mb-6">
-                <div className="w-14 h-14 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                  <CheckCircle2 size={28} />
-                </div>
-                <h3 className="text-xl font-bold">{label} Created Successfully</h3>
-                <p className="text-sm text-gray-500 mt-1">
-                  Login credentials have been auto-generated for <strong>{credsModal.vendorName}</strong>
-                </p>
-              </div>
-              <div className="bg-gray-50 rounded-xl p-4 space-y-3 border border-gray-200">
-                <div>
-                  <p className="text-xs font-bold text-gray-400 uppercase">Login URL</p>
-                  <p className="font-mono font-medium text-sm mt-0.5 text-brand">
-                    {window.location.origin}/{session.getSlug() || ''}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-gray-400 uppercase">Login Email</p>
-                  <p className="font-mono font-medium text-lg mt-0.5">{credsModal.email}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-gray-400 uppercase">Password</p>
-                  <p className="font-mono font-medium text-lg mt-0.5">{credsModal.password}</p>
-                </div>
-              </div>
-              <p className="text-xs text-amber-600 bg-amber-50 rounded-lg px-3 py-2 mt-4 flex items-center gap-2">
-                <AlertTriangle size={14} />
-                Share these credentials with the {label.toLowerCase()}. They can change the password after first login.
-              </p>
-              <div className="flex gap-2 mt-4">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const companyName = (() => {
-                      try {
-                        const u = session.getUser() || {};
-                        return u.companyName || 'our platform';
-                      } catch {
-                        return 'our platform';
-                      }
-                    })();
-                    const slug = session.getSlug() || '';
-                    const loginUrl = slug ? `${window.location.origin}/${slug}` : window.location.origin;
-                    const msg = `Welcome to ${companyName}!\n\nYour login credentials:\n\nLogin URL: ${loginUrl}\nEmail: ${credsModal.email}\nPassword: ${credsModal.password}\n\nPlease change your password after first login.`;
-                    shareViaWhatsApp(credsModal.phone || '', msg);
-                  }}
-                  disabled={!credsModal.phone}
-                  className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-green-600 text-white rounded-xl font-bold text-sm hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <MessageCircle size={16} /> WhatsApp
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const companyName = (() => {
-                      try {
-                        const u = session.getUser() || {};
-                        return u.companyName || 'our platform';
-                      } catch {
-                        return 'our platform';
-                      }
-                    })();
-                    const slug = session.getSlug() || '';
-                    const loginUrl = slug ? `${window.location.origin}/${slug}` : window.location.origin;
-                    const subject = `Your ${companyName} Login Credentials`;
-                    const body = `Welcome to ${companyName}!\n\nYour login credentials:\n\nLogin URL: ${loginUrl}\nEmail: ${credsModal.email}\nPassword: ${credsModal.password}\n\nPlease change your password after first login.\n\nRegards,\n${companyName}`;
-                    window.open(
-                      `https://mail.google.com/mail/?view=cm&to=${encodeURIComponent(credsModal.email)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
-                      '_blank',
-                    );
-                  }}
-                  className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-blue-600 text-white rounded-xl font-bold text-sm hover:bg-blue-700"
-                >
-                  <Mail size={16} /> Email
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCredsModal(null)}
-                  className="flex-1 py-2.5 border border-gray-200 rounded-xl font-bold text-sm"
-                >
-                  Done
-                </button>
-              </div>
-            </motion.div>
-          </div>
+          <VendorCredentialsDialog
+            label={label}
+            credentials={credsModal}
+            loginUrl={`${window.location.origin}/${session.getSlug() || ''}`}
+            onClose={() => setCredsModal(null)}
+            onWhatsApp={() => {
+              const companyName = (() => {
+                try {
+                  const u = session.getUser() || {};
+                  return u.companyName || 'our platform';
+                } catch {
+                  return 'our platform';
+                }
+              })();
+              const slug = session.getSlug() || '';
+              const loginUrl = slug ? `${window.location.origin}/${slug}` : window.location.origin;
+              const msg = `Welcome to ${companyName}!\n\nYour login credentials:\n\nLogin URL: ${loginUrl}\nEmail: ${credsModal.email}\nPassword: ${credsModal.password}\n\nPlease change your password after first login.`;
+              shareViaWhatsApp(credsModal.phone || '', msg);
+            }}
+            onEmail={() => {
+              const companyName = (() => {
+                try {
+                  const u = session.getUser() || {};
+                  return u.companyName || 'our platform';
+                } catch {
+                  return 'our platform';
+                }
+              })();
+              const slug = session.getSlug() || '';
+              const loginUrl = slug ? `${window.location.origin}/${slug}` : window.location.origin;
+              const subject = `Your ${companyName} Login Credentials`;
+              const body = `Welcome to ${companyName}!\n\nYour login credentials:\n\nLogin URL: ${loginUrl}\nEmail: ${credsModal.email}\nPassword: ${credsModal.password}\n\nPlease change your password after first login.\n\nRegards,\n${companyName}`;
+              window.open(
+                `https://mail.google.com/mail/?view=cm&to=${encodeURIComponent(credsModal.email)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
+                '_blank',
+              );
+            }}
+          />
         )}
       </AnimatePresence>
       {csvImportOpen && (

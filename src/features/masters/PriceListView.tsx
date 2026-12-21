@@ -1,3 +1,5 @@
+import { AppModal } from '../../components/ui/AppModal';
+import { RecordEditorDialog } from './components/RecordEditorDialog';
 import { WebRecordDirectory } from '../../../apps/web/features/masters/WebRecordDirectory';
 import { DesktopRecordDirectory } from '../../../apps/desktop/src/features/masters/DesktopRecordDirectory';
 import { MobileRecordDirectory } from '../../../apps/mobile/src/features/masters/MobileRecordDirectory';
@@ -88,6 +90,16 @@ export function PriceListView({ onBack, accessLevel = 'full' }: { onBack: () => 
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [priceTarget, setPriceTarget] = useState<Product | null>(null);
+  const [priceValue, setPriceValue] = useState('');
+  const [actionSaving, setActionSaving] = useState(false);
+  const [deleteItem, setDeleteItem] = useState<{ id: string; name: string; kind: 'product' | 'rule' } | null>(null);
+  const [shareTarget, setShareTarget] = useState<{
+    kind: 'whatsapp' | 'email';
+    recipient: string;
+    message: string;
+    subject: string;
+  } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -278,44 +290,55 @@ export function PriceListView({ onBack, accessLevel = 'full' }: { onBack: () => 
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (!canWrite) return;
+    const rule = rules.find(rule => rule.id === id);
+    setDeleteItem({ id, name: rule?.name || rule?.productName || 'this price rule', kind: 'rule' });
+  };
+  const handleDeleteProduct = (id: string, name: string) => {
+    if (canWrite) setDeleteItem({ id, name, kind: 'product' });
+  };
+  const confirmDelete = async () => {
+    if (!canWrite || !deleteItem || actionSaving) return;
+    setActionSaving(true);
     try {
-      await fetchApi(`/price-lists/${id}`, { method: 'DELETE' });
+      if (deleteItem.kind === 'product') await api.products.delete(deleteItem.id);
+      else await fetchApi(`/price-lists/${deleteItem.id}`, { method: 'DELETE' });
+      setDeleteItem(null);
       load();
-      toast('Price rule deleted', 'success');
+      toast(
+        deleteItem.kind === 'product' ? `"${deleteItem.name}" deleted from catalog` : 'Price rule deleted',
+        'success',
+      );
     } catch (err) {
       toast((err as Error).message, 'error');
+    } finally {
+      setActionSaving(false);
     }
   };
-
-  const handleDeleteProduct = async (id: string, name: string) => {
+  const handleEditProductPrice = (product: Product) => {
     if (!canWrite) return;
-    if (!window.confirm(`Delete "${name}" from catalog? This cannot be undone.`)) return;
-    try {
-      await api.products.delete(id);
-      load();
-      toast(`"${name}" deleted from catalog`, 'success');
-    } catch (err) {
-      toast((err as Error).message, 'error');
-    }
+    setPriceTarget(product);
+    setPriceValue(String(product.price ?? ''));
   };
-
-  const handleEditProductPrice = async (p: Product) => {
-    if (!canWrite) return;
-    const input = window.prompt(`Edit price for "${p.name}":`, String(p.price ?? ''));
-    if (input === null) return;
-    const price = parseFloat(input);
-    if (!isFinite(price) || price < 0) {
+  const saveProductPrice = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canWrite || !priceTarget || actionSaving) return;
+    const price = Number(priceValue);
+    if (!priceValue.trim() || !Number.isFinite(price) || price < 0) {
       toast('Invalid price', 'error');
       return;
     }
+    setActionSaving(true);
     try {
-      await api.products.update(p.id, { price });
+      await api.products.update(priceTarget.id, { price });
+      setPriceTarget(null);
       load();
       toast('Price updated', 'success');
     } catch (err) {
       toast((err as Error).message, 'error');
+    } finally {
+      setActionSaving(false);
     }
   };
 
@@ -647,8 +670,12 @@ export function PriceListView({ onBack, accessLevel = 'full' }: { onBack: () => 
                 <button
                   type="button"
                   onClick={() => {
-                    const phone = prompt('Enter WhatsApp number (with country code):');
-                    if (phone) shareViaWhatsApp(phone, generatePriceListText());
+                    setShareTarget({
+                      kind: 'whatsapp',
+                      recipient: '',
+                      message: generatePriceListText(),
+                      subject: `Price List — ${companyName}`,
+                    });
                   }}
                 >
                   <MessageCircle size={16} />
@@ -657,8 +684,12 @@ export function PriceListView({ onBack, accessLevel = 'full' }: { onBack: () => 
                 <button
                   type="button"
                   onClick={() => {
-                    const email = prompt('Enter email address:');
-                    if (email) shareViaEmail(email, `Price List — ${companyName}`, generatePriceListText());
+                    setShareTarget({
+                      kind: 'email',
+                      recipient: '',
+                      message: generatePriceListText(),
+                      subject: `Price List — ${companyName}`,
+                    });
                   }}
                 >
                   <Mail size={16} />
@@ -694,6 +725,83 @@ export function PriceListView({ onBack, accessLevel = 'full' }: { onBack: () => 
         )}
       </AnimatePresence>
 
+      <AnimatePresence>
+        {priceTarget && (
+          <RecordEditorDialog
+            title={`Edit price: ${priceTarget.name}`}
+            subtitle="Update the catalog base price for this item."
+            values={{ price: priceValue }}
+            saving={actionSaving}
+            onClose={() => setPriceTarget(null)}
+            onChange={(_, value) => setPriceValue(value)}
+            onSubmit={saveProductPrice}
+            fields={[{ key: 'price', label: 'Price (₹)', type: 'number', min: 0, step: 'any', required: true }]}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {deleteItem && (
+          <AppModal
+            title={`Delete ${deleteItem.name}?`}
+            subtitle={
+              deleteItem.kind === 'product'
+                ? 'Remove this item from the catalog.'
+                : 'Remove this quantity or party-specific rate.'
+            }
+            size="sm"
+            zIndex={100}
+            closeDisabled={actionSaving}
+            onClose={() => {
+              if (!actionSaving) setDeleteItem(null);
+            }}
+            footer={
+              <div className="business-actions">
+                <button type="button" disabled={actionSaving} onClick={() => setDeleteItem(null)}>
+                  Cancel
+                </button>
+                <button type="button" disabled={actionSaving} onClick={confirmDelete}>
+                  {actionSaving ? 'Deleting…' : 'Delete'}
+                </button>
+              </div>
+            }
+          >
+            <p>This cannot be undone.</p>
+          </AppModal>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {shareTarget && (
+          <RecordEditorDialog
+            title={shareTarget.kind === 'email' ? 'Share price list by email' : 'Share price list on WhatsApp'}
+            subtitle={
+              shareTarget.kind === 'email'
+                ? 'Open an email draft with all rules from the selected scope.'
+                : 'Send all rules from the selected scope using your connected WhatsApp account.'
+            }
+            submitLabel={shareTarget.kind === 'email' ? 'Open draft' : 'Send on WhatsApp'}
+            saving={false}
+            values={{ recipient: shareTarget.recipient }}
+            onClose={() => setShareTarget(null)}
+            onChange={(_, value) => setShareTarget({ ...shareTarget, recipient: value })}
+            fields={[
+              {
+                key: 'recipient',
+                label: shareTarget.kind === 'email' ? 'Email address' : 'Phone number (with country code)',
+                type: shareTarget.kind === 'email' ? 'email' : 'tel',
+                required: true,
+              },
+            ]}
+            onSubmit={event => {
+              event.preventDefault();
+              const recipient = shareTarget.recipient.trim();
+              if (!recipient) return;
+              if (shareTarget.kind === 'email') shareViaEmail(recipient, shareTarget.subject, shareTarget.message);
+              else shareViaWhatsApp(recipient, shareTarget.message);
+              setShareTarget(null);
+            }}
+          />
+        )}
+      </AnimatePresence>
       {canWrite && csvImportOpen && (
         <CsvImport
           templateName="price_list_template"

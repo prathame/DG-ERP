@@ -19,7 +19,7 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | Area | Current state | Remaining work |
 | --- | --- | --- |
 | Inventory | Independent web ledger, existing desktop panel and native mobile cards; controller preserved | Real-company web/desktop review, metal/pack edge cases and device interaction |
-| Master directory | Independent web hub; customer/vendor, bank, staff/payment history and price lists use web tables, desktop inspectors and mobile cards; platform editor frames | Interactive review, pricing prompt dialogs and remaining vendor credential/detail flows |
+| Master directory | Independent web hub; customer/vendor, bank, staff/payment history and price lists use web tables, desktop inspectors and mobile cards; platform editor frames | Interactive/native review; vendor invoice/payment hub and remaining pricing/credential dialogs now adapted in the latest checkpoint |
 | Settings | Independent web topic strip, desktop sidebar and mobile sheets | Review individual settings sections and all permission combinations |
 | Accounts | Independent browser report directory and parameters; separate desktop/mobile panels; shared report bodies | Redesign report-body internals; real report/export/printing and device review |
 | Vendor finance | Browser ledger and full-page statement; existing desktop inspector/mobile cards; stale selection/allocation protection | Payment/reminder/bank-preview dialogs extracted in #536; real payment, print and device review |
@@ -109,3 +109,13 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - Read-only users no longer see pricing import or payroll delete controls. Staff history discards late responses after navigation; create/update handlers guard repeat submission. Backend authorization and idempotency are not changed or audited by this batch.
 - Checks: typecheck passed; scoped ESLint zero errors / one existing BankMasterView effect-dependency warning. No browser suites or build matrix were rerun, per user direction. No real financial writes or messages were sent. Visual/native verification is pending.
 - Next: remaining pricing prompt dialogs and vendor credential/detail flows, billing forms/filters, order details and remaining reporting/operational screens. Older checkpoint “next” lists are historical; use this section and the top-level coverage table for current scope. The full redesign remains incomplete.
+
+
+## Record details and dialog continuation checkpoint
+
+- Baseline #538 (`7ae7f522`); branch `codex/record-detail-dialogs`.
+- Price catalog editing, rule/catalog deletion and recipient entry replace browser prompts with platform dialogs. Delete is confirmed; save/delete requests guard repeat submission and closing. Price sharing snapshots the current scope, preserves the existing helpers, and explicitly distinguishes WhatsApp sending from email draft creation.
+- Non-service vendor invoice/payment hub now uses web tables, desktop inspector and mobile cards, with scope/search, summaries, advance/credit/paid breakdowns, print/share/pay/delete actions and load retry. Payment references/notes are shown. No changes to service profile-only routing or accounting calculations.
+- Shared record actions accept disabled state for in-flight WhatsApp preparation. Vendor detail request generations prevent late responses overwriting another selection. Vendor payment editor retains payment methods, invoice limits and original payloads; credential dialog masks the generated password until revealed and keeps existing explicit sharing callbacks.
+- Checks: TypeScript, scoped ESLint (zero errors, two existing vendor effect-dependency warnings), formatting and diff whitespace checks. No browser suites/build matrix/device verification in this checkpoint, per user direction; no real sends or financial mutations.
+- Next: billing editor fields and header/filter controls, order detail content and remaining reporting/operational modules. Verify platform interactions and real native behavior before claiming completion.

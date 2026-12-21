@@ -2,7 +2,13 @@ import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { ArrowLeft } from 'lucide-react';
 
-export type RecordAction = { label: string; icon: LucideIcon; onClick: () => void; danger?: boolean };
+export type RecordAction = {
+  label: string;
+  icon: LucideIcon;
+  onClick: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+};
 export type DirectoryRecord = {
   id: string;
   name: string;
@@ -69,6 +75,7 @@ export function RecordActions({ row }: { row: DirectoryRecord }) {
           type="button"
           key={action.label}
           onClick={action.onClick}
+          disabled={action.disabled}
           data-danger={action.danger || undefined}
           aria-label={`${action.label} ${row.name}`}
         >
