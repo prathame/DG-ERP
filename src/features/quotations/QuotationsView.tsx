@@ -1,10 +1,14 @@
+import { WebDocumentEditor } from '../../../apps/web/features/billing/WebDocumentEditor';
+import { DesktopDocumentEditor } from '../../../apps/desktop/src/features/billing/DesktopDocumentEditor';
+import { MobileDocumentEditor } from '../../../apps/mobile/src/features/billing/MobileDocumentEditor';
+import { QuotationConversionDialog } from './components/QuotationConversionDialog';
 import { MobileRecordDirectory } from '../../../apps/mobile/src/features/masters/MobileRecordDirectory';
 import { DesktopRecordDirectory } from '../../../apps/desktop/src/features/masters/DesktopRecordDirectory';
 import { WebRecordDirectory } from '../../../apps/web/features/masters/WebRecordDirectory';
 import { isElectronAppShell, isMobileAppShell } from '../../lib/mobileAppShell';
 import type { DirectoryRecord } from '../../../packages/design/recordDirectory';
-import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useState, useEffect, useRef, useId } from 'react';
+import { AnimatePresence } from 'motion/react';
 import {
   FileText,
   Plus,
@@ -108,6 +112,8 @@ export function QuotationsView({
   onLaunchConsumed?: () => void;
 } = {}) {
   const { toast } = useToast();
+  const customerFieldId = useId();
+  const [converting, setConverting] = useState(false);
   const { t } = useTranslation();
   const { confirm, ConfirmRenderer } = useConfirm();
   const [quotations, setQuotations] = useState<Quotation[]>([]);
@@ -509,6 +515,7 @@ export function QuotationsView({
   };
 
   const handleCreate = async () => {
+    if (submitting) return;
     const validRows = rows.filter(r => {
       if (!(r.quantity > 0)) return false;
       if (r.productId) return true;
@@ -638,7 +645,7 @@ export function QuotationsView({
   };
 
   const handleConvertSubmit = async (full: boolean) => {
-    if (!partialConvert) return;
+    if (!partialConvert || converting) return;
     const q = partialConvert.quote;
     const items = full
       ? undefined
@@ -658,8 +665,9 @@ export function QuotationsView({
         : isDirectSell
           ? `Convert ${q.quotationNumber} to a tax invoice? It will show on Invoices and deduct stock.`
           : `Convert ${q.quotationNumber}? This will deduct stock.`;
-    if (!(await confirm({ title: convertLabel, message: msg, confirmLabel: 'Convert', variant: 'warning' }))) return;
+    setConverting(true);
     try {
+      if (!(await confirm({ title: convertLabel, message: msg, confirmLabel: 'Convert', variant: 'warning' }))) return;
       const result = await fetchApi<{
         batchId?: string;
         invoiceId?: string;
@@ -696,6 +704,8 @@ export function QuotationsView({
     } catch (err) {
       toast((err as Error).message, 'error');
       void reportActionFailed('quote.convert', err, { quotationNumber: q.quotationNumber });
+    } finally {
+      setConverting(false);
     }
   };
 
@@ -1038,6 +1048,436 @@ export function QuotationsView({
     />
   );
 
+  const Editor = isMobileAppShell()
+    ? MobileDocumentEditor
+    : isElectronAppShell()
+      ? DesktopDocumentEditor
+      : WebDocumentEditor;
+  const quoteDetails = (
+    <>
+      <FormGrid>
+        <FormField htmlFor={customerFieldId} label="Customer Name" required className="sm:col-span-2">
+          <SearchSelect
+            id={customerFieldId}
+            allowCustom
+            value={form.vendorId}
+            inputValue={form.customerName}
+            onInputChange={text => setForm(f => ({ ...f, customerName: text }))}
+            placeholder={isService ? 'Type client name…' : 'Type vendor or customer name…'}
+            emptyHint={
+              vendors.length === 0
+                ? `No ${isService ? 'clients' : 'vendors'} yet — type a name, or add in Masters`
+                : 'Type a name — pick a match or leave as custom'
+            }
+            customLabel={isService ? 'client' : 'customer'}
+            options={vendors.map(v => ({
+              value: v.id,
+              label: v.name,
+              sublabel: v.phone || undefined,
+            }))}
+            onChange={nextVendor => {
+              if (!nextVendor) {
+                setForm(f => ({ ...f, vendorId: '' }));
+                return;
+              }
+              const v = vendors.find(x => x.id === nextVendor);
+              setForm(f => ({
+                ...f,
+                vendorId: nextVendor,
+                customerName: v?.name || f.customerName,
+                customerPhone: v?.phone || f.customerPhone,
+              }));
+              rows.forEach((row, idx) => {
+                if (row.productId && (row.quantity || 0) > 0) {
+                  resolveQuoteRowPrice(idx, row.productId, nextVendor, row.quantity || 1);
+                }
+              });
+            }}
+            className="w-full [&_input]:min-h-11 [&_input]:rounded-xl [&_input]:px-3 [&_input]:sm:px-4 [&_button]:min-h-11 [&_button]:rounded-xl"
+          />
+        </FormField>
+        <FormField label="Phone">
+          <input
+            type="tel"
+            value={form.customerPhone}
+            onChange={e => setForm({ ...form, customerPhone: e.target.value })}
+            className={formControlClass}
+          />
+        </FormField>
+        <FormField label="Date">
+          <input
+            type="date"
+            value={form.date}
+            onChange={e => setForm({ ...form, date: e.target.value })}
+            className={formControlClass}
+          />
+        </FormField>
+        <FormField label="Valid Until">
+          <input
+            type="date"
+            value={form.validUntil}
+            onChange={e => setForm({ ...form, validUntil: e.target.value })}
+            className={formControlClass}
+          />
+        </FormField>
+      </FormGrid>
+    </>
+  );
+  const quoteItems = (
+    <>
+      <p className="text-xs text-gray-500">
+        {isHotel
+          ? 'Party / bulk catering: type each line (e.g. Veg thali × 50) with rate. Customer name & mobile optional.'
+          : allowCustomLines
+            ? 'Pick a Price List item (Catalog / Clients rates) or type a custom line.'
+            : 'Defaults: vendor/client price list → generic → inventory. Edit any line to negotiate.'}
+      </p>
+
+      <div className={cn('space-y-3', !isMobileAppShell() && 'sm:hidden')}>
+        {rows.map((row, idx) => {
+          const p = products.find(x => x.id === row.productId);
+          const { total: lineTotal } = lineAmounts(row);
+          const qFields: LineItemCardField[] = [
+            {
+              key: 'product',
+              label: allowCustomLines ? (isHotel ? 'Menu / package' : 'Price List item') : 'Product',
+              wide: true,
+              node: (
+                <select
+                  value={row.productId}
+                  onChange={e => {
+                    const pid = e.target.value;
+                    const sel = products.find(x => x.id === pid);
+                    setRows(
+                      rows.map((r, i) =>
+                        i === idx
+                          ? {
+                              ...r,
+                              productId: pid,
+                              description: pid ? '' : r.description,
+                              customPrice: sel ? String(sel.price) : r.customPrice,
+                            }
+                          : r,
+                      ),
+                    );
+                    if (pid) resolveQuoteRowPrice(idx, pid, form.vendorId, row.quantity || 1);
+                  }}
+                  className={formControlClass}
+                >
+                  <option value="">
+                    {allowCustomLines ? (isHotel ? 'Custom party line' : 'Custom item') : 'Select'}
+                  </option>
+                  {products.map(pr => (
+                    <option key={pr.id} value={pr.id}>
+                      {pr.name} (₹{pr.price.toLocaleString('en-IN')})
+                    </option>
+                  ))}
+                </select>
+              ),
+            },
+            ...(allowCustomLines && !row.productId
+              ? [
+                  {
+                    key: 'description',
+                    label: 'Description',
+                    wide: true as const,
+                    node: (
+                      <input
+                        value={row.description}
+                        onChange={e =>
+                          setRows(rows.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))
+                        }
+                        className={formControlClass}
+                        placeholder="Type custom service"
+                      />
+                    ),
+                  },
+                ]
+              : []),
+            {
+              key: 'qty',
+              label: 'Quantity',
+              node: (
+                <input
+                  type="number"
+                  min={0.001}
+                  step="any"
+                  inputMode="decimal"
+                  value={row.quantity || ''}
+                  onChange={e => {
+                    const newQty = parseBillQty(e.target.value, 0);
+                    setRows(rows.map((r, i) => (i === idx ? { ...r, quantity: newQty } : r)));
+                    if (row.productId && newQty > 0) {
+                      resolveQuoteRowPrice(idx, row.productId, form.vendorId, newQty);
+                    }
+                  }}
+                  className={formControlClass}
+                />
+              ),
+            },
+            {
+              key: 'unit',
+              label: 'Unit',
+              node: <BillLineUnitLabel unit={normalizeLineUnit(row.unit, defaultBillUnit(billUnits))} />,
+            },
+            {
+              key: 'price',
+              label: 'Price',
+              node: (
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  value={row.customPrice}
+                  onChange={e => setRows(rows.map((r, i) => (i === idx ? { ...r, customPrice: e.target.value } : r)))}
+                  placeholder={p ? `₹${p.price}` : allowCustomLines ? 'Rate' : '—'}
+                  className={formControlClass}
+                />
+              ),
+            },
+            {
+              key: 'disc',
+              label: 'Discount %',
+              node: (
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  inputMode="decimal"
+                  value={row.discount || ''}
+                  onChange={e =>
+                    setRows(rows.map((r, i) => (i === idx ? { ...r, discount: parseFloat(e.target.value) || 0 } : r)))
+                  }
+                  className={formControlClass}
+                />
+              ),
+            },
+            ...(showGstControls
+              ? [
+                  {
+                    key: 'gst',
+                    label: 'GST',
+                    node: (
+                      <label className="flex items-center gap-2 min-h-11 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={row.withGst}
+                          onChange={e =>
+                            setRows(rows.map((r, i) => (i === idx ? { ...r, withGst: e.target.checked } : r)))
+                          }
+                          className="rounded w-5 h-5"
+                        />
+                        Include GST
+                      </label>
+                    ),
+                  } satisfies LineItemCardField,
+                ]
+              : []),
+          ];
+          return (
+            <div key={idx}>
+              <LineItemCard
+                index={idx}
+                title={p?.name || row.description || `Item ${idx + 1}`}
+                amountLabel={lineTotal > 0 ? `₹${lineTotal.toLocaleString('en-IN')}` : undefined}
+                canRemove={rows.length > 1}
+                onRemove={() => setRows(rows.filter((_, i) => i !== idx))}
+                fields={qFields}
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      <div
+        className={cn(
+          'border border-gray-200 rounded-xl overflow-hidden overflow-x-auto',
+          isMobileAppShell() ? 'hidden' : 'hidden sm:block',
+        )}
+      >
+        <table className="w-full text-left">
+          <thead className="bg-gray-50">
+            <tr className="text-xs font-bold text-gray-400 uppercase">
+              <th className="px-3 py-3 w-8">#</th>
+              <th className="px-3 py-3">{allowCustomLines ? 'Item' : 'Product'}</th>
+              <th className="px-3 py-3 w-16">Qty</th>
+              <th className="px-3 py-3 w-20">Unit</th>
+              <th className="px-3 py-3 w-24">Price</th>
+              <th className="px-3 py-3 w-16">Disc%</th>
+              {showGstControls && <th className="px-3 py-3 w-12 text-center">GST</th>}
+              <th className="px-3 py-3 w-24 text-right">Total</th>
+              <th className="px-3 py-3 w-12 text-center">
+                <span className="sr-only">Delete</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {rows.map((row, idx) => {
+              const p = products.find(x => x.id === row.productId);
+              const { total: lineTotal } = lineAmounts(row);
+              return (
+                <tr key={idx}>
+                  <td className="px-3 py-2 text-xs text-gray-400">{idx + 1}</td>
+                  <td className="px-3 py-2 space-y-1.5">
+                    <select
+                      value={row.productId}
+                      onChange={e => {
+                        const pid = e.target.value;
+                        const sel = products.find(x => x.id === pid);
+                        setRows(
+                          rows.map((r, i) =>
+                            i === idx
+                              ? {
+                                  ...r,
+                                  productId: pid,
+                                  description: pid ? '' : r.description,
+                                  customPrice: sel ? String(sel.price) : r.customPrice,
+                                }
+                              : r,
+                          ),
+                        );
+                        if (pid) resolveQuoteRowPrice(idx, pid, form.vendorId, row.quantity || 1);
+                      }}
+                      className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm"
+                    >
+                      <option value="">
+                        {allowCustomLines ? (isHotel ? 'Custom party line' : 'Custom item') : 'Select'}
+                      </option>
+                      {products.map(pr => (
+                        <option key={pr.id} value={pr.id}>
+                          {pr.name} (₹{pr.price.toLocaleString('en-IN')})
+                        </option>
+                      ))}
+                    </select>
+                    {allowCustomLines && !row.productId && (
+                      <input
+                        value={row.description}
+                        onChange={e =>
+                          setRows(rows.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))
+                        }
+                        className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm"
+                        placeholder="Type custom service"
+                      />
+                    )}
+                  </td>
+                  <td className="px-3 py-2">
+                    <input
+                      type="number"
+                      min={0.001}
+                      step="any"
+                      value={row.quantity || ''}
+                      onChange={e => {
+                        const newQty = parseBillQty(e.target.value, 0);
+                        setRows(rows.map((r, i) => (i === idx ? { ...r, quantity: newQty } : r)));
+                        if (row.productId && newQty > 0) {
+                          resolveQuoteRowPrice(idx, row.productId, form.vendorId, newQty);
+                        }
+                      }}
+                      className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                    />
+                  </td>
+                  <td className="px-3 py-2">
+                    <BillLineUnitLabel unit={normalizeLineUnit(row.unit, defaultBillUnit(billUnits))} />
+                  </td>
+                  <td className="px-3 py-2">
+                    <input
+                      type="number"
+                      value={row.customPrice}
+                      onChange={e =>
+                        setRows(rows.map((r, i) => (i === idx ? { ...r, customPrice: e.target.value } : r)))
+                      }
+                      placeholder={p ? `₹${p.price}` : '—'}
+                      className={cn(
+                        'w-full px-2 py-1.5 border rounded-lg text-sm text-center',
+                        row.customPrice ? 'border-amber-300 bg-amber-50' : 'border-gray-200',
+                      )}
+                    />
+                  </td>
+                  <td className="px-3 py-2">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={row.discount || ''}
+                      onChange={e =>
+                        setRows(
+                          rows.map((r, i) => (i === idx ? { ...r, discount: parseFloat(e.target.value) || 0 } : r)),
+                        )
+                      }
+                      className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
+                    />
+                  </td>
+                  {showGstControls && (
+                    <td className="px-3 py-2 text-center">
+                      <input
+                        type="checkbox"
+                        checked={row.withGst}
+                        onChange={e =>
+                          setRows(rows.map((r, i) => (i === idx ? { ...r, withGst: e.target.checked } : r)))
+                        }
+                        className="rounded"
+                      />
+                    </td>
+                  )}
+                  <td className="px-3 py-2 text-right text-sm font-bold">
+                    {lineTotal > 0 ? `₹${lineTotal.toLocaleString('en-IN')}` : '—'}
+                  </td>
+                  <td className="px-3 py-2 text-center">
+                    {rows.length > 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => setRows(rows.filter((_, i) => i !== idx))}
+                        aria-label={`Delete row ${idx + 1}`}
+                        title="Delete row"
+                        className="inline-flex items-center justify-center min-h-9 min-w-9 rounded-lg text-rose-500 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setRows([...rows, emptyQuoteRow()])}
+        className="text-sm font-bold text-brand min-h-11 inline-flex items-center"
+      >
+        {allowCustomLines ? '+ Add Line' : '+ Add Product'}
+      </button>
+    </>
+  );
+  const quoteReview = (
+    <>
+      <div className="bg-gray-50 rounded-xl p-3 sm:p-4 flex items-center justify-between gap-2 flex-wrap">
+        <span className="text-xs sm:text-sm text-gray-600">
+          {totals.items} items · Net ₹{totals.net.toLocaleString('en-IN')}
+          {showGstControls ? ` · GST ₹${totals.gst.toLocaleString('en-IN')}` : ''}
+          {!showGstControls && (
+            <span className="block text-[10px] text-gray-400 mt-0.5">
+              GST off — enable in Settings → Bill Customization for tax quotations
+            </span>
+          )}
+        </span>
+        <span className="text-lg font-bold text-brand tabular-nums">₹{totals.total.toLocaleString('en-IN')}</span>
+      </div>
+      {/* Offline: Notes / T&C / bank details come from Settings → Bill Customization */}
+      {!allowCustomLines && (
+        <FormField label="Notes">
+          <textarea
+            value={form.notes}
+            onChange={e => setForm({ ...form, notes: e.target.value })}
+            rows={2}
+            className={cn(formControlClass, 'min-h-[4.5rem]')}
+            placeholder="Terms, conditions, remarks..."
+          />
+        </FormField>
+      )}
+    </>
+  );
   return (
     <>
       {detailPane || listPane}
@@ -1046,16 +1486,19 @@ export function QuotationsView({
         {modalOpen && (
           <AppModal
             title={editingId ? 'Edit Draft Quotation' : 'New Quotation'}
+            closeDisabled={submitting}
             onClose={() => {
+              if (submitting) return;
               setModalOpen(false);
               resetForm();
             }}
             zIndex={100}
-            size="lg"
+            size="2xl"
             footer={
               <ModalActions>
                 <ModalActionButton
                   variant="ghost"
+                  disabled={submitting}
                   onClick={() => {
                     setModalOpen(false);
                     resetForm();
@@ -1069,493 +1512,31 @@ export function QuotationsView({
               </ModalActions>
             }
           >
-            <div className="space-y-4">
-              <FormGrid>
-                <FormField label="Customer Name" required className="sm:col-span-2">
-                  <SearchSelect
-                    allowCustom
-                    value={form.vendorId}
-                    inputValue={form.customerName}
-                    onInputChange={text => setForm(f => ({ ...f, customerName: text }))}
-                    placeholder={isService ? 'Type client name…' : 'Type vendor or customer name…'}
-                    emptyHint={
-                      vendors.length === 0
-                        ? `No ${isService ? 'clients' : 'vendors'} yet — type a name, or add in Masters`
-                        : 'Type a name — pick a match or leave as custom'
-                    }
-                    customLabel={isService ? 'client' : 'customer'}
-                    options={vendors.map(v => ({
-                      value: v.id,
-                      label: v.name,
-                      sublabel: v.phone || undefined,
-                    }))}
-                    onChange={nextVendor => {
-                      if (!nextVendor) {
-                        setForm(f => ({ ...f, vendorId: '' }));
-                        return;
-                      }
-                      const v = vendors.find(x => x.id === nextVendor);
-                      setForm(f => ({
-                        ...f,
-                        vendorId: nextVendor,
-                        customerName: v?.name || f.customerName,
-                        customerPhone: v?.phone || f.customerPhone,
-                      }));
-                      rows.forEach((row, idx) => {
-                        if (row.productId && (row.quantity || 0) > 0) {
-                          resolveQuoteRowPrice(idx, row.productId, nextVendor, row.quantity || 1);
-                        }
-                      });
-                    }}
-                    className="w-full [&_input]:min-h-11 [&_input]:rounded-xl [&_input]:px-3 [&_input]:sm:px-4 [&_button]:min-h-11 [&_button]:rounded-xl"
-                  />
-                </FormField>
-                <FormField label="Phone">
-                  <input
-                    type="tel"
-                    value={form.customerPhone}
-                    onChange={e => setForm({ ...form, customerPhone: e.target.value })}
-                    className={formControlClass}
-                  />
-                </FormField>
-                <FormField label="Date">
-                  <input
-                    type="date"
-                    value={form.date}
-                    onChange={e => setForm({ ...form, date: e.target.value })}
-                    className={formControlClass}
-                  />
-                </FormField>
-                <FormField label="Valid Until">
-                  <input
-                    type="date"
-                    value={form.validUntil}
-                    onChange={e => setForm({ ...form, validUntil: e.target.value })}
-                    className={formControlClass}
-                  />
-                </FormField>
-              </FormGrid>
-              <p className="text-xs text-gray-500">
-                {isHotel
-                  ? 'Party / bulk catering: type each line (e.g. Veg thali × 50) with rate. Customer name & mobile optional.'
-                  : allowCustomLines
-                    ? 'Pick a Price List item (Catalog / Clients rates) or type a custom line.'
-                    : 'Defaults: vendor/client price list → generic → inventory. Edit any line to negotiate.'}
-              </p>
-
-              <div className="sm:hidden space-y-3">
-                {rows.map((row, idx) => {
-                  const p = products.find(x => x.id === row.productId);
-                  const { total: lineTotal } = lineAmounts(row);
-                  const qFields: LineItemCardField[] = [
-                    {
-                      key: 'product',
-                      label: allowCustomLines ? (isHotel ? 'Menu / package' : 'Price List item') : 'Product',
-                      wide: true,
-                      node: (
-                        <select
-                          value={row.productId}
-                          onChange={e => {
-                            const pid = e.target.value;
-                            const sel = products.find(x => x.id === pid);
-                            setRows(
-                              rows.map((r, i) =>
-                                i === idx
-                                  ? {
-                                      ...r,
-                                      productId: pid,
-                                      description: pid ? '' : r.description,
-                                      customPrice: sel ? String(sel.price) : r.customPrice,
-                                    }
-                                  : r,
-                              ),
-                            );
-                            if (pid) resolveQuoteRowPrice(idx, pid, form.vendorId, row.quantity || 1);
-                          }}
-                          className={formControlClass}
-                        >
-                          <option value="">
-                            {allowCustomLines ? (isHotel ? 'Custom party line' : 'Custom item') : 'Select'}
-                          </option>
-                          {products.map(pr => (
-                            <option key={pr.id} value={pr.id}>
-                              {pr.name} (₹{pr.price.toLocaleString('en-IN')})
-                            </option>
-                          ))}
-                        </select>
-                      ),
-                    },
-                    ...(allowCustomLines && !row.productId
-                      ? [
-                          {
-                            key: 'description',
-                            label: 'Description',
-                            wide: true as const,
-                            node: (
-                              <input
-                                value={row.description}
-                                onChange={e =>
-                                  setRows(rows.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))
-                                }
-                                className={formControlClass}
-                                placeholder="Type custom service"
-                              />
-                            ),
-                          },
-                        ]
-                      : []),
-                    {
-                      key: 'qty',
-                      label: 'Quantity',
-                      node: (
-                        <input
-                          type="number"
-                          min={0.001}
-                          step="any"
-                          inputMode="decimal"
-                          value={row.quantity || ''}
-                          onChange={e => {
-                            const newQty = parseBillQty(e.target.value, 0);
-                            setRows(rows.map((r, i) => (i === idx ? { ...r, quantity: newQty } : r)));
-                            if (row.productId && newQty > 0) {
-                              resolveQuoteRowPrice(idx, row.productId, form.vendorId, newQty);
-                            }
-                          }}
-                          className={formControlClass}
-                        />
-                      ),
-                    },
-                    {
-                      key: 'unit',
-                      label: 'Unit',
-                      node: <BillLineUnitLabel unit={normalizeLineUnit(row.unit, defaultBillUnit(billUnits))} />,
-                    },
-                    {
-                      key: 'price',
-                      label: 'Price',
-                      node: (
-                        <input
-                          type="number"
-                          inputMode="decimal"
-                          value={row.customPrice}
-                          onChange={e =>
-                            setRows(rows.map((r, i) => (i === idx ? { ...r, customPrice: e.target.value } : r)))
-                          }
-                          placeholder={p ? `₹${p.price}` : allowCustomLines ? 'Rate' : '—'}
-                          className={formControlClass}
-                        />
-                      ),
-                    },
-                    {
-                      key: 'disc',
-                      label: 'Discount %',
-                      node: (
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          inputMode="decimal"
-                          value={row.discount || ''}
-                          onChange={e =>
-                            setRows(
-                              rows.map((r, i) => (i === idx ? { ...r, discount: parseFloat(e.target.value) || 0 } : r)),
-                            )
-                          }
-                          className={formControlClass}
-                        />
-                      ),
-                    },
-                    ...(showGstControls
-                      ? [
-                          {
-                            key: 'gst',
-                            label: 'GST',
-                            node: (
-                              <label className="flex items-center gap-2 min-h-11 text-sm">
-                                <input
-                                  type="checkbox"
-                                  checked={row.withGst}
-                                  onChange={e =>
-                                    setRows(rows.map((r, i) => (i === idx ? { ...r, withGst: e.target.checked } : r)))
-                                  }
-                                  className="rounded w-5 h-5"
-                                />
-                                Include GST
-                              </label>
-                            ),
-                          } satisfies LineItemCardField,
-                        ]
-                      : []),
-                  ];
-                  return (
-                    <div key={idx}>
-                      <LineItemCard
-                        index={idx}
-                        title={p?.name || row.description || `Item ${idx + 1}`}
-                        amountLabel={lineTotal > 0 ? `₹${lineTotal.toLocaleString('en-IN')}` : undefined}
-                        canRemove={rows.length > 1}
-                        onRemove={() => setRows(rows.filter((_, i) => i !== idx))}
-                        fields={qFields}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="hidden sm:block border border-gray-200 rounded-xl overflow-hidden overflow-x-auto">
-                <table className="w-full text-left">
-                  <thead className="bg-gray-50">
-                    <tr className="text-xs font-bold text-gray-400 uppercase">
-                      <th className="px-3 py-3 w-8">#</th>
-                      <th className="px-3 py-3">{allowCustomLines ? 'Item' : 'Product'}</th>
-                      <th className="px-3 py-3 w-16">Qty</th>
-                      <th className="px-3 py-3 w-20">Unit</th>
-                      <th className="px-3 py-3 w-24">Price</th>
-                      <th className="px-3 py-3 w-16">Disc%</th>
-                      {showGstControls && <th className="px-3 py-3 w-12 text-center">GST</th>}
-                      <th className="px-3 py-3 w-24 text-right">Total</th>
-                      <th className="px-3 py-3 w-12 text-center">
-                        <span className="sr-only">Delete</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {rows.map((row, idx) => {
-                      const p = products.find(x => x.id === row.productId);
-                      const { total: lineTotal } = lineAmounts(row);
-                      return (
-                        <tr key={idx}>
-                          <td className="px-3 py-2 text-xs text-gray-400">{idx + 1}</td>
-                          <td className="px-3 py-2 space-y-1.5">
-                            <select
-                              value={row.productId}
-                              onChange={e => {
-                                const pid = e.target.value;
-                                const sel = products.find(x => x.id === pid);
-                                setRows(
-                                  rows.map((r, i) =>
-                                    i === idx
-                                      ? {
-                                          ...r,
-                                          productId: pid,
-                                          description: pid ? '' : r.description,
-                                          customPrice: sel ? String(sel.price) : r.customPrice,
-                                        }
-                                      : r,
-                                  ),
-                                );
-                                if (pid) resolveQuoteRowPrice(idx, pid, form.vendorId, row.quantity || 1);
-                              }}
-                              className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm"
-                            >
-                              <option value="">
-                                {allowCustomLines ? (isHotel ? 'Custom party line' : 'Custom item') : 'Select'}
-                              </option>
-                              {products.map(pr => (
-                                <option key={pr.id} value={pr.id}>
-                                  {pr.name} (₹{pr.price.toLocaleString('en-IN')})
-                                </option>
-                              ))}
-                            </select>
-                            {allowCustomLines && !row.productId && (
-                              <input
-                                value={row.description}
-                                onChange={e =>
-                                  setRows(rows.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))
-                                }
-                                className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm"
-                                placeholder="Type custom service"
-                              />
-                            )}
-                          </td>
-                          <td className="px-3 py-2">
-                            <input
-                              type="number"
-                              min={0.001}
-                              step="any"
-                              value={row.quantity || ''}
-                              onChange={e => {
-                                const newQty = parseBillQty(e.target.value, 0);
-                                setRows(rows.map((r, i) => (i === idx ? { ...r, quantity: newQty } : r)));
-                                if (row.productId && newQty > 0) {
-                                  resolveQuoteRowPrice(idx, row.productId, form.vendorId, newQty);
-                                }
-                              }}
-                              className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
-                            />
-                          </td>
-                          <td className="px-3 py-2">
-                            <BillLineUnitLabel unit={normalizeLineUnit(row.unit, defaultBillUnit(billUnits))} />
-                          </td>
-                          <td className="px-3 py-2">
-                            <input
-                              type="number"
-                              value={row.customPrice}
-                              onChange={e =>
-                                setRows(rows.map((r, i) => (i === idx ? { ...r, customPrice: e.target.value } : r)))
-                              }
-                              placeholder={p ? `₹${p.price}` : '—'}
-                              className={cn(
-                                'w-full px-2 py-1.5 border rounded-lg text-sm text-center',
-                                row.customPrice ? 'border-amber-300 bg-amber-50' : 'border-gray-200',
-                              )}
-                            />
-                          </td>
-                          <td className="px-3 py-2">
-                            <input
-                              type="number"
-                              min={0}
-                              max={100}
-                              value={row.discount || ''}
-                              onChange={e =>
-                                setRows(
-                                  rows.map((r, i) =>
-                                    i === idx ? { ...r, discount: parseFloat(e.target.value) || 0 } : r,
-                                  ),
-                                )
-                              }
-                              className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center"
-                            />
-                          </td>
-                          {showGstControls && (
-                            <td className="px-3 py-2 text-center">
-                              <input
-                                type="checkbox"
-                                checked={row.withGst}
-                                onChange={e =>
-                                  setRows(rows.map((r, i) => (i === idx ? { ...r, withGst: e.target.checked } : r)))
-                                }
-                                className="rounded"
-                              />
-                            </td>
-                          )}
-                          <td className="px-3 py-2 text-right text-sm font-bold">
-                            {lineTotal > 0 ? `₹${lineTotal.toLocaleString('en-IN')}` : '—'}
-                          </td>
-                          <td className="px-3 py-2 text-center">
-                            {rows.length > 1 ? (
-                              <button
-                                type="button"
-                                onClick={() => setRows(rows.filter((_, i) => i !== idx))}
-                                aria-label={`Delete row ${idx + 1}`}
-                                title="Delete row"
-                                className="inline-flex items-center justify-center min-h-9 min-w-9 rounded-lg text-rose-500 hover:bg-rose-50 hover:text-rose-600"
-                              >
-                                <Trash2 size={16} />
-                              </button>
-                            ) : null}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setRows([...rows, emptyQuoteRow()])}
-                className="text-sm font-bold text-brand min-h-11 inline-flex items-center"
-              >
-                {allowCustomLines ? '+ Add Line' : '+ Add Product'}
-              </button>
-              <div className="bg-gray-50 rounded-xl p-3 sm:p-4 flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-xs sm:text-sm text-gray-600">
-                  {totals.items} items · Net ₹{totals.net.toLocaleString('en-IN')}
-                  {showGstControls ? ` · GST ₹${totals.gst.toLocaleString('en-IN')}` : ''}
-                  {!showGstControls && (
-                    <span className="block text-[10px] text-gray-400 mt-0.5">
-                      GST off — enable in Settings → Bill Customization for tax quotations
-                    </span>
-                  )}
-                </span>
-                <span className="text-lg font-bold text-brand tabular-nums">
-                  ₹{totals.total.toLocaleString('en-IN')}
-                </span>
-              </div>
-              {/* Offline: Notes / T&C / bank details come from Settings → Bill Customization */}
-              {!allowCustomLines && (
-                <FormField label="Notes">
-                  <textarea
-                    value={form.notes}
-                    onChange={e => setForm({ ...form, notes: e.target.value })}
-                    rows={2}
-                    className={cn(formControlClass, 'min-h-[4.5rem]')}
-                    placeholder="Terms, conditions, remarks..."
-                  />
-                </FormField>
-              )}
-            </div>
+            <fieldset disabled={submitting} className="document-editor-fields">
+              <Editor details={quoteDetails} items={quoteItems} review={quoteReview} />
+            </fieldset>
           </AppModal>
         )}
       </AnimatePresence>
       <AnimatePresence>
         {partialConvert && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/40">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto"
-            >
-              <h3 className="text-lg font-bold mb-1">{convertLabel}</h3>
-              <p className="text-sm text-gray-500 mb-4">
-                {partialConvert.quote.quotationNumber} — adjust quantities for a partial convert, or convert all
-                remaining.
-              </p>
-              <div className="space-y-3 mb-4 max-h-64 overflow-y-auto">
-                {partialConvert.lines.map((line, idx) => (
-                  <div key={line.lineIndex} className="flex items-center justify-between gap-3 text-sm">
-                    <div className="min-w-0">
-                      <div className="font-medium truncate">{line.productName}</div>
-                      <div className="text-xs text-gray-400">Remaining {line.remaining}</div>
-                    </div>
-                    <input
-                      type="number"
-                      min={0}
-                      max={line.remaining}
-                      value={line.qty || ''}
-                      onChange={e => {
-                        const qty = Math.min(line.remaining, Math.max(0, parseBillQty(e.target.value, 0)));
-                        setPartialConvert(pc =>
-                          pc
-                            ? {
-                                ...pc,
-                                lines: pc.lines.map((l, i) => (i === idx ? { ...l, qty } : l)),
-                              }
-                            : pc,
-                        );
-                      }}
-                      className="w-20 px-2 py-1.5 border border-gray-200 rounded-lg text-center"
-                    />
-                  </div>
-                ))}
-              </div>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPartialConvert(null)}
-                  className="flex-1 py-2.5 border border-gray-200 rounded-xl font-medium"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleConvertSubmit(false)}
-                  className="flex-1 py-2.5 bg-purple-600 text-white rounded-xl font-bold"
-                >
-                  Convert selected
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleConvertSubmit(true)}
-                  className="flex-1 py-2.5 bg-brand text-white rounded-xl font-bold"
-                >
-                  Convert all remaining
-                </button>
-              </div>
-            </motion.div>
-          </div>
+          <QuotationConversionDialog
+            title={convertLabel}
+            number={partialConvert.quote.quotationNumber}
+            lines={partialConvert.lines}
+            busy={converting}
+            onClose={() => setPartialConvert(null)}
+            onSubmit={handleConvertSubmit}
+            onQuantity={(index, value) => {
+              const line = partialConvert.lines[index];
+              const qty = Math.min(line.remaining, Math.max(0, parseBillQty(value, 0)));
+              setPartialConvert(current =>
+                current
+                  ? { ...current, lines: current.lines.map((item, i) => (i === index ? { ...item, qty } : item)) }
+                  : current,
+              );
+            }}
+          />
         )}
       </AnimatePresence>
       {csvImportOpen && (

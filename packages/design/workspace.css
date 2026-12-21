@@ -2043,3 +2043,102 @@ html.dark .web-invoice-ledger thead th {
     position: static;
   }
 }
+
+.document-editor-fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.document-editor {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+.document-editor > * {
+  min-width: 0;
+}
+.document-editor-details,
+.document-editor-items,
+.document-editor-review {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+.document-editor-web {
+  grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
+}
+.document-editor-web .document-editor-details {
+  grid-column: 1/-1;
+}
+.document-editor-desktop {
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 3fr);
+}
+.document-editor-desktop .document-editor-details {
+  grid-row: span 2;
+}
+.document-editor-mobile {
+  grid-template-columns: minmax(0, 1fr);
+}
+.document-editor-review {
+  background: var(--workspace-panel);
+  padding: 16px;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 14px;
+}
+.document-editor :is(input, select, textarea) {
+  color: var(--workspace-ink);
+  background-color: var(--workspace-sheet);
+  border-color: var(--workspace-rule);
+}
+.mobile-order-items,
+.quotation-conversion-lines {
+  display: grid;
+  gap: 16px;
+}
+.mobile-order-item {
+  padding: 16px;
+  display: grid;
+  gap: 16px;
+}
+.mobile-order-item h3,
+.quotation-conversion-line h3 {
+  font-weight: 600;
+  color: var(--workspace-ink);
+}
+.order-gst-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.order-gst-field input {
+  width: 20px;
+  height: 20px;
+}
+.quotation-conversion-line {
+  padding: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 160px);
+  align-items: center;
+  gap: 16px;
+}
+.quotation-conversion-line p {
+  color: var(--workspace-muted);
+  font-size: 13px;
+  margin-top: 6px;
+}
+@media (max-width: 900px) {
+  .document-editor-web,
+  .document-editor-desktop {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .document-editor-desktop .document-editor-details {
+    grid-row: auto;
+  }
+}
+@media (max-width: 420px) {
+  .quotation-conversion-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
