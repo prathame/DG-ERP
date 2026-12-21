@@ -24,57 +24,11 @@ import { cn, formatDate } from '../../../../../src/lib/utils';
 import { PaidBadge, isBillFullyPaid } from '../../../../../src/components/ui';
 import { BooksExpensesHint } from '../../../../../src/features/purchases/BooksExpensesHint';
 
-export type DesktopExpenseRow = {
-  id: string;
-  category: string;
-  description?: string;
-  amount: number;
-  expenseDate: string;
-  paymentMethod: string;
-  notes?: string;
-  source?: 'ops' | 'books';
-};
-
-export type DesktopSupplierCard = {
-  id: string;
-  name: string;
-  address?: string;
-  totalPurchased: number;
-  totalPaid: number;
-  balance: number;
-  batchCount: number;
-  lastOrderDate?: string | null;
-};
-
-type PaymentFilter = 'all' | 'unpaid' | 'paid';
-
-type Props = {
-  section: 'purchases' | 'expenses';
-  onSectionChange: (s: 'purchases' | 'expenses') => void;
-  expenseCount: number;
-  expenses: DesktopExpenseRow[];
-  canEdit: boolean;
-  onAddExpense: () => void;
-  onDeleteExpense: (id: string) => void;
-  paymentFilter: PaymentFilter;
-  onPaymentFilter: (f: PaymentFilter) => void;
-  searchText: string;
-  onSearchText: (v: string) => void;
-  suppliers: DesktopSupplierCard[];
-  onSelectSupplier: (id: string) => void;
-  onAddSupplier: () => void;
-  onImportSupplierCsv?: () => void;
-  onEditSupplier: (s: DesktopSupplierCard) => void;
-  onDeleteSupplier: (s: DesktopSupplierCard) => void;
-  onNewPurchase: () => void;
-  onCsvImport?: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onBillScan?: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  scanningBill?: boolean;
-  /** When Books desk has imported/voucher data — explain Expenses vs Accounts. */
-  showBooksExpensesHint?: boolean;
-  onOpenProfitLoss?: () => void;
-  onOpenCashBook?: () => void;
-};
+import type { PurchaseWorkspaceProps as Props } from '../../../../../packages/design/purchases';
+export type {
+  PurchaseExpense as DesktopExpenseRow,
+  SupplierSummary as DesktopSupplierCard,
+} from '../../../../../packages/design/purchases';
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);

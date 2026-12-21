@@ -1,3 +1,5 @@
+import { WebDistributionPanel } from '../../../apps/web/features/distribution/WebDistributionPanel';
+import { isElectronAppShell } from '../../lib/mobileAppShell';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -211,6 +213,7 @@ export function DistributionView({
   /** Service keeps modal/panel UX; all other business types use in-place replace navigation. */
   const isServiceBiz = businessType === 'service';
   const desktopGlass = isDesktopGlassUi(businessType);
+  const DistributionPanel = isElectronAppShell() ? DesktopDistributionPanel : WebDistributionPanel;
   // Dual-doc / Split Bill foundation is for goods (non-service) only — service uses standalone invoices
   const canUseSplitBill = !isServiceBiz;
   const [distributions, setDistributions] = useState<DistributionRecord[]>([]);
@@ -848,7 +851,7 @@ export function DistributionView({
       className={cn(desktopGlass ? 'space-y-8 w-full max-w-none' : 'space-y-6')}
     >
       {showDesktopList ? (
-        <DesktopDistributionPanel
+        <DistributionPanel
           title={pageTitle}
           subtitle={pageSubtitle}
           isDirectSell={isDirectSell}

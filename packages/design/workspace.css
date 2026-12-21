@@ -2142,3 +2142,14 @@ html.dark .web-invoice-ledger thead th {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.distribution-sort-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.distribution-sort-controls .business-field {
+  min-width: 190px;
+}

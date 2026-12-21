@@ -23,8 +23,8 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | Settings | Independent web topic strip, desktop sidebar and mobile sheets | Review individual settings sections and all permission combinations |
 | Accounts | Independent browser report directory and parameters; separate desktop/mobile panels; shared report bodies | Redesign report-body internals; real report/export/printing and device review |
 | Vendor finance | Browser ledger and full-page statement; existing desktop inspector/mobile cards; stale selection/allocation protection | Payment/reminder/bank-preview dialogs extracted in #536; real payment, print and device review |
-| Distribution | Desktop list/details moved | Separate web/mobile presentations while retaining delivery and return operations |
-| Purchases | Desktop module moved | Separate web/mobile presentations and purchase/return review |
+| Distribution | Independent browser party/document ledger; desktop list/details retained | Separate vendor/batch/barcode details and native/mobile presentation while retaining delivery and returns |
+| Purchases | Independent browser supplier/expense ledger; desktop module retained | Supplier/batch detail and native/mobile presentation, dialogs and purchase/return review |
 | Product verification | Desktop panel moved | Dedicated web/mobile presentations and scanner review |
 | Analytics | Existing separate mobile panel; web still uses desktop presentation | Independent web reporting layout |
 | Invoices / quotations | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract | Platform dialog frames and invoice-detail shell implemented; invoice controls/editor section composition and quotation list/detail now platform-adapted; quotation creation/conversion dialogs now adapted; shared leaf field components and interactive review remain; GST-on and cloud/native workflow review pending |
@@ -148,3 +148,13 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - Quotation conversion uses a platform AppModal with labelled quantity inputs, remaining hints and persistent actions. The controller retains quantity limits/parsing, full/partial payloads, target routing, stock effects and confirmation. Pending conversion is guarded across confirmation and network completion.
 - Checks: TypeScript, scoped lint (one existing quotation hook warning), formatting and whitespace. No browser/build/native suites rerun, and no real financial or stock writes were made. Interactive validation is pending.
 - Next: purchase/distribution presentation, report internals, remaining operations and finer-grained field extraction. Overall redesign remains incomplete.
+
+
+## Browser purchases/distribution checkpoint
+
+- Baseline #542 (`59e054c3`); branch `codex/purchases-distribution`.
+- Browser-specific purchase/expense and distribution ledgers consume neutral contracts in `packages/design/purchases.ts` and `distribution.ts`; desktop modules retain existing compositions. Controllers choose Electron versus browser within their existing wide-workspace branch; native/service routes remain unchanged.
+- Purchase supplier filters/search, balances, history/edit/delete, new purchase, imports, supplier CSV and bill scan callbacks are retained. Expenses add local search and full/matching totals, preserving Books hints, Accounts links and permission-gated mutations.
+- Distribution preserves party/document modes, payment filters, sorts, supplied balances and quantities, gated printing/creation, export and reminder callbacks. Browser uses a ledger instead of the desktop view toggle. No accounting or stock mutations/calculations changed.
+- Validation: TypeScript, formatting and whitespace passed; scoped lint has four existing controller warnings, zero errors. No browser/build/native suites rerun per user direction; no real writes/reminders/scans/imports executed.
+- Next: purchase supplier/batch details and distribution vendor/batch/barcode drill-downs, native presentation and dialogs, then reports/operations. These modules and the overall redesign remain incomplete.
