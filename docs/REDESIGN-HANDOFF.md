@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-The previous redesign batches are merged into `main` through PR #544 (`381580ad`), including browser purchase history and distribution details. The current branch is `codex/purchase-finance-dialogs`, based on that commit. It modernizes supplier, expense and purchase/distribution payment dialogs using the shared platform frames. Do not resume older merged branches.
+The previous redesign batches are merged into `main` through PR #545 (`45fb6e32`), including supplier/expense/payment dialogs. The current branch is `codex/purchase-detail-workspace`, based on that commit. It adds platform-specific purchase bill details and a redesigned return dialog. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/purchase-finance-dialogs` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Browser purchase/distribution lists and details merged through #544. Supplier, expense and purchase/distribution payment dialogs now use RecordEditorDialog with guarded saves. Next: purchase batch body/actions, purchase creation and returns, remaining distribution edit/split/compliance dialogs, native/mobile presentation, then reports/operations. Preserve GST document splits, stock/returns, payments, RCM, reminders, imports and printing. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/purchase-detail-workspace` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Supplier/expense/payment dialogs merged through #545. Purchase detail now uses browser ledger, desktop summary sidebar and native mobile cards; returns have a guarded platform dialog. Next: purchase creation, remaining distribution edit/split/compliance dialogs, native supplier/history and distribution presentation, then reports/operations. Preserve GST document splits, stock/returns, payments, RCM, reminders, imports and printing. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -182,3 +182,13 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - Supplier and vendor payment endpoints, batch association, payment options and balances are retained. Purchase-payment refresh now uses the effect-based batch reload with loading/error/retry and late-response guards instead of a detached detail fetch. Expense list refresh failures are surfaced.
 - Validation: TypeScript and whitespace checks passed; scoped lint has four existing controller warnings and no errors. Changed TypeScript files formatted with Prettier. No browser/build/native suites repeated per prior user direction, and no real financial writes executed. Interactive keyboard/touch, nested modal and save/error flows remain to verify.
 - Next: purchase batch body/actions, purchase creation/returns, remaining distribution edit/split/compliance dialogs, native/mobile presentation and reporting/operations. Overall redesign remains incomplete.
+
+
+## Purchase detail and returns checkpoint
+
+- Baseline #545 (`45fb6e32`); branch `codex/purchase-detail-workspace`.
+- App-owned WebPurchaseDetail, DesktopPurchaseDetail and MobilePurchaseDetail consume a typed presentation contract in `packages/design/purchaseDetail.tsx`. Browser uses a searchable product ledger; desktop separates ledger and summary/actions sidebar; native/service mobile uses product cards with touch-sized actions. Shared primitives use workspace theme tokens. Browser table supports narrow-screen horizontal scrolling; desktop sidebar stacks at narrow widths.
+- Bill/date/supplier, RCM, paid status, whole-bill quantity/value/paid/balance, product quantities/unit costs and GST flags remain visible. Product filtering does not change bill totals. Existing self-invoice/purchase printing, permission-gated returns and payment callbacks remain in the controller, with original payloads and tax calculations.
+- PurchaseReturnDialog uses the platform frame, labelled quantities and hints, selected-unit count and persistent actions. Saving disables fields/dismissal/repeat submission. Integer parsing and purchased-quantity clamps are retained. Successful returns refresh via the guarded batch-loading effect instead of a detached request.
+- Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and one pre-existing purchases unused-import warning. No browser/build/native suites rerun per prior user direction; no real stock/financial writes or printing executed. Interactive layout, keyboard/touch, return error/retry and native verification remain pending.
+- Next: purchase creation editor; remaining distribution edit/split/compliance dialogs; native supplier/history and distribution presentation; reporting/operations. Overall redesign remains incomplete.

@@ -2167,3 +2167,108 @@ html.dark .web-invoice-ledger thead th {
 .distribution-batch-actions .business-actions {
   flex-wrap: wrap;
 }
+
+/* Purchase bill detail: browser ledger, desktop sidebar and touch product cards. */
+.purchase-detail {
+  padding: clamp(16px, 2vw, 28px);
+  color: var(--workspace-ink);
+  min-width: 0;
+}
+.purchase-detail .business-page-header {
+  padding: 0 0 20px;
+}
+.purchase-detail .business-eyebrow {
+  margin-top: 16px;
+}
+.purchase-detail-summary {
+  padding: 20px 0;
+  border-bottom: 1px solid var(--workspace-rule);
+  margin-bottom: 20px;
+}
+.purchase-detail-actions {
+  margin-bottom: 20px;
+}
+.purchase-detail-products {
+  min-width: 0;
+}
+.purchase-detail-products > .business-field {
+  max-width: 32rem;
+}
+.purchase-detail-products > .record-field-hint {
+  margin: 10px 0 18px;
+}
+.purchase-product-table {
+  overflow-x: auto;
+}
+.purchase-product-table table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.purchase-product-table th,
+.purchase-product-table td {
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--workspace-rule);
+}
+.purchase-product-table thead th {
+  color: var(--workspace-muted);
+  font-size: 12px;
+  background: var(--workspace-panel);
+}
+.purchase-product-table tbody th {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  min-width: 10rem;
+}
+.purchase-product-table td {
+  white-space: nowrap;
+}
+.purchase-desktop-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+  gap: 28px;
+}
+.purchase-desktop-columns aside {
+  padding-left: 24px;
+  border-left: 1px solid var(--workspace-rule);
+}
+.purchase-desktop-columns .purchase-detail-summary {
+  grid-template-columns: 1fr;
+  padding-top: 0;
+}
+.purchase-desktop-columns .purchase-detail-actions {
+  display: grid;
+}
+.purchase-product-cards {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.purchase-product-cards > li {
+  border: 1px solid var(--workspace-rule);
+  border-radius: 14px;
+  padding: 16px;
+}
+.purchase-product-cards h3 {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  margin-bottom: 12px;
+}
+.purchase-detail-mobile .purchase-detail-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.purchase-detail-mobile .purchase-detail-actions button {
+  white-space: normal;
+}
+@media (max-width: 800px) {
+  .purchase-desktop-columns {
+    grid-template-columns: 1fr;
+  }
+  .purchase-desktop-columns aside {
+    padding: 0;
+    border-left: 0;
+  }
+}
