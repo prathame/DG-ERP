@@ -178,3 +178,13 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - Supplier and vendor payment endpoints, batch association, payment options and balances are retained. Purchase-payment refresh now uses the effect-based batch reload with loading/error/retry and late-response guards instead of a detached detail fetch. Expense list refresh failures are surfaced.
 - Validation: TypeScript and whitespace checks passed; scoped lint has four existing controller warnings and no errors. Changed TypeScript files formatted with Prettier. No browser/build/native suites repeated per prior user direction, and no real financial writes executed. Interactive keyboard/touch, nested modal and save/error flows remain to verify.
 - Next: purchase batch body/actions, purchase creation/returns, remaining distribution edit/split/compliance dialogs, native/mobile presentation and reporting/operations. Overall redesign remains incomplete.
+
+
+## Purchase detail and returns checkpoint
+
+- Baseline #545 (`45fb6e32`); branch `codex/purchase-detail-workspace`.
+- App-owned WebPurchaseDetail, DesktopPurchaseDetail and MobilePurchaseDetail consume a typed presentation contract in `packages/design/purchaseDetail.tsx`. Browser uses a searchable product ledger; desktop separates ledger and summary/actions sidebar; native/service mobile uses product cards with touch-sized actions. Shared primitives use workspace theme tokens. Browser table supports narrow-screen horizontal scrolling; desktop sidebar stacks at narrow widths.
+- Bill/date/supplier, RCM, paid status, whole-bill quantity/value/paid/balance, product quantities/unit costs and GST flags remain visible. Product filtering does not change bill totals. Existing self-invoice/purchase printing, permission-gated returns and payment callbacks remain in the controller, with original payloads and tax calculations.
+- PurchaseReturnDialog uses the platform frame, labelled quantities and hints, selected-unit count and persistent actions. Saving disables fields/dismissal/repeat submission. Integer parsing and purchased-quantity clamps are retained. Successful returns refresh via the guarded batch-loading effect instead of a detached request.
+- Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and one pre-existing purchases unused-import warning. No browser/build/native suites rerun per prior user direction; no real stock/financial writes or printing executed. Interactive layout, keyboard/touch, return error/retry and native verification remain pending.
+- Next: purchase creation editor; remaining distribution edit/split/compliance dialogs; native supplier/history and distribution presentation; reporting/operations. Overall redesign remains incomplete.

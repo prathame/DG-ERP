@@ -1,7 +1,11 @@
+import { PurchaseReturnDialog } from './components/PurchaseReturnDialog';
+import { WebPurchaseDetail } from '../../../apps/web/features/purchases/WebPurchaseDetail';
+import { DesktopPurchaseDetail } from '../../../apps/desktop/src/features/purchases/DesktopPurchaseDetail';
+import { MobilePurchaseDetail } from '../../../apps/mobile/src/features/purchases/MobilePurchaseDetail';
 import { RecordEditorDialog } from '../masters/components/RecordEditorDialog';
 import { WebSupplierHistory } from '../../../apps/web/features/purchases/WebSupplierHistory';
 import { WebPurchasesModule } from '../../../apps/web/features/purchases/WebPurchasesModule';
-import { isElectronAppShell } from '../../lib/mobileAppShell';
+import { isElectronAppShell, isMobileAppShell } from '../../lib/mobileAppShell';
 import React, { Fragment, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -167,6 +171,11 @@ export function PurchasesView({
   const { toast } = useToast();
   const cfg = useBusinessConfig();
   const desktopGlass = isDesktopGlassUi(cfg.type);
+  const PurchaseDetail = isMobileAppShell()
+    ? MobilePurchaseDetail
+    : isElectronAppShell()
+      ? DesktopPurchaseDetail
+      : WebPurchaseDetail;
   const PurchasesModule = isElectronAppShell() ? DesktopPurchasesModule : WebPurchasesModule;
   const servicePhoneUx = isServicePhoneUx(cfg.type);
   const purchasesLabel = getTabLabel('purchases', 'Purchases & Expenses');
@@ -1085,31 +1094,30 @@ export function PurchasesView({
       const bd = batchDetail;
       return (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
-          <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-            <div className="px-6 py-4 bg-gray-50 border-b border-gray-100 flex items-center justify-between flex-wrap gap-3">
-              <div className="flex items-center gap-3 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedBatchId(null);
-                    setBatchDetail(null);
-                    if (supplierBatches.length <= 1) setSelectedSupplierId(null);
-                  }}
-                  className="p-2 hover:bg-gray-200 rounded-lg"
-                >
-                  <ArrowLeft size={20} className="text-gray-600" />
-                </button>
-                <h3 className="font-bold text-lg">{supplierName}</h3>
-                {isBillFullyPaid(Number(bd.billValue), Number(bd.balanceRemaining)) && <PaidBadge />}
-                {bd.invoiceNumber ? (
-                  <span className="font-mono font-bold text-sm">{String(bd.invoiceNumber)}</span>
-                ) : null}
-                <span className="text-xs text-gray-500">Purchase — {formatDate(bd.purchaseDate as string)}</span>
-                {bd.isRcm ? (
-                  <span className="text-[10px] font-bold uppercase tracking-wide text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
-                    RCM{bd.invoiceNumber ? ` · ${String(bd.invoiceNumber)}` : ''}
-                  </span>
-                ) : null}
+          <PurchaseDetail
+            supplierName={supplierName}
+            invoiceNumber={String(bd.invoiceNumber || '')}
+            purchaseDate={formatDate(bd.purchaseDate as string)}
+            isRcm={Boolean(bd.isRcm)}
+            paid={isBillFullyPaid(Number(bd.billValue), Number(bd.balanceRemaining))}
+            quantity={Number(bd.total) || 0}
+            billValue={Number(bd.billValue) || 0}
+            amountPaid={Number(bd.amountPaid) || 0}
+            balanceRemaining={Number(bd.balanceRemaining) || 0}
+            items={((bd.items as Record<string, unknown>[]) || []).map((item, index) => ({
+              id: `${String(item.productId || 'item')}-${index}`,
+              name: String(item.productName || 'Item'),
+              quantity: Number(item.quantity) || 0,
+              costPrice: Number(item.costPrice) || 0,
+              withGst: Boolean(item.withGst),
+            }))}
+            onBack={() => {
+              setSelectedBatchId(null);
+              setBatchDetail(null);
+              if (supplierBatches.length <= 1) setSelectedSupplierId(null);
+            }}
+            actions={
+              <>
                 {bd.isRcm && bd.invoiceNumber ? (
                   <button
                     type="button"
@@ -1134,16 +1142,11 @@ export function PurchasesView({
                       const w = openPrintWindow('Self invoice…');
                       if (w) printBillInWindow(w, html, String(bd.invoiceNumber));
                     }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 rounded-lg"
                   >
                     <Receipt size={16} /> Print self invoice
                   </button>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={() => void printPurchaseBill(bd)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-bold text-brand bg-orange-50 hover:bg-orange-100 rounded-lg"
-                >
+                <button type="button" onClick={() => void printPurchaseBill(bd)}>
                   <Printer size={16} /> Print purchase bill
                 </button>
                 {canEdit && (
@@ -1168,7 +1171,6 @@ export function PurchasesView({
                         items,
                       });
                     }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 rounded-lg"
                   >
                     <Undo2 size={16} /> Return
                   </button>
@@ -1191,118 +1193,55 @@ export function PurchasesView({
                         notes: '',
                       });
                     }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-bold text-emerald-600 bg-emerald-50 hover:bg-emerald-100 rounded-lg"
                   >
                     <IndianRupee size={16} /> Record Payment
                   </button>
                 )}
-              </div>
-              <div className="text-right">
-                <span className="text-sm text-gray-600">
-                  <strong>{bd.total as number}</strong> items
-                </span>
-                <span className="text-sm font-bold text-brand ml-2">
-                  Bill: ₹{Number(bd.billValue).toLocaleString('en-IN')}
-                </span>
-                {Number(bd.amountPaid) > 0 && (
-                  <span className="text-sm text-emerald-600 font-medium ml-2">
-                    Paid: ₹{Number(bd.amountPaid).toLocaleString('en-IN')}
-                  </span>
-                )}
-                {Number(bd.balanceRemaining) > 0 && (
-                  <span className="text-sm text-rose-500 font-medium ml-2">
-                    Due: ₹{Number(bd.balanceRemaining).toLocaleString('en-IN')}
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="divide-y divide-gray-100">
-              <div className="px-6 py-3 text-xs font-bold text-gray-400 uppercase">Products</div>
-              {((bd.items as Record<string, unknown>[]) || []).map((item, i) => (
-                <div key={i} className="px-6 py-3 flex items-center justify-between">
-                  <div>
-                    <p className="font-medium">{item.productName as string}</p>
-                    <p className="text-xs text-gray-500">
-                      {item.quantity as number} units • ₹{Number(item.costPrice).toLocaleString('en-IN')}/unit
-                      {item.withGst ? ' +GST' : ''}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+              </>
+            }
+          />
           {returnTarget && (
-            <AppModal title={`Return — ${returnTarget.title}`} onClose={() => setReturnTarget(null)} size="md">
-              <div className="space-y-3">
-                {returnTarget.items.map((it, idx) => (
-                  <div key={it.productId} className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-medium truncate">{it.name}</p>
-                      <p className="text-xs text-gray-500">Purchased {it.maxQty}</p>
-                    </div>
-                    <input
-                      type="number"
-                      min={0}
-                      max={it.maxQty}
-                      value={it.qty || ''}
-                      onChange={e => {
-                        const n = Math.min(it.maxQty, Math.max(0, parseInt(e.target.value, 10) || 0));
-                        setReturnTarget(prev =>
-                          prev
-                            ? { ...prev, items: prev.items.map((row, i) => (i === idx ? { ...row, qty: n } : row)) }
-                            : prev,
-                        );
-                      }}
-                      className="w-24 px-2 py-2 border border-gray-200 rounded-lg text-sm text-center"
-                      aria-label={`Return qty for ${it.name}`}
-                    />
-                  </div>
-                ))}
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setReturnTarget(null)}
-                    className="flex-1 py-2.5 border border-gray-200 rounded-xl font-medium"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    disabled={returnBusy}
-                    onClick={async () => {
-                      const items = returnTarget.items
-                        .filter(it => it.qty >= 1)
-                        .map(it => ({ productId: it.productId, quantity: it.qty }));
-                      if (!items.length) {
-                        toast('Enter a return quantity of at least 1', 'error');
-                        return;
+            <PurchaseReturnDialog
+              title={returnTarget.title}
+              items={returnTarget.items}
+              saving={returnBusy}
+              onClose={() => setReturnTarget(null)}
+              onQuantity={(index, quantity) =>
+                setReturnTarget(previous =>
+                  previous
+                    ? {
+                        ...previous,
+                        items: previous.items.map((item, i) => (i === index ? { ...item, qty: quantity } : item)),
                       }
-                      setReturnBusy(true);
-                      try {
-                        await fetchApi(`/purchases/batch/${encodeURIComponent(returnTarget.batchId)}/return`, {
-                          method: 'POST',
-                          body: JSON.stringify({ items }),
-                        });
-                        toast('Return saved', 'success');
-                        setReturnTarget(null);
-                        load();
-                        if (selectedBatchId) {
-                          const d = await fetchApi(`/purchases/batch/${selectedBatchId}`);
-                          setBatchDetail(d as Record<string, unknown>);
-                        }
-                      } catch (err) {
-                        toast((err as Error).message, 'error');
-                      } finally {
-                        setReturnBusy(false);
-                      }
-                    }}
-                    className="flex-1 py-2.5 bg-amber-600 text-white rounded-xl font-bold disabled:opacity-60"
-                  >
-                    {returnBusy ? 'Saving…' : 'Save return'}
-                  </button>
-                </div>
-              </div>
-            </AppModal>
+                    : previous,
+                )
+              }
+              onSave={async () => {
+                if (returnBusy) return;
+                const items = returnTarget.items
+                  .filter(it => it.qty >= 1)
+                  .map(it => ({ productId: it.productId, quantity: it.qty }));
+                if (!items.length) {
+                  toast('Enter a return quantity of at least 1', 'error');
+                  return;
+                }
+                setReturnBusy(true);
+                try {
+                  await fetchApi(`/purchases/batch/${encodeURIComponent(returnTarget.batchId)}/return`, {
+                    method: 'POST',
+                    body: JSON.stringify({ items }),
+                  });
+                  toast('Return saved', 'success');
+                  setReturnTarget(null);
+                  load();
+                  setBatchReload(value => value + 1);
+                } catch (err) {
+                  toast((err as Error).message, 'error');
+                } finally {
+                  setReturnBusy(false);
+                }
+              }}
+            />
           )}
           {paymentModal && (
             <RecordEditorDialog
