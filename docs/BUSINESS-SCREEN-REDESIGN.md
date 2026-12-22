@@ -208,3 +208,13 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - Saving/deleting disables fields, dismissal and conflicting actions. Delete and product-remove confirmations use managed AppModal frames above the editor. Deletion stays pending in its confirmation and failures allow retry; removal copy clarifies inventory changes occur when saving.
 - Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and three pre-existing distribution controller warnings. Browser/build/native suites not repeated per prior user direction; no real stock/financial/delete writes executed. Interactive responsive layouts, nested dialog focus, GST toggles and save/delete error/retry remain to verify.
 - Next: distribution creation, split-bill/compliance dialogs, native supplier/history and distribution presentation, reports/operations. Overall redesign remains incomplete.
+
+
+## Distribution document dialogs checkpoint
+
+- Baseline #548 (`e767441f`); branch `codex/distribution-document-dialogs`.
+- GST split uses the shared platform AppModal with persistent Save/Close actions. The slider has an associated label and announced GST/non-GST unit values; document preview panels stack on narrow screens. Pending state covers amount-change confirmation through save/refresh, disabling edits, print/share and dismissal during that period.
+- Existing split preview arithmetic, saved GST flags, applyBilling payload, fresh print-document requests and WhatsApp callbacks remain. No tax rules or document generation changed.
+- E-Way Bill export uses a platform dialog, associated field labels, required-field form validation and fixed download/cancel actions. Pending export disables fields/dismissal/repeat submission. Unsuccessful HTTP responses are surfaced instead of downloaded as JSON. Existing transport/ship-to fields, normalization, lookup callback, tenant/auth headers, endpoint and download filename remain.
+- Validation: TypeScript, Prettier and whitespace checks passed; scoped ESLint has no errors and three pre-existing distribution controller warnings. Browser/build/native suites not repeated per prior user direction. No actual financial/compliance writes, exports, printing or sharing executed; interactive confirmation, error/retry, keyboard/touch and native download flows remain pending.
+- Next: distribution creation, native supplier/history and distribution presentation, reporting/operations. Overall redesign and production verification remain incomplete.
