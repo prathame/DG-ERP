@@ -259,6 +259,7 @@ export function DistributionView({
   const [splitBillModal, setSplitBillModal] = useState<{ bill: import('../../api').DistributionBillData } | null>(null);
   const [splitGstQty, setSplitGstQty] = useState(0);
   const [splitSaving, setSplitSaving] = useState(false);
+  const [eWayExporting, setEWayExporting] = useState(false);
   const [selectedVendorId, setSelectedVendorId] = useState<string | null>(vendorId ?? null);
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [selectedBatchProductId, setSelectedBatchProductId] = useState<string | null>(null);
@@ -2885,14 +2886,67 @@ export function DistributionView({
             };
 
             return (
-              <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-                <div className="absolute inset-0 bg-black/40" onClick={() => setSplitBillModal(null)} />
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="relative bg-white w-full max-w-lg rounded-2xl shadow-xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
-                >
-                  <h3 className="text-lg font-bold mb-1">Adjust GST split</h3>
+              <AppModal
+                title="Adjust GST split"
+                size="lg"
+                className="distribution-split-dialog"
+                closeDisabled={splitSaving}
+                onClose={() => {
+                  if (!splitSaving) setSplitBillModal(null);
+                }}
+                footer={
+                  <div className="business-actions record-editor-actions">
+                    <button type="button" disabled={splitSaving} onClick={() => setSplitBillModal(null)}>
+                      Close
+                    </button>
+                    <button
+                      type="button"
+                      disabled={splitSaving || totalQty === 0}
+                      onClick={async () => {
+                        if (splitSaving || totalQty === 0) return;
+                        setSplitSaving(true);
+                        try {
+                          if (
+                            hasUnsavedChanges &&
+                            !(await confirm({
+                              title: 'Change Amount',
+                              message: `Amount was already saved as ₹${savedTotal!.toLocaleString('en-IN')}. Change to ₹${combinedBillTotal.toLocaleString('en-IN')}?`,
+                              confirmLabel: 'Change',
+                              variant: 'warning',
+                            }))
+                          )
+                            return;
+                          await api.distribution.applyBilling({
+                            batchId: splitBillModal.bill.batchId ?? selectedBatchId!,
+                            gstUnits: gstQty,
+                            nonGstUnits: nonGstQty,
+                            gstRate,
+                          });
+                          const batchIdForSplit = splitBillModal.bill.batchId ?? selectedBatchId!;
+                          const updated = await api.distribution.getBill({
+                            batchId: batchIdForSplit,
+                            vendorId: selectedVendorId!,
+                          });
+                          setSplitBillModal({ bill: updated });
+                          load();
+                          toast(
+                            `Amount saved — collect ₹${combinedBillTotal.toLocaleString('en-IN')} from vendor`,
+                            'success',
+                          );
+                        } catch (err) {
+                          toast((err as Error).message, 'error');
+                        } finally {
+                          setSplitSaving(false);
+                        }
+                      }}
+                      className="business-primary"
+                    >
+                      {splitSaving ? 'Saving...' : `Save Amount — ₹${combinedBillTotal.toLocaleString('en-IN')}`}
+                    </button>
+                  </div>
+                }
+              >
+                <fieldset disabled={splitSaving} className="document-editor-fields">
                   <p className="text-sm text-gray-500 mb-2">
                     Prefer setting GST per line when creating a sale. Use this to rebalance an existing delivery: how
                     many units go on the Tax Invoice vs Bill of Supply. One payment outstanding applies to the whole
@@ -2937,9 +2991,16 @@ export function DistributionView({
                       </p>
                     )}
                     <div className="border-t border-gray-200 pt-3 mt-3">
-                      <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Units on GST bill</label>
+                      <label
+                        htmlFor={`${editFormId}-split-units`}
+                        className="text-xs font-bold text-gray-400 uppercase block mb-1"
+                      >
+                        Units on GST bill
+                      </label>
                       <input
+                        id={`${editFormId}-split-units`}
                         type="range"
+                        aria-valuetext={`${gstQty} GST units, ${nonGstQty} non-GST units`}
                         min={0}
                         max={totalQty}
                         value={gstQty}
@@ -2956,7 +3017,7 @@ export function DistributionView({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 mb-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
                     <div
                       className={cn(
                         'p-4 rounded-xl border-2',
@@ -2995,49 +3056,7 @@ export function DistributionView({
                     <strong>Total to collect</strong> = non-GST units at product price + GST units with {gstRate}% tax
                     included.
                   </p>
-                  <button
-                    type="button"
-                    disabled={splitSaving || totalQty === 0}
-                    onClick={async () => {
-                      if (
-                        hasUnsavedChanges &&
-                        !(await confirm({
-                          title: 'Change Amount',
-                          message: `Amount was already saved as ₹${savedTotal!.toLocaleString('en-IN')}. Change to ₹${combinedBillTotal.toLocaleString('en-IN')}?`,
-                          confirmLabel: 'Change',
-                          variant: 'warning',
-                        }))
-                      )
-                        return;
-                      setSplitSaving(true);
-                      try {
-                        await api.distribution.applyBilling({
-                          batchId: splitBillModal.bill.batchId ?? selectedBatchId!,
-                          gstUnits: gstQty,
-                          nonGstUnits: nonGstQty,
-                          gstRate,
-                        });
-                        const batchIdForSplit = splitBillModal.bill.batchId ?? selectedBatchId!;
-                        const updated = await api.distribution.getBill({
-                          batchId: batchIdForSplit,
-                          vendorId: selectedVendorId!,
-                        });
-                        setSplitBillModal({ bill: updated });
-                        load();
-                        toast(
-                          `Amount saved — collect ₹${combinedBillTotal.toLocaleString('en-IN')} from vendor`,
-                          'success',
-                        );
-                      } catch (err) {
-                        toast((err as Error).message, 'error');
-                      } finally {
-                        setSplitSaving(false);
-                      }
-                    }}
-                    className="w-full py-3 mb-3 bg-brand text-white rounded-xl font-bold text-sm hover:bg-[#e06f1f] disabled:opacity-60"
-                  >
-                    {splitSaving ? 'Saving...' : `Save Amount — ₹${combinedBillTotal.toLocaleString('en-IN')}`}
-                  </button>
+
                   {hasUnsavedChanges && (
                     <p className="text-xs text-amber-700 mb-2">
                       Save Amount first so print uses saved GST flags (not the slider preview).
@@ -3165,15 +3184,8 @@ export function DistributionView({
                       WhatsApp both docs
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => setSplitBillModal(null)}
-                    className="w-full py-2 border border-gray-200 rounded-xl font-medium text-sm"
-                  >
-                    Cancel
-                  </button>
-                </motion.div>
-              </div>
+                </fieldset>
+              </AppModal>
             );
           })()}
       </AnimatePresence>
@@ -3712,35 +3724,103 @@ export function DistributionView({
         />
       )}
 
-      {/* E-Way Bill Modal */}
       {eWayBillModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setEWayBillModal(null)} />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="relative bg-white w-full max-w-md rounded-2xl shadow-xl p-6"
+        <AppModal
+          title="Export E-Way Bill JSON"
+          subtitle="Add transport details for the download."
+          size="lg"
+          className="record-editor"
+          closeDisabled={eWayExporting}
+          onClose={() => {
+            if (!eWayExporting) setEWayBillModal(null);
+          }}
+          footer={
+            <div className="business-actions record-editor-actions">
+              <button type="button" disabled={eWayExporting} onClick={() => setEWayBillModal(null)}>
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form={`${editFormId}-eway`}
+                className="business-primary"
+                disabled={eWayExporting || !eWayForm.vehicleNo || !eWayForm.distance}
+              >
+                {eWayExporting ? 'Preparing download…' : 'Download JSON'}
+              </button>
+            </div>
+          }
+        >
+          <p className="record-field-hint mb-4">
+            This downloads a JSON file; it does not submit an E-Way Bill. Upload the file through the GST E-Way Bill
+            portal.
+          </p>
+          <form
+            id={`${editFormId}-eway`}
+            onSubmit={event => {
+              event.preventDefault();
+              if (eWayExporting) return;
+              setEWayExporting(true);
+              const shipQ = eWayForm.shipToGstin ? `&shipToGstin=${encodeURIComponent(eWayForm.shipToGstin)}` : '';
+              fetch(
+                `/api/distribution/ewaybill?batchId=${eWayBillModal}&vehicleNo=${encodeURIComponent(eWayForm.vehicleNo)}&transportMode=${eWayForm.transportMode}&distance=${eWayForm.distance}&transporterName=${encodeURIComponent(eWayForm.transporterName)}&transporterId=${encodeURIComponent(eWayForm.transporterId)}${shipQ}`,
+                {
+                  headers: {
+                    Authorization: `Bearer ${session.getToken()}`,
+                    'X-Tenant-ID': session.getTenantId() || '',
+                  },
+                },
+              )
+                .then(async response => {
+                  const data = await response.json();
+                  if (!response.ok) throw new Error(data.error || 'Unable to export E-Way Bill');
+                  return data;
+                })
+                .then(data => {
+                  if (data.error) {
+                    toast(data.error, 'error');
+                    return;
+                  }
+                  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `E-Way-Bill-${eWayBillModal}.json`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  setEWayBillModal(null);
+                  toast('E-Way Bill JSON downloaded', 'success');
+                })
+                .catch(err => toast(err.message, 'error'))
+                .finally(() => setEWayExporting(false));
+            }}
           >
-            <h3 className="text-lg font-bold mb-1">Generate E-Way Bill</h3>
-            <p className="text-sm text-gray-500 mb-2">Fill transport details to generate E-Way Bill JSON.</p>
-            <p className="text-[10px] text-gray-400 mb-4">
-              Upload at ewaybillgst.gov.in → Login → E-Waybill → Generate Bulk → Upload JSON
-            </p>
-            <div className="space-y-3">
+            <fieldset disabled={eWayExporting} className="document-editor-fields space-y-4">
               <div>
-                <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Vehicle Number *</label>
+                <label
+                  htmlFor={`${editFormId}-eway-vehicleNo`}
+                  className="text-xs font-bold text-gray-400 uppercase block mb-1"
+                >
+                  Vehicle Number *
+                </label>
                 <input
                   required
+                  id={`${editFormId}-eway-vehicleNo`}
                   value={eWayForm.vehicleNo}
                   onChange={e => setEWayForm({ ...eWayForm, vehicleNo: e.target.value.toUpperCase() })}
                   className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm font-mono"
                   placeholder="GJ 03 XX 1234"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="record-editor-grid">
                 <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Transport Mode</label>
+                  <label
+                    htmlFor={`${editFormId}-eway-transportMode`}
+                    className="text-xs font-bold text-gray-400 uppercase block mb-1"
+                  >
+                    Transport Mode
+                  </label>
                   <select
+                    id={`${editFormId}-eway-transportMode`}
                     value={eWayForm.transportMode}
                     onChange={e => setEWayForm({ ...eWayForm, transportMode: e.target.value })}
                     className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
@@ -3753,7 +3833,12 @@ export function DistributionView({
                 </div>
                 <div>
                   <div className="flex items-center justify-between gap-1 mb-1">
-                    <label className="text-xs font-bold text-gray-400 uppercase">Distance (km) *</label>
+                    <label
+                      htmlFor={`${editFormId}-eway-distance`}
+                      className="text-xs font-bold text-gray-400 uppercase"
+                    >
+                      Distance (km) *
+                    </label>
                     <button
                       type="button"
                       onClick={() => {
@@ -3775,6 +3860,7 @@ export function DistributionView({
                     type="text"
                     inputMode="numeric"
                     required
+                    id={`${editFormId}-eway-distance`}
                     value={eWayForm.distance}
                     onChange={e => setEWayForm({ ...eWayForm, distance: e.target.value.replace(/[^0-9]/g, '') })}
                     className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
@@ -3783,8 +3869,14 @@ export function DistributionView({
                 </div>
               </div>
               <div>
-                <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Transporter Name</label>
+                <label
+                  htmlFor={`${editFormId}-eway-transporterName`}
+                  className="text-xs font-bold text-gray-400 uppercase block mb-1"
+                >
+                  Transporter Name
+                </label>
                 <input
+                  id={`${editFormId}-eway-transporterName`}
                   value={eWayForm.transporterName}
                   onChange={e => setEWayForm({ ...eWayForm, transporterName: e.target.value })}
                   className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
@@ -3792,8 +3884,14 @@ export function DistributionView({
                 />
               </div>
               <div>
-                <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Transporter GSTIN / ID</label>
+                <label
+                  htmlFor={`${editFormId}-eway-transporterId`}
+                  className="text-xs font-bold text-gray-400 uppercase block mb-1"
+                >
+                  Transporter GSTIN / ID
+                </label>
                 <input
+                  id={`${editFormId}-eway-transporterId`}
                   value={eWayForm.transporterId}
                   onChange={e => setEWayForm({ ...eWayForm, transporterId: e.target.value.toUpperCase() })}
                   className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm font-mono"
@@ -3802,8 +3900,14 @@ export function DistributionView({
               </div>
               {eWayShipTos.some(s => s.gstin) && (
                 <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Ship-To GSTIN</label>
+                  <label
+                    htmlFor={`${editFormId}-eway-shipToGstin`}
+                    className="text-xs font-bold text-gray-400 uppercase block mb-1"
+                  >
+                    Ship-To GSTIN
+                  </label>
                   <select
+                    id={`${editFormId}-eway-shipToGstin`}
                     value={eWayForm.shipToGstin}
                     onChange={e => setEWayForm({ ...eWayForm, shipToGstin: e.target.value })}
                     className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
@@ -3820,56 +3924,9 @@ export function DistributionView({
                   </select>
                 </div>
               )}
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEWayBillModal(null)}
-                  className="flex-1 py-2.5 border border-gray-200 rounded-xl font-medium text-sm"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={!eWayForm.vehicleNo || !eWayForm.distance}
-                  onClick={() => {
-                    const shipQ = eWayForm.shipToGstin
-                      ? `&shipToGstin=${encodeURIComponent(eWayForm.shipToGstin)}`
-                      : '';
-                    fetch(
-                      `/api/distribution/ewaybill?batchId=${eWayBillModal}&vehicleNo=${encodeURIComponent(eWayForm.vehicleNo)}&transportMode=${eWayForm.transportMode}&distance=${eWayForm.distance}&transporterName=${encodeURIComponent(eWayForm.transporterName)}&transporterId=${encodeURIComponent(eWayForm.transporterId)}${shipQ}`,
-                      {
-                        headers: {
-                          Authorization: `Bearer ${session.getToken()}`,
-                          'X-Tenant-ID': session.getTenantId() || '',
-                        },
-                      },
-                    )
-                      .then(r => r.json())
-                      .then(data => {
-                        if (data.error) {
-                          toast(data.error, 'error');
-                          return;
-                        }
-                        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = `E-Way-Bill-${eWayBillModal}.json`;
-                        a.click();
-                        URL.revokeObjectURL(url);
-                        setEWayBillModal(null);
-                        toast('E-Way Bill JSON downloaded', 'success');
-                      })
-                      .catch(err => toast(err.message, 'error'));
-                  }}
-                  className="flex-1 py-2.5 bg-teal-600 text-white rounded-xl font-bold text-sm disabled:opacity-60"
-                >
-                  Download E-Way Bill
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        </div>
+            </fieldset>
+          </form>
+        </AppModal>
       )}
       {ConfirmRenderer}
     </motion.div>
