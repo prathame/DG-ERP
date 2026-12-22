@@ -1,3 +1,7 @@
+import { AppModal } from '../../components/ui/AppModal';
+import { WebDocumentEditor } from '../../../apps/web/features/billing/WebDocumentEditor';
+import { DesktopDocumentEditor } from '../../../apps/desktop/src/features/billing/DesktopDocumentEditor';
+import { MobileDocumentEditor } from '../../../apps/mobile/src/features/billing/MobileDocumentEditor';
 import { RecordEditorDialog } from '../masters/components/RecordEditorDialog';
 import {
   WebVendorSummary,
@@ -5,8 +9,8 @@ import {
   WebProductBarcodes,
 } from '../../../apps/web/features/distribution/WebDistributionDetails';
 import { WebDistributionPanel } from '../../../apps/web/features/distribution/WebDistributionPanel';
-import { isElectronAppShell } from '../../lib/mobileAppShell';
-import React, { useState, useEffect, useRef } from 'react';
+import { isElectronAppShell, isMobileAppShell } from '../../lib/mobileAppShell';
+import React, { useState, useEffect, useRef, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -219,6 +223,13 @@ export function DistributionView({
   /** Service keeps modal/panel UX; all other business types use in-place replace navigation. */
   const isServiceBiz = businessType === 'service';
   const desktopGlass = isDesktopGlassUi(businessType);
+  const editFormId = useId();
+  const mobileEdit = isMobileAppShell();
+  const DistributionEditor = mobileEdit
+    ? MobileDocumentEditor
+    : isElectronAppShell()
+      ? DesktopDocumentEditor
+      : WebDocumentEditor;
   const DistributionPanel = isElectronAppShell() ? DesktopDistributionPanel : WebDistributionPanel;
   const VendorSummary = isElectronAppShell() ? DesktopVendorSummaryGlass : WebVendorSummary;
   const BatchDetail = isElectronAppShell() ? DesktopBatchDetailGlass : WebBatchDetail;
@@ -655,7 +666,7 @@ export function DistributionView({
 
   const confirmDeleteBatch = (batchId: string) => setDeleteBatchConfirm(batchId);
   const handleDeleteBatch = async (batchId: string) => {
-    setDeleteBatchConfirm(null);
+    if (deleteSubmitting || editSubmitting) return;
     setDeleteSubmitting(true);
     try {
       await api.distribution.deleteBatch(batchId);
@@ -663,6 +674,7 @@ export function DistributionView({
       setSelectedBatchId(null);
       setSelectedBatchProductId(null);
       load();
+      setDeleteBatchConfirm(null);
       toast('Distribution deleted', 'success');
     } catch (err) {
       toast((err as Error).message, 'error');
@@ -3166,450 +3178,489 @@ export function DistributionView({
           })()}
       </AnimatePresence>
 
-      {/* Edit Distribution Batch Modal — same columns as Record Sale / create */}
-      <AnimatePresence>
-        {editBatchModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/40" onClick={() => setEditBatchModal(null)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="relative bg-white w-full max-w-[calc(100vw-2rem)] rounded-2xl shadow-xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
-            >
-              <h3 className="text-lg font-bold mb-1">Edit Distribution</h3>
-              <p className="text-sm text-gray-500 mb-4">
-                {editBatchModal.vendorName} — set price and GST per line. Mixed GST / non-GST keeps Tax Invoice + Bill
-                of Supply.
-              </p>
-              <div className="grid grid-cols-2 gap-4 mb-4">
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase">Customer / Vendor</label>
-                  <input
-                    type="text"
-                    value={editBatchModal.vendorName}
-                    readOnly
-                    className="w-full mt-1 px-4 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-700"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase">Date</label>
-                  <input
-                    type="date"
-                    value={editDate}
-                    onChange={e => setEditDate(e.target.value)}
-                    className="w-full mt-1 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                  />
-                </div>
-              </div>
-              <div className="border border-gray-200 rounded-xl overflow-hidden overflow-x-auto mb-4">
-                <table className="w-full text-left table-fixed min-w-[960px]">
-                  <thead>
-                    <tr className="text-xs font-bold text-gray-400 uppercase bg-gray-50 border-b border-gray-200">
-                      <th className="px-2 py-3 w-[4%]">#</th>
-                      <th className="px-2 py-3 w-[44%]">Product</th>
-                      <th className="px-2 py-3 w-24">Qty</th>
-                      <th className="px-2 py-3 w-32">Price (₹)</th>
-                      <th className="px-2 py-3 w-20">Disc%</th>
-                      <th className="px-2 py-3 w-16 text-center">
-                        <div className="flex flex-col items-center gap-1">
-                          <span>GST</span>
-                          <input
-                            ref={editHeaderGstRef}
-                            type="checkbox"
-                            checked={editAllGst}
-                            onChange={e => {
-                              const on = e.target.checked;
-                              setEditRows(prev =>
-                                prev.map(r => {
-                                  const p = products.find(x => x.id === r.productId);
-                                  const rate = r.gstRate || p?.gstRate || defaultGstRate;
-                                  const includes = r.priceIncludesGst || !!p?.priceIncludesGst;
-                                  const current = parseFloat(String(r.customPrice)) || Number(p?.price) || 0;
-                                  const nextPrice = adjustUnitPriceForGstToggle(current, {
-                                    prevWithGst: r.withGst,
-                                    nextWithGst: on,
-                                    priceIncludesGst: includes,
-                                    gstRate: rate,
-                                  });
-                                  return {
-                                    ...r,
-                                    withGst: on,
-                                    customPrice: r.productId || r.customPrice ? String(nextPrice || '') : r.customPrice,
-                                  };
-                                }),
-                              );
-                            }}
-                            className="rounded text-brand"
-                            title={editAllGst ? 'All GST — uncheck for all non-GST' : 'Check for all GST'}
-                            aria-label="All GST / All non-GST"
-                          />
-                        </div>
-                      </th>
-                      <th className="px-2 py-3 w-36 text-right">Billed (₹)</th>
-                      <th className="px-2 py-3 w-8"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {editRows.map((row, idx) => {
-                      const p = products.find(pr => pr.id === row.productId);
-                      const m = editRowMoney(row);
-                      return (
-                        <tr key={row.isNew ? `new-${idx}` : row.productId} className="hover:bg-gray-50">
-                          <td className="px-3 py-2 text-xs text-gray-400">{idx + 1}</td>
-                          <td className="px-3 py-2 text-sm font-medium w-[44%] min-w-0">
-                            {row.isNew ? (
-                              <select
-                                value={row.productId}
-                                onChange={e => {
-                                  const sel = products.find(pr => pr.id === e.target.value);
-                                  const rate = sel?.gstRate ?? defaultGstRate;
-                                  const includes = !!sel?.priceIncludesGst;
-                                  const shown = sel
-                                    ? displayUnitPriceForGst(sel.price, {
-                                        withGst: row.withGst,
-                                        priceIncludesGst: includes,
-                                        gstRate: rate,
-                                      })
-                                    : 0;
-                                  setEditRows(
-                                    editRows.map((r, i) =>
-                                      i === idx
-                                        ? {
-                                            ...r,
-                                            productId: e.target.value,
-                                            productName: sel?.name || '',
-                                            availableStock: sel?.stock ?? 0,
+      {editBatchModal && (
+        <AppModal
+          title="Edit distribution"
+          subtitle={`${editBatchModal.vendorName} · Mixed GST and non-GST lines retain separate Tax Invoice and Bill of Supply documents.`}
+          size="2xl"
+          className="distribution-editor-dialog"
+          closeDisabled={editSubmitting || deleteSubmitting}
+          onClose={() => {
+            if (!editSubmitting && !deleteSubmitting) setEditBatchModal(null);
+          }}
+          footer={
+            <div className="business-actions record-editor-actions">
+              {editBatchModal.canDelete && (
+                <button
+                  type="button"
+                  disabled={deleteSubmitting || editSubmitting}
+                  onClick={() => confirmDeleteBatch(editBatchModal.batchId)}
+                  className="record-danger"
+                >
+                  {deleteSubmitting ? 'Deleting...' : 'Delete'}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={editSubmitting || deleteSubmitting}
+                onClick={() => {
+                  if (!editSubmitting && !deleteSubmitting) setEditBatchModal(null);
+                }}
+                className="flex-1 py-2.5 border border-gray-200 rounded-xl font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={editSubmitting || deleteSubmitting}
+                onClick={async () => {
+                  if (editSubmitting || deleteSubmitting) return;
+                  setEditSubmitting(true);
+                  try {
+                    const result = await api.distribution.updateBatch(editBatchModal.batchId, {
+                      distributionDate: editDate,
+                      gstRate: defaultGstRate,
+                      items: editRows
+                        .filter(r => r.productId && !(r.isNew && r.quantity === 0))
+                        .map(r => ({
+                          productId: r.productId,
+                          quantity: r.quantity,
+                          discountPercent: r.discount,
+                          withGst: r.withGst,
+                          ...(r.customPrice !== '' && r.customPrice != null
+                            ? { customPrice: parseFloat(r.customPrice) }
+                            : {}),
+                        })),
+                    });
+                    setEditBatchModal(null);
+                    if ((result as { deleted?: boolean }).deleted) {
+                      setSelectedBatchId(null);
+                      setSelectedBatchProductId(null);
+                    }
+                    load();
+                    toast('Distribution updated', 'success');
+                  } catch (err) {
+                    toast((err as Error).message, 'error');
+                  } finally {
+                    setEditSubmitting(false);
+                  }
+                }}
+                className="business-primary"
+              >
+                {editSubmitting ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          }
+        >
+          <fieldset disabled={editSubmitting || deleteSubmitting} className="document-editor-fields">
+            <DistributionEditor
+              details={
+                <>
+                  <h3 className="business-eyebrow">Party and date</h3>
+                  <div className="record-editor-grid">
+                    <div>
+                      <label htmlFor={`${editFormId}-party`} className="text-xs font-bold text-gray-400 uppercase">
+                        Customer / Vendor
+                      </label>
+                      <input
+                        id={`${editFormId}-party`}
+                        type="text"
+                        value={editBatchModal.vendorName}
+                        readOnly
+                        className="w-full mt-1 px-4 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-700"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={`${editFormId}-date`} className="text-xs font-bold text-gray-400 uppercase">
+                        Date
+                      </label>
+                      <input
+                        id={`${editFormId}-date`}
+                        type="date"
+                        value={editDate}
+                        onChange={e => setEditDate(e.target.value)}
+                        className="w-full mt-1 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
+                      />
+                    </div>
+                  </div>
+                </>
+              }
+              items={
+                <>
+                  <h3 className="business-eyebrow">Products and pricing</h3>
+                  <label className="distribution-edit-gst">
+                    <span>Apply GST to all lines</span>
+                    <input
+                      ref={editHeaderGstRef}
+                      type="checkbox"
+                      checked={editAllGst}
+                      onChange={e => {
+                        const on = e.target.checked;
+                        setEditRows(prev =>
+                          prev.map(r => {
+                            const p = products.find(x => x.id === r.productId);
+                            const rate = r.gstRate || p?.gstRate || defaultGstRate;
+                            const includes = r.priceIncludesGst || !!p?.priceIncludesGst;
+                            const current = parseFloat(String(r.customPrice)) || Number(p?.price) || 0;
+                            const nextPrice = adjustUnitPriceForGstToggle(current, {
+                              prevWithGst: r.withGst,
+                              nextWithGst: on,
+                              priceIncludesGst: includes,
+                              gstRate: rate,
+                            });
+                            return {
+                              ...r,
+                              withGst: on,
+                              customPrice: r.productId || r.customPrice ? String(nextPrice || '') : r.customPrice,
+                            };
+                          }),
+                        );
+                      }}
+                      className="rounded text-brand"
+                      title={editAllGst ? 'All GST — uncheck for all non-GST' : 'Check for all GST'}
+                      aria-label="All GST / All non-GST"
+                    />
+                  </label>
+                  <div
+                    role="region"
+                    aria-label="Distribution product entry"
+                    tabIndex={0}
+                    className={
+                      mobileEdit ? 'distribution-edit-lines distribution-edit-cards' : 'distribution-edit-lines'
+                    }
+                  >
+                    <table className="distribution-edit-table">
+                      <thead>
+                        <tr className="text-xs font-bold text-gray-400 uppercase bg-gray-50 border-b border-gray-200">
+                          <th className="px-2 py-3 w-[4%]">#</th>
+                          <th className="px-2 py-3 w-[44%]">Product</th>
+                          <th className="px-2 py-3 w-24">Qty</th>
+                          <th className="px-2 py-3 w-32">Price (₹)</th>
+                          <th className="px-2 py-3 w-20">Disc%</th>
+                          <th className="px-2 py-3 w-16 text-center">GST</th>
+                          <th className="px-2 py-3 w-36 text-right">Billed (₹)</th>
+                          <th className="px-2 py-3 w-8"></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {editRows.map((row, idx) => {
+                          const p = products.find(pr => pr.id === row.productId);
+                          const m = editRowMoney(row);
+                          return (
+                            <tr key={row.isNew ? `new-${idx}` : row.productId} className="hover:bg-gray-50">
+                              <td data-label="Line" className="px-3 py-2 text-xs text-gray-400">
+                                {idx + 1}
+                              </td>
+                              <td data-label="Product" className="px-3 py-2 text-sm font-medium w-[44%] min-w-0">
+                                {row.isNew ? (
+                                  <select
+                                    aria-label={`Product for line ${idx + 1}`}
+                                    value={row.productId}
+                                    onChange={e => {
+                                      const sel = products.find(pr => pr.id === e.target.value);
+                                      const rate = sel?.gstRate ?? defaultGstRate;
+                                      const includes = !!sel?.priceIncludesGst;
+                                      const shown = sel
+                                        ? displayUnitPriceForGst(sel.price, {
+                                            withGst: row.withGst,
                                             priceIncludesGst: includes,
                                             gstRate: rate,
-                                            customPrice: shown ? String(shown) : '',
-                                          }
-                                        : r,
-                                    ),
-                                  );
-                                }}
-                                className="w-full px-2 py-1.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand"
-                              >
-                                <option value="">Select product...</option>
-                                {products
-                                  .filter(
-                                    pr =>
-                                      (pr.stock ?? 0) > 0 &&
-                                      !editRows.some((r, ri) => ri !== idx && r.productId === pr.id),
-                                  )
-                                  .map(pr => (
-                                    <option key={pr.id} value={pr.id}>
-                                      {pr.name} — ₹{pr.price.toLocaleString('en-IN')} ({pr.stock} avl)
-                                    </option>
-                                  ))}
-                              </select>
-                            ) : (
-                              row.productName
-                            )}
-                          </td>
-                          <td className="px-2 py-2">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              pattern="[0-9]*"
-                              value={row.quantity || ''}
-                              onChange={e => {
-                                const v = e.target.value.replace(/[^0-9]/g, '');
-                                updateEditRow(idx, 'quantity', v === '' ? 0 : parseInt(v, 10));
-                              }}
-                              className="w-16 min-w-[64px] px-2 py-2 border border-gray-200 rounded-lg text-sm text-center focus:ring-2 focus:ring-brand"
-                            />
-                            {!row.isNew && row.minQuantity > 0 && (
-                              <p className="text-[10px] text-gray-400 mt-0.5">min {row.minQuantity}</p>
-                            )}
-                          </td>
-                          <td className="px-2 py-2">
-                            <div className="relative">
-                              <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-gray-400">₹</span>
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={row.customPrice}
-                                onChange={e => {
-                                  const v = e.target.value.replace(/[^0-9.]/g, '');
-                                  updateEditRow(idx, 'customPrice', v);
-                                }}
-                                placeholder={p ? String(p.price) : '—'}
-                                className="w-full pl-6 pr-2 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand"
-                              />
-                            </div>
-                          </td>
-                          <td className="px-2 py-2">
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              value={row.discount || ''}
-                              onChange={e => {
-                                const v = e.target.value.replace(/[^0-9.]/g, '');
-                                updateEditRow(idx, 'discount', v === '' ? 0 : parseFloat(v));
-                              }}
-                              placeholder="0"
-                              className="w-full px-2 py-2 border border-gray-200 rounded-lg text-sm text-center focus:ring-2 focus:ring-brand"
-                            />
-                          </td>
-                          <td className="px-2 py-2 text-center">
-                            <input
-                              type="checkbox"
-                              checked={row.withGst}
-                              onChange={e => {
-                                const next = e.target.checked;
-                                setEditRows(prev =>
-                                  prev.map((r, i) => {
-                                    if (i !== idx) return r;
-                                    const prod = products.find(x => x.id === r.productId);
-                                    const rate = r.gstRate || prod?.gstRate || defaultGstRate;
-                                    const includes = r.priceIncludesGst || !!prod?.priceIncludesGst;
-                                    const current = parseFloat(String(r.customPrice)) || Number(prod?.price) || 0;
-                                    const nextPrice = adjustUnitPriceForGstToggle(current, {
-                                      prevWithGst: r.withGst,
-                                      nextWithGst: next,
-                                      priceIncludesGst: includes,
-                                      gstRate: rate,
-                                    });
-                                    return {
-                                      ...r,
-                                      withGst: next,
-                                      customPrice: String(nextPrice),
-                                    };
-                                  }),
-                                );
-                              }}
-                              className="rounded text-brand"
-                              aria-label={`GST for row ${idx + 1}`}
-                            />
-                          </td>
-                          <td className="px-2 py-2 text-right font-bold whitespace-nowrap">
-                            {m.billed > 0 ? (
-                              <span>
-                                {row.withGst && (
-                                  <span className="text-[10px] text-gray-400 block">
-                                    ₹{m.net.toLocaleString('en-IN')} +GST
+                                          })
+                                        : 0;
+                                      setEditRows(
+                                        editRows.map((r, i) =>
+                                          i === idx
+                                            ? {
+                                                ...r,
+                                                productId: e.target.value,
+                                                productName: sel?.name || '',
+                                                availableStock: sel?.stock ?? 0,
+                                                priceIncludesGst: includes,
+                                                gstRate: rate,
+                                                customPrice: shown ? String(shown) : '',
+                                              }
+                                            : r,
+                                        ),
+                                      );
+                                    }}
+                                    className="w-full px-2 py-1.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand"
+                                  >
+                                    <option value="">Select product...</option>
+                                    {products
+                                      .filter(
+                                        pr =>
+                                          (pr.stock ?? 0) > 0 &&
+                                          !editRows.some((r, ri) => ri !== idx && r.productId === pr.id),
+                                      )
+                                      .map(pr => (
+                                        <option key={pr.id} value={pr.id}>
+                                          {pr.name} — ₹{pr.price.toLocaleString('en-IN')} ({pr.stock} avl)
+                                        </option>
+                                      ))}
+                                  </select>
+                                ) : (
+                                  row.productName
+                                )}
+                              </td>
+                              <td data-label="Quantity" className="px-2 py-2">
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  pattern="[0-9]*"
+                                  aria-label={`Quantity for line ${idx + 1}`}
+                                  value={row.quantity || ''}
+                                  onChange={e => {
+                                    const v = e.target.value.replace(/[^0-9]/g, '');
+                                    updateEditRow(idx, 'quantity', v === '' ? 0 : parseInt(v, 10));
+                                  }}
+                                  className="w-16 min-w-[64px] px-2 py-2 border border-gray-200 rounded-lg text-sm text-center focus:ring-2 focus:ring-brand"
+                                />
+                                {!row.isNew && row.minQuantity > 0 && (
+                                  <p className="text-[10px] text-gray-400 mt-0.5">min {row.minQuantity}</p>
+                                )}
+                              </td>
+                              <td data-label="Unit price (₹)" className="px-2 py-2">
+                                <div className="relative">
+                                  <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-gray-400">
+                                    ₹
                                   </span>
-                                )}
-                                {!row.withGst && row.priceIncludesGst && (
-                                  <span className="text-[10px] text-amber-600 block">excl. GST</span>
-                                )}
-                                <span className="text-base">₹{m.billed.toLocaleString('en-IN')}</span>
-                              </span>
-                            ) : (
-                              '-'
-                            )}
-                          </td>
-                          <td className="px-1 py-2 text-center">
-                            {row.isNew ? (
-                              <button
-                                type="button"
-                                onClick={() => setEditRows(editRows.filter((_, i) => i !== idx))}
-                                className="p-1 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded"
-                                title="Remove"
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    aria-label={`Unit price for line ${idx + 1}`}
+                                    value={row.customPrice}
+                                    onChange={e => {
+                                      const v = e.target.value.replace(/[^0-9.]/g, '');
+                                      updateEditRow(idx, 'customPrice', v);
+                                    }}
+                                    placeholder={p ? String(p.price) : '—'}
+                                    className="w-full pl-6 pr-2 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand"
+                                  />
+                                </div>
+                              </td>
+                              <td data-label="Discount (%)" className="px-2 py-2">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  aria-label={`Discount percent for line ${idx + 1}`}
+                                  value={row.discount || ''}
+                                  onChange={e => {
+                                    const v = e.target.value.replace(/[^0-9.]/g, '');
+                                    updateEditRow(idx, 'discount', v === '' ? 0 : parseFloat(v));
+                                  }}
+                                  placeholder="0"
+                                  className="w-full px-2 py-2 border border-gray-200 rounded-lg text-sm text-center focus:ring-2 focus:ring-brand"
+                                />
+                              </td>
+                              <td data-label="GST" className="px-2 py-2 text-center">
+                                <input
+                                  type="checkbox"
+                                  checked={row.withGst}
+                                  onChange={e => {
+                                    const next = e.target.checked;
+                                    setEditRows(prev =>
+                                      prev.map((r, i) => {
+                                        if (i !== idx) return r;
+                                        const prod = products.find(x => x.id === r.productId);
+                                        const rate = r.gstRate || prod?.gstRate || defaultGstRate;
+                                        const includes = r.priceIncludesGst || !!prod?.priceIncludesGst;
+                                        const current = parseFloat(String(r.customPrice)) || Number(prod?.price) || 0;
+                                        const nextPrice = adjustUnitPriceForGstToggle(current, {
+                                          prevWithGst: r.withGst,
+                                          nextWithGst: next,
+                                          priceIncludesGst: includes,
+                                          gstRate: rate,
+                                        });
+                                        return {
+                                          ...r,
+                                          withGst: next,
+                                          customPrice: String(nextPrice),
+                                        };
+                                      }),
+                                    );
+                                  }}
+                                  className="rounded text-brand"
+                                  aria-label={`GST for row ${idx + 1}`}
+                                />
+                              </td>
+                              <td
+                                data-label="Billed amount"
+                                className="px-2 py-2 text-right font-bold whitespace-nowrap"
                               >
-                                ×
-                              </button>
-                            ) : row.minQuantity === 0 ? (
-                              <button
-                                type="button"
-                                onClick={() => setRemoveConfirm({ idx, name: row.productName, qty: row.quantity })}
-                                className="p-1 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded"
-                                title="Remove product"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            ) : null}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                <div className="flex border-t border-gray-200">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditRows([
-                        ...editRows,
-                        {
-                          productId: '',
-                          productName: '',
-                          quantity: 1,
-                          minQuantity: 0,
-                          discount: 0,
-                          withGst: true,
-                          customPrice: '',
-                          priceIncludesGst: false,
-                          gstRate: defaultGstRate,
-                          availableStock: 0,
-                          isNew: true,
-                        },
-                      ])
-                    }
-                    className="flex-1 py-2 text-sm font-medium text-brand hover:bg-orange-50 transition-colors"
-                  >
-                    + Add Product Row
-                  </button>
-                </div>
-              </div>
-              <p className="text-xs text-gray-500 mb-4">
-                Reduce quantity to return units to inventory. Cannot go below sold/replaced/damaged count.
-              </p>
-              <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 space-y-2 mb-4">
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">Total Items</span>
-                  <span className="font-bold">{editTotals.items}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">Gross Value</span>
-                  <span className="font-bold">₹{editTotals.gross.toLocaleString('en-IN')}</span>
-                </div>
-                {editTotals.discount > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-500">Discount</span>
-                    <span className="font-bold text-emerald-600">-₹{editTotals.discount.toLocaleString('en-IN')}</span>
+                                {m.billed > 0 ? (
+                                  <span>
+                                    {row.withGst && (
+                                      <span className="text-[10px] text-gray-400 block">
+                                        ₹{m.net.toLocaleString('en-IN')} +GST
+                                      </span>
+                                    )}
+                                    {!row.withGst && row.priceIncludesGst && (
+                                      <span className="text-[10px] text-amber-600 block">excl. GST</span>
+                                    )}
+                                    <span className="text-base">₹{m.billed.toLocaleString('en-IN')}</span>
+                                  </span>
+                                ) : (
+                                  '-'
+                                )}
+                              </td>
+                              <td data-label="Actions" className="px-1 py-2 text-center">
+                                {row.isNew ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditRows(editRows.filter((_, i) => i !== idx))}
+                                    className="p-1 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                                    aria-label={`Remove line ${idx + 1}`}
+                                    title="Remove"
+                                  >
+                                    ×
+                                  </button>
+                                ) : row.minQuantity === 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setRemoveConfirm({ idx, name: row.productName, qty: row.quantity })}
+                                    className="p-1 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                                    aria-label={`Remove ${row.productName}`}
+                                    title="Remove product"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                ) : null}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                    <div className="flex border-t border-gray-200">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditRows([
+                            ...editRows,
+                            {
+                              productId: '',
+                              productName: '',
+                              quantity: 1,
+                              minQuantity: 0,
+                              discount: 0,
+                              withGst: true,
+                              customPrice: '',
+                              priceIncludesGst: false,
+                              gstRate: defaultGstRate,
+                              availableStock: 0,
+                              isNew: true,
+                            },
+                          ])
+                        }
+                        className="flex-1 py-2 text-sm font-medium text-brand hover:bg-orange-50 transition-colors"
+                      >
+                        + Add Product Row
+                      </button>
+                    </div>
                   </div>
-                )}
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">Subtotal (base)</span>
-                  <span className="font-bold">₹{editTotals.net.toLocaleString('en-IN')}</span>
-                </div>
-                {editTotals.gst > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-500">GST</span>
-                    <span className="font-bold">₹{editTotals.gst.toLocaleString('en-IN')}</span>
+                  <p className="text-xs text-gray-500 mb-4">
+                    Reduce quantity to return units to inventory. Cannot go below sold/replaced/damaged count.
+                  </p>
+                </>
+              }
+              review={
+                <>
+                  <h3 className="business-eyebrow">Distribution review</h3>
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-sm">
+                      <span className="text-gray-500">Total Items</span>
+                      <span className="font-bold">{editTotals.items}</span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-gray-500">Gross Value</span>
+                      <span className="font-bold">₹{editTotals.gross.toLocaleString('en-IN')}</span>
+                    </div>
+                    {editTotals.discount > 0 && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-500">Discount</span>
+                        <span className="font-bold text-emerald-600">
+                          -₹{editTotals.discount.toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-sm">
+                      <span className="text-gray-500">Subtotal (base)</span>
+                      <span className="font-bold">₹{editTotals.net.toLocaleString('en-IN')}</span>
+                    </div>
+                    {editTotals.gst > 0 && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-500">GST</span>
+                        <span className="font-bold">₹{editTotals.gst.toLocaleString('en-IN')}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-sm border-t border-gray-200 pt-2">
+                      <span className="text-gray-700 font-medium">Total Billed Amount</span>
+                      <span className="font-bold text-lg text-brand">₹{editTotals.billed.toLocaleString('en-IN')}</span>
+                    </div>
                   </div>
-                )}
-                <div className="flex justify-between text-sm border-t border-gray-200 pt-2">
-                  <span className="text-gray-700 font-medium">Total Billed Amount</span>
-                  <span className="font-bold text-lg text-brand">₹{editTotals.billed.toLocaleString('en-IN')}</span>
-                </div>
-              </div>
-              <div className="flex gap-2 flex-wrap">
-                {editBatchModal.canDelete && (
-                  <button
-                    type="button"
-                    disabled={deleteSubmitting || editSubmitting}
-                    onClick={() => confirmDeleteBatch(editBatchModal.batchId)}
-                    className="px-4 py-2.5 border border-rose-200 text-rose-600 rounded-xl font-medium hover:bg-rose-50 disabled:opacity-60"
-                  >
-                    {deleteSubmitting ? 'Deleting...' : 'Delete'}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setEditBatchModal(null)}
-                  className="flex-1 py-2.5 border border-gray-200 rounded-xl font-medium"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={editSubmitting}
-                  onClick={async () => {
-                    setEditSubmitting(true);
-                    try {
-                      const result = await api.distribution.updateBatch(editBatchModal.batchId, {
-                        distributionDate: editDate,
-                        gstRate: defaultGstRate,
-                        items: editRows
-                          .filter(r => r.productId && !(r.isNew && r.quantity === 0))
-                          .map(r => ({
-                            productId: r.productId,
-                            quantity: r.quantity,
-                            discountPercent: r.discount,
-                            withGst: r.withGst,
-                            ...(r.customPrice !== '' && r.customPrice != null
-                              ? { customPrice: parseFloat(r.customPrice) }
-                              : {}),
-                          })),
-                      });
-                      setEditBatchModal(null);
-                      if ((result as { deleted?: boolean }).deleted) {
-                        setSelectedBatchId(null);
-                        setSelectedBatchProductId(null);
-                      }
-                      load();
-                      toast('Distribution updated', 'success');
-                    } catch (err) {
-                      toast((err as Error).message, 'error');
-                    } finally {
-                      setEditSubmitting(false);
-                    }
-                  }}
-                  className="flex-1 py-2.5 bg-brand text-white rounded-xl font-bold disabled:opacity-60"
-                >
-                  {editSubmitting ? 'Saving...' : 'Save Changes'}
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+                </>
+              }
+            />
+          </fieldset>
+        </AppModal>
+      )}
       {deleteBatchConfirm && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setDeleteBatchConfirm(null)} />
-          <div className="relative bg-white w-full max-w-sm rounded-2xl shadow-xl p-6 text-center">
-            <div className="w-14 h-14 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <Trash2 size={28} />
-            </div>
-            <h3 className="text-lg font-bold mb-2">Delete Distribution?</h3>
-            <p className="text-sm text-gray-500 mb-6">
-              All unsold units will return to inventory. This cannot be undone.
-            </p>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setDeleteBatchConfirm(null)}
-                className="flex-1 py-2.5 border border-gray-200 rounded-xl font-medium text-sm"
-              >
+        <AppModal
+          title="Delete distribution?"
+          size="sm"
+          zIndex={110}
+          closeDisabled={deleteSubmitting}
+          onClose={() => {
+            if (!deleteSubmitting) setDeleteBatchConfirm(null);
+          }}
+          footer={
+            <div className="business-actions record-editor-actions">
+              <button type="button" disabled={deleteSubmitting} onClick={() => setDeleteBatchConfirm(null)}>
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={() => handleDeleteBatch(deleteBatchConfirm)}
+                className="record-danger"
                 disabled={deleteSubmitting}
-                className="flex-1 py-2.5 bg-rose-600 text-white rounded-xl font-bold text-sm disabled:opacity-60"
+                onClick={() => handleDeleteBatch(deleteBatchConfirm)}
               >
-                {deleteSubmitting ? 'Deleting...' : 'Delete'}
+                {deleteSubmitting ? 'Deleting…' : 'Delete distribution'}
               </button>
             </div>
-          </div>
-        </div>
+          }
+        >
+          <p>All unsold units will return to inventory. This cannot be undone.</p>
+        </AppModal>
       )}
       {removeConfirm && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setRemoveConfirm(null)} />
-          <div className="relative bg-white w-full max-w-sm rounded-2xl shadow-xl p-6 text-center">
-            <div className="w-14 h-14 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <Trash2 size={28} />
-            </div>
-            <h3 className="text-lg font-bold mb-2">Remove Product?</h3>
-            <p className="text-sm text-gray-500 mb-6">
-              Remove <strong>{removeConfirm.name}</strong> from this distribution? {removeConfirm.qty} unit
-              {removeConfirm.qty !== 1 ? 's' : ''} will return to inventory.
-            </p>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setRemoveConfirm(null)}
-                className="flex-1 py-2.5 border border-gray-200 rounded-xl font-medium text-sm"
-              >
+        <AppModal
+          title="Remove product?"
+          size="sm"
+          zIndex={120}
+          onClose={() => setRemoveConfirm(null)}
+          footer={
+            <div className="business-actions record-editor-actions">
+              <button type="button" onClick={() => setRemoveConfirm(null)}>
                 Cancel
               </button>
               <button
                 type="button"
+                className="record-danger"
                 onClick={() => {
                   setEditRows(editRows.map((r, i) => (i === removeConfirm.idx ? { ...r, quantity: 0 } : r)));
                   setRemoveConfirm(null);
                 }}
-                className="flex-1 py-2.5 bg-rose-600 text-white rounded-xl font-bold text-sm"
               >
-                Remove
+                Remove product
               </button>
             </div>
-          </div>
-        </div>
+          }
+        >
+          <p>
+            Remove <strong>{removeConfirm.name}</strong> from this distribution? {removeConfirm.qty} units will return
+            to inventory when you save your changes.
+          </p>
+        </AppModal>
       )}
       {batchPaymentModal && (
         <RecordEditorDialog

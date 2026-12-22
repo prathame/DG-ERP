@@ -198,3 +198,13 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - Purchase and inline supplier creation now guard repeat submission and dismissal. Pending state disables fields, picker triggers and footer actions. Successful purchase closes explicitly, while errors retain the editor. Original pack arithmetic, tax/RCM logic, validation, supplier/product creation, lot/expiry fields and API payloads remain in the controller.
 - Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and one pre-existing purchases unused-import warning. No browser/build/native suites rerun per prior user direction; no real supplier/product/stock/financial writes executed. Interactive platform layouts, nested product creation, pending/error/retry and RCM/pack flows remain to verify.
 - Next: distribution creation/edit/split/compliance dialogs, native supplier/history and distribution presentation, reports/operations. Finer field extraction and full production verification remain; overall redesign is incomplete.
+
+
+## Distribution batch editor checkpoint
+
+- Baseline #547 (`4ac6f8c1`); branch `codex/distribution-batch-editor`.
+- Distribution edit uses AppModal and existing app-owned DocumentEditor compositions for party/date, products and totals. Native/service mobile and narrow browser layouts arrange the single set of controlled product fields as cards; wider browser/desktop retain a ledger. GST-all control stays visible above both layouts.
+- Party/date, product, quantity, price and discount inputs have accessible names; product removal buttons have descriptive labels. Existing product filtering, integer/decimal sanitizers, GST price-toggle math, minimum quantities, totals and update payload remain in the controller.
+- Saving/deleting disables fields, dismissal and conflicting actions. Delete and product-remove confirmations use managed AppModal frames above the editor. Deletion stays pending in its confirmation and failures allow retry; removal copy clarifies inventory changes occur when saving.
+- Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and three pre-existing distribution controller warnings. Browser/build/native suites not repeated per prior user direction; no real stock/financial/delete writes executed. Interactive responsive layouts, nested dialog focus, GST toggles and save/delete error/retry remain to verify.
+- Next: distribution creation, split-bill/compliance dialogs, native supplier/history and distribution presentation, reports/operations. Overall redesign remains incomplete.

@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-The previous redesign batches are merged into `main` through PR #546 (`2b4005de`), including purchase detail layouts and returns. The current branch is `codex/purchase-creation-editor`, based on that commit. It applies platform document compositions to purchase creation, with guarded saving and supplier creation. Do not resume older merged branches.
+The previous redesign batches are merged into `main` through PR #547 (`4ac6f8c1`), including platform purchase creation. The current branch is `codex/distribution-batch-editor`, based on that commit. It redesigns distribution batch editing and its delete/remove confirmations. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/purchase-creation-editor` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Purchase details and returns merged through #546. Purchase creation now uses platform DocumentEditor compositions; native mobile keeps line cards at tablet widths. Next: remaining distribution create/edit/split/compliance dialogs, native supplier/history and distribution presentation, then reports/operations. Preserve GST document splits, stock/returns, payments, RCM, reminders, imports and printing. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/distribution-batch-editor` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Purchase creation merged through #547. Distribution editing now uses platform document compositions, responsive product cards and managed nested confirmations. Next: distribution creation, split-bill and compliance dialogs, native supplier/history and distribution presentation, then reports/operations. Preserve GST document splits, stock/returns, payments, RCM, reminders, imports and printing. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -202,3 +202,13 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - Purchase and inline supplier creation now guard repeat submission and dismissal. Pending state disables fields, picker triggers and footer actions. Successful purchase closes explicitly, while errors retain the editor. Original pack arithmetic, tax/RCM logic, validation, supplier/product creation, lot/expiry fields and API payloads remain in the controller.
 - Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and one pre-existing purchases unused-import warning. No browser/build/native suites rerun per prior user direction; no real supplier/product/stock/financial writes executed. Interactive platform layouts, nested product creation, pending/error/retry and RCM/pack flows remain to verify.
 - Next: distribution creation/edit/split/compliance dialogs, native supplier/history and distribution presentation, reports/operations. Finer field extraction and full production verification remain; overall redesign is incomplete.
+
+
+## Distribution batch editor checkpoint
+
+- Baseline #547 (`4ac6f8c1`); branch `codex/distribution-batch-editor`.
+- Distribution edit uses AppModal and existing app-owned DocumentEditor compositions for party/date, products and totals. Native/service mobile and narrow browser layouts arrange the single set of controlled product fields as cards; wider browser/desktop retain a ledger. GST-all control stays visible above both layouts.
+- Party/date, product, quantity, price and discount inputs have accessible names; product removal buttons have descriptive labels. Existing product filtering, integer/decimal sanitizers, GST price-toggle math, minimum quantities, totals and update payload remain in the controller.
+- Saving/deleting disables fields, dismissal and conflicting actions. Delete and product-remove confirmations use managed AppModal frames above the editor. Deletion stays pending in its confirmation and failures allow retry; removal copy clarifies inventory changes occur when saving.
+- Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and three pre-existing distribution controller warnings. Browser/build/native suites not repeated per prior user direction; no real stock/financial/delete writes executed. Interactive responsive layouts, nested dialog focus, GST toggles and save/delete error/retry remain to verify.
+- Next: distribution creation, split-bill/compliance dialogs, native supplier/history and distribution presentation, reports/operations. Overall redesign remains incomplete.

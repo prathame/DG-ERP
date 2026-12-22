@@ -2301,3 +2301,131 @@ html.dark .web-invoice-ledger thead th {
   min-width: 44px;
   min-height: 44px;
 }
+
+/* One controlled set of distribution fields, arranged as a ledger or touch cards. */
+.distribution-edit-gst {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  color: var(--workspace-ink);
+}
+.distribution-edit-lines {
+  overflow-x: auto;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 12px;
+}
+.distribution-edit-table {
+  width: 100%;
+  min-width: 820px;
+  text-align: left;
+}
+.distribution-edit-table thead tr {
+  background: var(--workspace-panel);
+}
+.distribution-edit-table th {
+  color: var(--workspace-muted);
+}
+.distribution-edit-table td {
+  color: var(--workspace-ink);
+}
+.distribution-edit-table tbody tr:hover {
+  background: var(--workspace-panel);
+}
+.distribution-edit-table button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.distribution-editor-dialog .document-editor-desktop .record-editor-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.distribution-edit-cards .distribution-edit-table {
+  min-width: 0;
+  display: block;
+}
+.distribution-edit-cards thead {
+  display: none;
+}
+.distribution-edit-cards tbody {
+  display: grid;
+  gap: 16px;
+  padding: 12px;
+}
+.distribution-edit-cards tbody tr {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--workspace-rule);
+  border-radius: 12px;
+  padding: 10px;
+}
+.distribution-edit-cards td {
+  display: block;
+  width: auto;
+  min-width: 0;
+  text-align: left;
+}
+.distribution-edit-cards td::before {
+  content: attr(data-label);
+  display: block;
+  color: var(--workspace-muted);
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+.distribution-edit-cards td[data-label='Product'],
+.distribution-edit-cards td[data-label='Billed amount'] {
+  grid-column: 1 / -1;
+}
+.distribution-edit-cards td[data-label='Line'] {
+  display: none;
+}
+.distribution-edit-cards td input:not([type='checkbox']) {
+  width: 100%;
+  min-height: 44px;
+}
+
+@media (max-width: 639px) {
+  .distribution-edit-lines .distribution-edit-table {
+    min-width: 0;
+    display: block;
+  }
+  .distribution-edit-lines thead {
+    display: none;
+  }
+  .distribution-edit-lines tbody {
+    display: grid;
+    gap: 16px;
+    padding: 12px;
+  }
+  .distribution-edit-lines tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border: 1px solid var(--workspace-rule);
+    border-radius: 12px;
+    padding: 10px;
+  }
+  .distribution-edit-lines td {
+    display: block;
+    width: auto;
+    min-width: 0;
+    text-align: left;
+  }
+  .distribution-edit-lines td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--workspace-muted);
+    font-size: 11px;
+    margin-bottom: 6px;
+  }
+  .distribution-edit-lines td[data-label='Product'],
+  .distribution-edit-lines td[data-label='Billed amount'] {
+    grid-column: 1 / -1;
+  }
+  .distribution-edit-lines td[data-label='Line'] {
+    display: none;
+  }
+  .distribution-edit-lines td input:not([type='checkbox']) {
+    width: 100%;
+    min-height: 44px;
+  }
+}
