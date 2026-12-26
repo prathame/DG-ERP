@@ -43,11 +43,20 @@ router.put('/api/branches/:id', blockVendors, requireAdmin, async (req: AuthRequ
     const { id } = req.params;
     const { name } = req.body;
     if (!name?.trim()) return res.status(400).json({ error: 'Branch name is required' });
-    const { rowCount } = await pool.query('UPDATE branches SET name = $1 WHERE id = $2 AND tenant_id = $3', [
-      name.trim(),
-      id,
-      tenantId,
-    ]);
+    const client = await pool.connect();
+    let rowCount: number;
+    try {
+      await setTenantContext(client, tenantId);
+      rowCount = (
+        await client.query('UPDATE branches SET name = $1 WHERE id = $2 AND tenant_id = $3', [
+          name.trim(),
+          id,
+          tenantId,
+        ])
+      ).rowCount as number;
+    } finally {
+      client.release();
+    }
     if (!rowCount) return res.status(404).json({ error: 'Branch not found' });
     await logAudit(pool, tenantId, 'UPDATE', 'branch', id, `Branch renamed: ${name.trim()}`);
     res.json({ id, name: name.trim() });

@@ -1726,18 +1726,30 @@ export function SettingsView({
     }
   }, [isAdmin, user?.id]);
   useEffect(() => {
-    if (addUserOpen)
+    if (addUserOpen) {
       api.vendors
         .list()
         .then(setVendors)
         .catch(() => []);
+      // Branches may have been created after this page loaded (Cash Book tab) —
+      // re-fetch so the Branch dropdown reflects them without a full reload.
+      api.branches
+        .list()
+        .then(setBranchesList)
+        .catch(() => []);
+    }
   }, [addUserOpen]);
   useEffect(() => {
-    if (editUserTarget)
+    if (editUserTarget) {
       api.vendors
         .list()
         .then(setVendors)
         .catch(() => []);
+      api.branches
+        .list()
+        .then(setBranchesList)
+        .catch(() => []);
+    }
   }, [editUserTarget]);
 
   const handleLogin = async (e: React.FormEvent) => {
