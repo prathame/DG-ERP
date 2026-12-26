@@ -24,6 +24,7 @@ interface LoginResult {
     companyName?: string;
     permissions?: Record<string, string> | string[] | null;
     vendorId?: string | null;
+    branchId?: string | null;
     autoWhatsapp?: boolean;
     planName?: string;
     barcodeSystemEnabled?: boolean;
@@ -144,6 +145,7 @@ export function LoginScreen({ onLogin, tenant, onChangeCompany }: LoginScreenPro
             companyName: r.companyName,
             permissions: r.permissions,
             vendorId: r.vendorId,
+            branchId: (r as Record<string, unknown>).branchId as string | null | undefined,
             autoWhatsapp: r.autoWhatsapp,
             planName: (r as Record<string, unknown>).planName as string,
             barcodeSystemEnabled: (r as Record<string, unknown>).barcodeSystemEnabled as boolean,

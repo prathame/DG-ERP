@@ -908,6 +908,7 @@ export default function App() {
     role?: string;
     companyName?: string;
     vendorId?: string | null;
+    branchId?: string | null;
     autoWhatsapp?: boolean;
     businessType?: string;
     tabConfig?: Record<string, { label: string; visible: boolean }> | null;
