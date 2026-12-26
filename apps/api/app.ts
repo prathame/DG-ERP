@@ -58,6 +58,7 @@ import billSettingsRouter from './routes/bill-settings';
 import barcodeLabelTemplatesRouter from './routes/barcode-label-templates';
 import payrollRouter from './routes/payroll';
 import expensesRouter from './routes/expenses';
+import branchesRouter from './routes/branches';
 import gstApiRouter from './routes/gst-api';
 import invoicesRouter from './routes/invoices';
 import notificationsRouter from './routes/notifications';
@@ -713,6 +714,7 @@ export function createApp(): express.Application {
   app.use(auditRouter);
   app.use(payrollRouter);
   app.use(expensesRouter);
+  app.use(branchesRouter);
   app.use(gstApiRouter);
   app.use(invoicesRouter);
   app.use(chatbotRouter);

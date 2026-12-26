@@ -104,7 +104,7 @@ router.get('/api/admin/users', async (req, res) => {
     // Minimal fields for user management UI — no phone/address in list
     const rows = (
       await pool.query(
-        `SELECT id, email, name, role, company_name, permissions, vendor_id FROM users
+        `SELECT id, email, name, role, company_name, permissions, vendor_id, branch_id FROM users
          WHERE tenant_id = $1 AND ${ACTIVE_USER_SQL}
          ORDER BY name`,
         [tenantId],
@@ -126,6 +126,7 @@ router.get('/api/admin/users', async (req, res) => {
         companyName: r.company_name,
         permissions: normalizePermissions(r.permissions ?? null, r.role as string),
         vendorId: r.vendor_id ?? null,
+        branchId: r.branch_id ?? null,
       })),
     });
   } catch (err) {
@@ -143,7 +144,7 @@ router.post('/api/admin/users', async (req, res) => {
 
     const jwtUser = (req as unknown as Record<string, unknown>).user as { userId?: string; role?: string } | undefined;
     if (!jwtUser?.userId) return res.status(401).json({ error: 'Authentication required' });
-    const { email, password, name, phone, address, role, companyName, permissions, vendorId } = req.body;
+    const { email, password, name, phone, address, role, companyName, permissions, vendorId, branchId } = req.body;
 
     const admin = (
       await pool.query('SELECT role FROM users WHERE id = $1 AND tenant_id = $2', [jwtUser.userId, tenantId])
@@ -155,6 +156,12 @@ router.post('/api/admin/users', async (req, res) => {
     if (role && role.toLowerCase().includes('super'))
       return res.status(400).json({ error: 'Cannot create Super Admin from tenant settings' });
     if (role === 'Vendor' && !vendorId) return res.status(400).json({ error: 'Vendor role requires vendorId' });
+    if (branchId) {
+      const branchExists = (
+        await pool.query('SELECT 1 FROM branches WHERE id = $1 AND tenant_id = $2', [branchId, tenantId])
+      ).rows[0];
+      if (!branchExists) return res.status(400).json({ error: 'Branch not found' });
+    }
     if (vendorId) {
       const vendorExists = (
         await pool.query('SELECT 1 FROM vendors WHERE id = $1 AND tenant_id = $2', [vendorId, tenantId])
@@ -171,13 +178,15 @@ router.post('/api/admin/users', async (req, res) => {
     const finalPerms = permissions
       ? normalizePermissions(permissions, role)
       : ROLE_PRESETS[role || 'Staff'] || ROLE_PRESETS.Staff;
+    // A branch login exists to write cash-book entries — /expenses is gated on accounts:full.
+    if (branchId) finalPerms.accounts = 'full';
     const permsJson = JSON.stringify(finalPerms);
     const passwordHash = bcrypt.hashSync(password, 12);
 
     await pool.query(
       `
-      INSERT INTO users (id, email, password_hash, name, phone, address, role, company_name, permissions, vendor_id, tenant_id)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      INSERT INTO users (id, email, password_hash, name, phone, address, role, company_name, permissions, vendor_id, branch_id, tenant_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
     `,
       [
         id,
@@ -190,6 +199,7 @@ router.post('/api/admin/users', async (req, res) => {
         companyName ?? null,
         permsJson,
         role === 'Vendor' ? vendorId : null,
+        branchId || null,
         tenantId,
       ],
     );
@@ -219,7 +229,7 @@ router.post('/api/admin/users', async (req, res) => {
     await logAudit(pool, tenantId, 'CREATE', 'user', id, `role=${role ?? 'Staff'}`, jwtUser.userId, undefined);
     const row = (
       await pool.query(
-        'SELECT id, email, name, phone, address, role, company_name, permissions, vendor_id FROM users WHERE id = $1 AND tenant_id = $2',
+        'SELECT id, email, name, phone, address, role, company_name, permissions, vendor_id, branch_id FROM users WHERE id = $1 AND tenant_id = $2',
         [id, tenantId],
       )
     ).rows[0] as Record<string, unknown>;
@@ -233,6 +243,7 @@ router.post('/api/admin/users', async (req, res) => {
       companyName: row.company_name,
       permissions: normalizePermissions(row.permissions ?? null, row.role as string),
       vendorId: row.vendor_id ?? null,
+      branchId: row.branch_id ?? null,
     });
   } catch (err) {
     return handleApiError(req, res, err);
@@ -251,7 +262,7 @@ router.put('/api/admin/users/:id', async (req, res) => {
     const { id } = req.params;
     const jwtUser = (req as unknown as Record<string, unknown>).user as { userId?: string; role?: string } | undefined;
     if (!jwtUser?.userId) return res.status(401).json({ error: 'Authentication required' });
-    const { role, permissions, vendorId } = req.body;
+    const { role, permissions, vendorId, branchId } = req.body;
 
     const admin = (
       await pool.query('SELECT role FROM users WHERE id = $1 AND tenant_id = $2', [jwtUser.userId, tenantId])
@@ -295,6 +306,16 @@ router.put('/api/admin/users/:id', async (req, res) => {
       updates.push(`vendor_id = $${paramIndex++}`);
       params.push(vendorId || null);
     }
+    if (branchId !== undefined) {
+      if (branchId) {
+        const branchExists = (
+          await pool.query('SELECT 1 FROM branches WHERE id = $1 AND tenant_id = $2', [branchId, tenantId])
+        ).rows[0];
+        if (!branchExists) return res.status(400).json({ error: 'Branch not found' });
+      }
+      updates.push(`branch_id = $${paramIndex++}`);
+      params.push(branchId || null);
+    }
     if (updates.length === 0) return res.status(400).json({ error: 'No updates provided' });
 
     params.push(id);
@@ -303,6 +324,14 @@ router.put('/api/admin/users/:id', async (req, res) => {
       `UPDATE users SET ${updates.join(', ')} WHERE id = $${paramIndex++} AND tenant_id = $${paramIndex}`,
       params,
     );
+    // Assigning a branch ⇒ this login's job is writing cash-book entries (accounts:full).
+    if (branchId) {
+      await pool.query(
+        `UPDATE users SET permissions = COALESCE(permissions, '{}'::jsonb) || '{"accounts":"full"}'::jsonb
+         WHERE id = $1 AND tenant_id = $2`,
+        [id, tenantId],
+      );
+    }
     // Drop stale JWT role/permissions cache immediately on demotion / permission edits
     invalidateAuthCache(id, tenantId);
     const changes = [role !== undefined ? `role→${role}` : '', permissions !== undefined ? 'permissions changed' : '']
@@ -312,7 +341,7 @@ router.put('/api/admin/users/:id', async (req, res) => {
 
     const row = (
       await pool.query(
-        'SELECT id, email, name, phone, address, role, company_name, permissions, vendor_id FROM users WHERE id = $1 AND tenant_id = $2',
+        'SELECT id, email, name, phone, address, role, company_name, permissions, vendor_id, branch_id FROM users WHERE id = $1 AND tenant_id = $2',
         [id, tenantId],
       )
     ).rows[0] as Record<string, unknown> | undefined;
@@ -328,6 +357,7 @@ router.put('/api/admin/users/:id', async (req, res) => {
       companyName: row.company_name,
       permissions: normalizePermissions(row.permissions ?? null, row.role as string),
       vendorId: row.vendor_id ?? null,
+      branchId: row.branch_id ?? null,
     });
   } catch (err) {
     return handleApiError(req, res, err);

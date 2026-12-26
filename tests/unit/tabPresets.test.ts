@@ -112,6 +112,26 @@ describe('tabPresets', () => {
     expect(TAB_PRESETS.manufacturer.hosp_parcels.visible).toBe(false);
   });
 
+  it('cashbook preset exposes only Cash Book + Settings; other types keep cashbook hidden', () => {
+    const p = TAB_PRESETS.cashbook;
+    expect(p.cashbook.visible).toBe(true);
+    expect(p.settings.visible).toBe(true);
+    // Everything else is off — the tenant is a cash-book-only vertical
+    expect(p.analytics.visible).toBe(false);
+    expect(p.masters.visible).toBe(false);
+    expect(p.inventory.visible).toBe(false);
+    expect(p.purchases.visible).toBe(false);
+    expect(p.invoices.visible).toBe(false);
+    expect(p.accounts.visible).toBe(false);
+    expect(p.warranty.visible).toBe(false);
+    // No Books hub for cash-book tenants — entries stay in ops
+    expect(p.books.visible).toBe(false);
+    expect(p.book_ledgers.visible).toBe(false);
+    // Other business types don't get the cashbook tab
+    expect(TAB_PRESETS.manufacturer.cashbook.visible).toBe(false);
+    expect(isNamedBusinessType('cashbook')).toBe(true);
+  });
+
   it('getTabPreset falls back to manufacturer and clones', () => {
     const a = getTabPreset('unknown-type');
     const b = getTabPreset('manufacturer');

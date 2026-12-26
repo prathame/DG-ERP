@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { blockVendors, requireAdmin, AuthRequest } from '../middleware/auth';
+import { blockVendors, AuthRequest } from '../middleware/auth';
 import { pool, setTenantContext } from '../pg-db';
 import { uid, logAudit } from '../utils/helpers';
 import { handleApiError } from '../utils/http-error';
@@ -16,6 +16,20 @@ import {
 } from '../services/booksExpenses';
 
 const router = Router();
+
+/**
+ * Cash-book branch scoping: a user with users.branch_id is locked to that branch —
+ * the API forces it on every read/write. NULL branch_id = head office, sees all
+ * branches (can still filter with ?branchId=). This is the single choke point for
+ * cross-branch isolation on expenses; routes must call it before using branchId.
+ */
+async function resolveBranchScope(req: AuthRequest, tenantId: string): Promise<string | null> {
+  const userId = req.user?.userId;
+  if (!userId) return null;
+  const row = (await pool.query('SELECT branch_id FROM users WHERE id = $1 AND tenant_id = $2', [userId, tenantId]))
+    .rows[0] as { branch_id: string | null } | undefined;
+  return row?.branch_id ?? null;
+}
 
 type ExpenseRowOut = {
   id: string;
@@ -52,6 +66,10 @@ router.get('/api/expenses', async (req, res) => {
     const tenantId = req.headers['x-tenant-id'] as string;
     if (!tenantId) return res.status(401).json({ error: 'Tenant ID required' });
     const { category, from, to } = req.query;
+    // Branch scope: forced for branch staff; optional filter for head office (?branchId=)
+    const branchScope = await resolveBranchScope(req as AuthRequest, tenantId);
+    const branchFilter =
+      branchScope ?? (typeof req.query.branchId === 'string' && req.query.branchId ? req.query.branchId : null);
 
     // CSV export — direct ops query, no pagination
     if (req.query.format === 'csv') {
@@ -70,6 +88,10 @@ router.get('/api/expenses', async (req, res) => {
       if (typeof to === 'string' && to) {
         sql += ` AND expense_date <= $${idx++}`;
         params.push(to);
+      }
+      if (branchFilter) {
+        sql += ` AND branch_id = $${idx++}`;
+        params.push(branchFilter);
       }
       sql += ' ORDER BY expense_date DESC';
       const { rows } = await pool.query(sql, params);
@@ -188,6 +210,10 @@ router.get('/api/expenses', async (req, res) => {
       where += ` AND expense_date <= $${idx++}`;
       params.push(to);
     }
+    if (branchFilter) {
+      where += ` AND branch_id = $${idx++}`;
+      params.push(branchFilter);
+    }
     // Staff payroll rows are mirrored into expenses for audit; list them only under Staff.
     where += ` ${EXCLUDE_STAFF_PAYROLL_EXPENSE_CATEGORY_SQL}`;
     const total = Number((await pool.query(`SELECT COUNT(*)::int AS c FROM expenses ${where}`, params)).rows[0].c);
@@ -209,6 +235,8 @@ router.get('/api/expenses', async (req, res) => {
         paymentMethod: r.payment_method,
         referenceNumber: r.reference_number,
         notes: r.notes,
+        direction: (r.direction as string) || 'out',
+        branchId: (r.branch_id as string) || null,
         source: 'ops' as const,
         booksVoucherId: null,
       })),
@@ -289,6 +317,49 @@ router.get('/api/expenses/summary', async (req, res) => {
   }
 });
 
+/** Cash Book: in/out totals for a date range, split by branch (head office only). */
+router.get('/api/expenses/cash-summary', async (req, res) => {
+  try {
+    const tenantId = req.headers['x-tenant-id'] as string;
+    if (!tenantId) return res.status(401).json({ error: 'Tenant ID required' });
+    const branchScope = await resolveBranchScope(req as AuthRequest, tenantId);
+    const branchFilter =
+      branchScope ?? (typeof req.query.branchId === 'string' && req.query.branchId ? req.query.branchId : null);
+    const today = new Date().toISOString().slice(0, 10);
+    const from = (typeof req.query.from === 'string' && req.query.from) || today;
+    const to = (typeof req.query.to === 'string' && req.query.to) || today;
+
+    const params: unknown[] = [tenantId, from, to];
+    let where = 'WHERE tenant_id = $1 AND expense_date >= $2 AND expense_date <= $3';
+    if (branchFilter) {
+      where += ` AND branch_id = $4`;
+      params.push(branchFilter);
+    }
+    const rows = (
+      await pool.query(
+        `SELECT branch_id,
+                COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS money_in,
+                COALESCE(SUM(CASE WHEN direction <> 'in' THEN amount ELSE 0 END), 0) AS money_out
+         FROM expenses ${where} GROUP BY branch_id`,
+        params,
+      )
+    ).rows as { branch_id: string | null; money_in: string; money_out: string }[];
+    res.json({
+      from,
+      to,
+      moneyIn: rows.reduce((s, r) => s + Number(r.money_in), 0),
+      moneyOut: rows.reduce((s, r) => s + Number(r.money_out), 0),
+      byBranch: rows.map(r => ({
+        branchId: r.branch_id,
+        moneyIn: Number(r.money_in),
+        moneyOut: Number(r.money_out),
+      })),
+    });
+  } catch (err) {
+    return handleApiError(req, res, err);
+  }
+});
+
 router.post('/api/expenses', blockVendors, async (req: AuthRequest, res) => {
   try {
     const tenantId = req.headers['x-tenant-id'] as string;
@@ -299,6 +370,17 @@ router.post('/api/expenses', blockVendors, async (req: AuthRequest, res) => {
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0)
       return res.status(400).json({ error: 'Amount must be greater than 0' });
     if (parsedAmount > 100_000_000) return res.status(400).json({ error: 'Amount exceeds maximum limit' });
+    const direction = req.body.direction === 'in' ? 'in' : 'out';
+    // Branch: forced to the login's branch for branch staff; head office may pass one.
+    const branchScope = await resolveBranchScope(req, tenantId);
+    const branchId =
+      branchScope ?? (typeof req.body.branchId === 'string' && req.body.branchId ? req.body.branchId : null);
+    if (branchId) {
+      const branchExists = (
+        await pool.query('SELECT 1 FROM branches WHERE id = $1 AND tenant_id = $2', [branchId, tenantId])
+      ).rows[0];
+      if (!branchExists) return res.status(400).json({ error: 'Branch not found' });
+    }
     const id = uid('EXP');
     const date = expenseDate || new Date().toISOString().slice(0, 10);
     await assertBooksDatesUnlocked(pool, tenantId, [date]);
@@ -309,7 +391,7 @@ router.post('/api/expenses', blockVendors, async (req: AuthRequest, res) => {
 
       await setTenantContext(client, tenantId);
       await client.query(
-        'INSERT INTO expenses (id, tenant_id, category, description, amount, expense_date, payment_method, reference_number, notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+        'INSERT INTO expenses (id, tenant_id, category, description, amount, expense_date, payment_method, reference_number, notes, branch_id, direction) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
         [
           id,
           tenantId,
@@ -320,6 +402,8 @@ router.post('/api/expenses', blockVendors, async (req: AuthRequest, res) => {
           paymentMethod || 'Cash',
           referenceNumber || null,
           notes || null,
+          branchId,
+          direction,
         ],
       );
       await withBooks(async () => {
@@ -360,6 +444,8 @@ router.post('/api/expenses', blockVendors, async (req: AuthRequest, res) => {
       paymentMethod: paymentMethod || 'Cash',
       referenceNumber,
       notes,
+      direction,
+      branchId,
       source: booksVoucherId ? 'books' : 'ops',
       booksVoucherId,
     });
@@ -368,7 +454,7 @@ router.post('/api/expenses', blockVendors, async (req: AuthRequest, res) => {
   }
 });
 
-router.delete('/api/expenses/:id', requireAdmin, async (req: AuthRequest, res) => {
+router.delete('/api/expenses/:id', blockVendors, async (req: AuthRequest, res) => {
   try {
     const tenantId = req.headers['x-tenant-id'] as string;
     if (!tenantId) return res.status(401).json({ error: 'Tenant ID required' });
@@ -382,9 +468,32 @@ router.delete('/api/expenses/:id', requireAdmin, async (req: AuthRequest, res) =
 
       // Ops row (id = EXP…) and/or Books voucher (id = BV… or linked via ops:ex:)
       const ops = (
-        await client.query(`SELECT id, expense_date FROM expenses WHERE id = $1 AND tenant_id = $2`, [id, tenantId])
-      ).rows[0] as { id: string; expense_date: string } | undefined;
+        await client.query(`SELECT id, expense_date, branch_id FROM expenses WHERE id = $1 AND tenant_id = $2`, [
+          id,
+          tenantId,
+        ])
+      ).rows[0] as { id: string; expense_date: string; branch_id: string | null } | undefined;
       if (ops) await assertBooksDatesUnlocked(client, tenantId, [ops.expense_date]);
+
+      // Branch staff (non-admin) may delete only entries of their own branch.
+      const userRole = req.user?.role as string | undefined;
+      const isAdminUser = !!userRole && ['Admin', 'Super Admin', 'super_admin', 'owner'].includes(userRole);
+      if (!isAdminUser) {
+        const branchScope = await resolveBranchScope(req, tenantId);
+        if (!branchScope) {
+          await client.query('ROLLBACK');
+          return res.status(403).json({ error: 'Admin access required' });
+        }
+        if (!ops || ops.branch_id !== branchScope) {
+          await client.query('ROLLBACK');
+          return res.status(404).json({ error: 'Expense not found' });
+        }
+        // Branch-scoped deletes stay in ops only — never touch Books vouchers
+        await client.query(`DELETE FROM expenses WHERE id = $1 AND tenant_id = $2`, [ops.id, tenantId]);
+        await client.query('COMMIT');
+        await logAudit(pool, tenantId, 'Expense Deleted', 'expense', id, `branch:${ops.branch_id}`);
+        return res.json({ ok: true });
+      }
 
       let voucherId: string | null = null;
       const byId = (await client.query(`SELECT id FROM book_vouchers WHERE id = $1 AND tenant_id = $2`, [id, tenantId]))

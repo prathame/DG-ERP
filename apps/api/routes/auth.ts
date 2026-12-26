@@ -92,7 +92,7 @@ router.post('/api/auth/login', async (req, res) => {
       await runLoginQuery(
         `
       SELECT u.id, u.email, u.name, u.phone, u.address, u.role, u.company_name,
-             u.permissions, u.vendor_id, u.auto_whatsapp, u.wa_auto_settings, u.default_gst_rate, COALESCE(u.gst_number, t.gst_number) as gst_number,
+             u.permissions, u.vendor_id, u.branch_id, u.auto_whatsapp, u.wa_auto_settings, u.default_gst_rate, COALESCE(u.gst_number, t.gst_number) as gst_number,
              u.password_hash, u.tenant_id, u.whatsapp_api_allowed,
              t.id as t_tenant_id, t.company_name as tenant_company_name, t.slug as tenant_slug, t.status as tenant_status,
              t.vendor_portal_enabled, t.barcode_system_enabled, t.multi_language_enabled, t.inventory_tracking_enabled,
@@ -235,6 +235,7 @@ router.post('/api/auth/login', async (req, res) => {
         return null;
       })(),
       vendorId: row.vendor_id ?? null,
+      branchId: row.branch_id ?? null,
       autoWhatsapp: !!row.auto_whatsapp,
       waAutoSettings: row.wa_auto_settings ?? { sale: true, salary: false, payment: false },
       defaultGstRate: Number(row.default_gst_rate) || 18,
@@ -303,7 +304,7 @@ router.get('/api/settings/profile', authMiddleware, async (req: AuthRequest, res
 
     const row = (
       await pool.query(
-        `SELECT u.id, u.email, u.name, u.phone, u.address, u.role, u.company_name, u.permissions, u.vendor_id,
+        `SELECT u.id, u.email, u.name, u.phone, u.address, u.role, u.company_name, u.permissions, u.vendor_id, u.branch_id,
                 u.auto_whatsapp, u.wa_auto_settings, u.default_gst_rate, COALESCE(u.gst_number, t.gst_number) as gst_number,
                 u.whatsapp_api_allowed,
                 t.vendor_portal_enabled, t.barcode_system_enabled, t.multi_language_enabled, t.inventory_tracking_enabled,
@@ -350,6 +351,7 @@ router.get('/api/settings/profile', authMiddleware, async (req: AuthRequest, res
       companyName: row.company_name,
       permissions: normalizedPerms,
       vendorId: row.vendor_id ?? null,
+      branchId: row.branch_id ?? null,
       autoWhatsapp: !!row.auto_whatsapp,
       waAutoSettings: row.wa_auto_settings ?? { sale: true, salary: false, payment: false },
       defaultGstRate: Number(row.default_gst_rate) || 18,

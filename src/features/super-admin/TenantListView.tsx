@@ -460,6 +460,10 @@ const BUSINESS_TYPE_META: Record<NamedBusinessType, { label: string; desc: strin
     label: 'Hotel / Restaurant',
     desc: 'Floor tables, waiter orders, kitchen KOT, and walk-in entry queue',
   },
+  cashbook: {
+    label: 'Cash Book (Multi-Branch)',
+    desc: 'Daily income & expense per branch — branches log their own entries, head office sees all',
+  },
 };
 
 type HotelDeployment = 'cloud' | 'byo_db' | 'local_server';
