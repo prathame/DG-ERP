@@ -127,7 +127,9 @@ router.get('/api/expenses', async (req, res) => {
     }
 
     const { page, limit, offset } = parsePagination(req.query as Record<string, unknown>);
-    const useBooks = await booksDeskHasData(pool, tenantId);
+    // Cash Book tenants never read from the Books desk — its CTE has no branch filter,
+    // so a branch user would see other branches' entries. Ops path is branch-scoped.
+    const useBooks = userScope.businessType !== 'cashbook' && (await booksDeskHasData(pool, tenantId));
 
     if (useBooks) {
       const cteParams: unknown[] = [tenantId];
@@ -425,16 +427,18 @@ router.post('/api/expenses', blockVendors, async (req: AuthRequest, res) => {
           req.user?.userId ?? null,
         ],
       );
-      await withBooks(async () => {
-        booksVoucherId = await postExpenseToBooks(client, tenantId, {
-          id,
-          amount: parsedAmount,
-          expenseDate: date,
-          category: category.trim(),
-          description: description || notes || null,
-          paymentMethod: paymentMethod || 'Cash',
-        });
-      }, 'expense-create');
+      if (userScope.businessType !== 'cashbook') {
+        await withBooks(async () => {
+          booksVoucherId = await postExpenseToBooks(client, tenantId, {
+            id,
+            amount: parsedAmount,
+            expenseDate: date,
+            category: category.trim(),
+            description: description || notes || null,
+            paymentMethod: paymentMethod || 'Cash',
+          });
+        }, 'expense-create');
+      }
       await client.query('COMMIT');
     } catch (err) {
       try {
