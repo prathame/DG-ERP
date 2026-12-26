@@ -860,6 +860,7 @@ function CreateTenantModal({
                     { id: 'service' as const, icon: '🔧' },
                     { id: 'silver_casting' as const, icon: '🥈' },
                     { id: 'hotel_restaurant' as const, icon: '🏨' },
+                    { id: 'cashbook' as const, icon: '💰' },
                     { id: 'custom' as const, icon: '⚙️' },
                   ] as const
                 ).map(bt => {
