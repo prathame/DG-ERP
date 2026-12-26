@@ -34,6 +34,7 @@ on:
       - 'public/brand/**'
       - 'src/platforms/desktop/**'
       - 'scripts/ci-upload-evergreen-asset.sh'
+      - 'scripts/prepare-mac-notarize-env.sh'
       - 'scripts/verify-mac-desktop-signature.sh'
       - '.github/workflows/desktop-build.yml'
       - '.github/workflows/release.yml'
@@ -55,7 +56,10 @@ on:
         default: true
 
 concurrency:
-  group: desktop-build-${{ (github.event.pull_request.merged && 'main') || github.event.pull_request.number || github.event.issue.number || (github.ref == 'refs/heads/main' && 'main') || github.run_id }}
+  # Merging a PR fires pull_request and push together. Putting the closed PR in
+  # the main group cancelled the push build, then skipped it when the PR had no
+  # desktop label, so the damaged installer stayed published.
+  group: desktop-build-${{ github.event.pull_request.number || github.event.issue.number || (github.ref == 'refs/heads/main' && 'main') || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -95,6 +99,7 @@ jobs:
               /^packages\//,
               /^public\/brand\//,
               /^scripts\/ci-upload-evergreen-asset\.sh$/,
+              /^scripts\/prepare-mac-notarize-env\.sh$/,
               /^scripts\/verify-mac-desktop-signature\.sh$/,
               /^\.github\/workflows\/desktop-build\.yml$/,
               /^\.github\/workflows\/release\.yml$/,
@@ -322,12 +327,31 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Require Apple notarization credentials
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash scripts/prepare-mac-notarize-env.sh
+
       - name: Build unified desktop (Mac)
-        run: npm run build:electron:desktop:mac
+        run: |
+          set -a
+          # shellcheck disable=SC1091
+          source "${RUNNER_TEMP}/mac-notarize.env"
+          set +a
+          npm run build:electron:desktop:mac
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
 
-      - name: Verify Mac apps are ad-hoc signed
+      - name: Verify Mac apps are notarized
         run: bash scripts/verify-mac-desktop-signature.sh dist-electron/desktop
 
       - name: List artifacts
@@ -349,7 +373,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           chmod +x scripts/ci-upload-evergreen-asset.sh
-          NOTES='Unified desktop. First launch picks Online (cloud) or Offline (on-prem) once. Mac build is ad-hoc signed (no Developer ID) — first open may require right-click → Open.'
+          NOTES='Unified desktop. First launch picks Online (cloud) or Offline (on-prem) once. Mac build is Developer ID signed and notarized.'
           bash scripts/ci-upload-evergreen-asset.sh dhandho-desktop \
             dist-electron/desktop/dhandho-desktop-mac-arm64.dmg \
             "Dhandho Desktop (evergreen)" "$NOTES"
