@@ -1711,6 +1711,8 @@ export const api = {
           notes?: string;
           direction?: 'in' | 'out';
           branchId?: string | null;
+          createdBy?: string | null;
+          createdByName?: string | null;
         }[]
       >(`/expenses?${q}`);
     },

@@ -17,6 +17,7 @@ type CashEntry = {
   notes?: string | null;
   direction?: 'in' | 'out';
   branchId?: string | null;
+  createdByName?: string | null;
 };
 
 type Summary = {
@@ -47,6 +48,8 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
   const { toast } = useToast();
   const userBranchId = user?.branchId ?? null;
   const isAdmin = !!user?.role && ADMIN_ROLES.includes(user.role);
+  // Cash Book: only branch-assigned users enter data — head office is view-only.
+  const canWrite = !!userBranchId;
 
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchFilter, setBranchFilter] = useState<string>('');
@@ -65,7 +68,6 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
     expenseDate: todayStr(),
     paymentMethod: 'Cash',
     description: '',
-    branchId: '',
   });
 
   const [manageOpen, setManageOpen] = useState(false);
@@ -107,10 +109,6 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
     const amount = Number(form.amount);
     if (!form.category.trim()) return toast('Category is required', 'error');
     if (!Number.isFinite(amount) || amount <= 0) return toast('Enter a valid amount', 'error');
-    if (!userBranchId && !isAdmin && !effectiveBranch) {
-      // Head-office staff without admin rights still need a branch to post to
-      if (!form.branchId) return toast('Select a branch', 'error');
-    }
     setSubmitting(true);
     try {
       await api.expenses.create({
@@ -120,7 +118,6 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
         expenseDate: form.expenseDate,
         paymentMethod: form.paymentMethod,
         direction: form.direction,
-        branchId: userBranchId || form.branchId || undefined,
       });
       setAddOpen(false);
       setForm(f => ({ ...f, category: '', amount: '', description: '' }));
@@ -182,13 +179,15 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
               <Building2 size={16} /> Branches
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setAddOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-brand text-white rounded-xl text-sm font-bold"
-          >
-            <Plus size={16} /> Add Entry
-          </button>
+          {canWrite && (
+            <button
+              type="button"
+              onClick={() => setAddOpen(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-brand text-white rounded-xl text-sm font-bold"
+            >
+              <Plus size={16} /> Add Entry
+            </button>
+          )}
         </div>
       </div>
 
@@ -321,6 +320,7 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
                   <th className="px-4 py-3">Description</th>
                   {!userBranchId && <th className="px-4 py-3">Branch</th>}
                   <th className="px-4 py-3">Method</th>
+                  <th className="px-4 py-3">Entered By</th>
                   <th className="px-4 py-3 text-right">Amount</th>
                   <th className="px-4 py-3" />
                 </tr>
@@ -343,6 +343,7 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
                     <td className="px-4 py-3 text-gray-600">{e.description || e.notes || '—'}</td>
                     {!userBranchId && <td className="px-4 py-3 text-gray-600">{branchName(e.branchId)}</td>}
                     <td className="px-4 py-3 text-gray-600">{e.paymentMethod}</td>
+                    <td className="px-4 py-3 text-gray-600">{e.createdByName || '—'}</td>
                     <td
                       className={cn(
                         'px-4 py-3 text-right font-bold whitespace-nowrap',
@@ -352,14 +353,16 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
                       {e.direction === 'in' ? '+' : '−'} {inr(e.amount)}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => remove(e.id)}
-                        className="text-gray-300 hover:text-rose-600"
-                        title="Delete entry"
-                      >
-                        <Trash2 size={15} />
-                      </button>
+                      {canWrite && (
+                        <button
+                          type="button"
+                          onClick={() => remove(e.id)}
+                          className="text-gray-300 hover:text-rose-600"
+                          title="Delete entry"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -436,36 +439,17 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Method</label>
-                  <select
-                    value={form.paymentMethod}
-                    onChange={e => setForm({ ...form, paymentMethod: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-xl bg-white"
-                  >
-                    {PAYMENT_METHODS.map(m => (
-                      <option key={m}>{m}</option>
-                    ))}
-                  </select>
-                </div>
-                {!userBranchId && (
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Branch</label>
-                    <select
-                      value={form.branchId}
-                      onChange={e => setForm({ ...form, branchId: e.target.value })}
-                      className="w-full px-4 py-2 border border-gray-200 rounded-xl bg-white"
-                    >
-                      <option value="">Head Office</option>
-                      {branches.map(b => (
-                        <option key={b.id} value={b.id}>
-                          {b.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+              <div>
+                <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Method</label>
+                <select
+                  value={form.paymentMethod}
+                  onChange={e => setForm({ ...form, paymentMethod: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl bg-white"
+                >
+                  {PAYMENT_METHODS.map(m => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Description</label>
