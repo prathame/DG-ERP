@@ -22,13 +22,23 @@ const router = Router();
  * the API forces it on every read/write. NULL branch_id = head office, sees all
  * branches (can still filter with ?branchId=). This is the single choke point for
  * cross-branch isolation on expenses; routes must call it before using branchId.
+ * Also carries the tenant business_type — cashbook tenants are write-locked to
+ * branch users (head office is view-only).
  */
-async function resolveBranchScope(req: AuthRequest, tenantId: string): Promise<string | null> {
+type UserScope = { branchId: string | null; businessType: string };
+
+async function resolveUserScope(req: AuthRequest, tenantId: string): Promise<UserScope> {
   const userId = req.user?.userId;
-  if (!userId) return null;
-  const row = (await pool.query('SELECT branch_id FROM users WHERE id = $1 AND tenant_id = $2', [userId, tenantId]))
-    .rows[0] as { branch_id: string | null } | undefined;
-  return row?.branch_id ?? null;
+  if (!userId) return { branchId: null, businessType: 'manufacturer' };
+  const row = (
+    await pool.query(
+      `SELECT u.branch_id, COALESCE(t.business_type, 'manufacturer') AS business_type
+       FROM users u JOIN tenants t ON u.tenant_id = t.id
+       WHERE u.id = $1 AND u.tenant_id = $2`,
+      [userId, tenantId],
+    )
+  ).rows[0] as { branch_id: string | null; business_type: string } | undefined;
+  return { branchId: row?.branch_id ?? null, businessType: row?.business_type || 'manufacturer' };
 }
 
 type ExpenseRowOut = {
@@ -67,9 +77,9 @@ router.get('/api/expenses', async (req, res) => {
     if (!tenantId) return res.status(401).json({ error: 'Tenant ID required' });
     const { category, from, to } = req.query;
     // Branch scope: forced for branch staff; optional filter for head office (?branchId=)
-    const branchScope = await resolveBranchScope(req as AuthRequest, tenantId);
+    const userScope = await resolveUserScope(req as AuthRequest, tenantId);
     const branchFilter =
-      branchScope ?? (typeof req.query.branchId === 'string' && req.query.branchId ? req.query.branchId : null);
+      userScope.branchId ?? (typeof req.query.branchId === 'string' && req.query.branchId ? req.query.branchId : null);
 
     // CSV export — direct ops query, no pagination
     if (req.query.format === 'csv') {
@@ -195,30 +205,32 @@ router.get('/api/expenses', async (req, res) => {
       return res.json(out);
     }
 
-    let where = 'WHERE tenant_id = $1';
+    let where = 'WHERE e.tenant_id = $1';
     const params: unknown[] = [tenantId];
     let idx = 2;
     if (typeof category === 'string' && category) {
-      where += ` AND category = $${idx++}`;
+      where += ` AND e.category = $${idx++}`;
       params.push(category);
     }
     if (typeof from === 'string' && from) {
-      where += ` AND expense_date >= $${idx++}`;
+      where += ` AND e.expense_date >= $${idx++}`;
       params.push(from);
     }
     if (typeof to === 'string' && to) {
-      where += ` AND expense_date <= $${idx++}`;
+      where += ` AND e.expense_date <= $${idx++}`;
       params.push(to);
     }
     if (branchFilter) {
-      where += ` AND branch_id = $${idx++}`;
+      where += ` AND e.branch_id = $${idx++}`;
       params.push(branchFilter);
     }
     // Staff payroll rows are mirrored into expenses for audit; list them only under Staff.
     where += ` ${EXCLUDE_STAFF_PAYROLL_EXPENSE_CATEGORY_SQL}`;
-    const total = Number((await pool.query(`SELECT COUNT(*)::int AS c FROM expenses ${where}`, params)).rows[0].c);
+    const total = Number((await pool.query(`SELECT COUNT(*)::int AS c FROM expenses e ${where}`, params)).rows[0].c);
     const { rows } = await pool.query(
-      `SELECT * FROM expenses ${where} ORDER BY expense_date DESC LIMIT $${idx++} OFFSET $${idx}`,
+      `SELECT e.*, u.name AS created_by_name FROM expenses e
+       LEFT JOIN users u ON u.id = e.created_by AND u.tenant_id = e.tenant_id
+       ${where} ORDER BY e.expense_date DESC LIMIT $${idx++} OFFSET $${idx}`,
       [...params, limit, offset],
     );
     res.setHeader('X-Total-Count', String(total));
@@ -237,6 +249,8 @@ router.get('/api/expenses', async (req, res) => {
         notes: r.notes,
         direction: (r.direction as string) || 'out',
         branchId: (r.branch_id as string) || null,
+        createdBy: (r.created_by as string) || null,
+        createdByName: (r.created_by_name as string) || null,
         source: 'ops' as const,
         booksVoucherId: null,
       })),
@@ -322,9 +336,9 @@ router.get('/api/expenses/cash-summary', async (req, res) => {
   try {
     const tenantId = req.headers['x-tenant-id'] as string;
     if (!tenantId) return res.status(401).json({ error: 'Tenant ID required' });
-    const branchScope = await resolveBranchScope(req as AuthRequest, tenantId);
+    const userScope = await resolveUserScope(req as AuthRequest, tenantId);
     const branchFilter =
-      branchScope ?? (typeof req.query.branchId === 'string' && req.query.branchId ? req.query.branchId : null);
+      userScope.branchId ?? (typeof req.query.branchId === 'string' && req.query.branchId ? req.query.branchId : null);
     const today = new Date().toISOString().slice(0, 10);
     const from = (typeof req.query.from === 'string' && req.query.from) || today;
     const to = (typeof req.query.to === 'string' && req.query.to) || today;
@@ -372,9 +386,13 @@ router.post('/api/expenses', blockVendors, async (req: AuthRequest, res) => {
     if (parsedAmount > 100_000_000) return res.status(400).json({ error: 'Amount exceeds maximum limit' });
     const direction = req.body.direction === 'in' ? 'in' : 'out';
     // Branch: forced to the login's branch for branch staff; head office may pass one.
-    const branchScope = await resolveBranchScope(req, tenantId);
+    const userScope = await resolveUserScope(req, tenantId);
+    // Cash Book tenants: only branch users write; head office is view-only.
+    if (userScope.businessType === 'cashbook' && !userScope.branchId) {
+      return res.status(403).json({ error: 'Only branch users can add cash book entries' });
+    }
     const branchId =
-      branchScope ?? (typeof req.body.branchId === 'string' && req.body.branchId ? req.body.branchId : null);
+      userScope.branchId ?? (typeof req.body.branchId === 'string' && req.body.branchId ? req.body.branchId : null);
     if (branchId) {
       const branchExists = (
         await pool.query('SELECT 1 FROM branches WHERE id = $1 AND tenant_id = $2', [branchId, tenantId])
@@ -391,7 +409,7 @@ router.post('/api/expenses', blockVendors, async (req: AuthRequest, res) => {
 
       await setTenantContext(client, tenantId);
       await client.query(
-        'INSERT INTO expenses (id, tenant_id, category, description, amount, expense_date, payment_method, reference_number, notes, branch_id, direction) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+        'INSERT INTO expenses (id, tenant_id, category, description, amount, expense_date, payment_method, reference_number, notes, branch_id, direction, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
         [
           id,
           tenantId,
@@ -404,6 +422,7 @@ router.post('/api/expenses', blockVendors, async (req: AuthRequest, res) => {
           notes || null,
           branchId,
           direction,
+          req.user?.userId ?? null,
         ],
       );
       await withBooks(async () => {
@@ -446,6 +465,7 @@ router.post('/api/expenses', blockVendors, async (req: AuthRequest, res) => {
       notes,
       direction,
       branchId,
+      createdBy: req.user?.userId ?? null,
       source: booksVoucherId ? 'books' : 'ops',
       booksVoucherId,
     });
@@ -478,13 +498,16 @@ router.delete('/api/expenses/:id', blockVendors, async (req: AuthRequest, res) =
       // Branch staff (non-admin) may delete only entries of their own branch.
       const userRole = req.user?.role as string | undefined;
       const isAdminUser = !!userRole && ['Admin', 'Super Admin', 'super_admin', 'owner'].includes(userRole);
-      if (!isAdminUser) {
-        const branchScope = await resolveBranchScope(req, tenantId);
-        if (!branchScope) {
+      // Cash Book tenants: branch users manage their own entries; head office is view-only —
+      // even admins go through the branch-scoped path below.
+      const cashbookTenant = (await resolveUserScope(req, tenantId)).businessType === 'cashbook';
+      if (!isAdminUser || cashbookTenant) {
+        const userScope = await resolveUserScope(req, tenantId);
+        if (!userScope.branchId) {
           await client.query('ROLLBACK');
           return res.status(403).json({ error: 'Admin access required' });
         }
-        if (!ops || ops.branch_id !== branchScope) {
+        if (!ops || ops.branch_id !== userScope.branchId) {
           await client.query('ROLLBACK');
           return res.status(404).json({ error: 'Expense not found' });
         }

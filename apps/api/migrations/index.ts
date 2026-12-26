@@ -248,4 +248,24 @@ export const migrations: Migration[] = [
       END $$;
     `,
   },
+
+  /**
+   * 0009 — Cash Book: who entered each entry. expenses.created_by → users(id, tenant_id)
+   * (composite FK; users are anonymized on delete, never removed, so RESTRICT is safe).
+   */
+  {
+    id: '0009_expenses_created_by',
+    up: `
+      ALTER TABLE expenses ADD COLUMN IF NOT EXISTS created_by TEXT;
+      CREATE INDEX IF NOT EXISTS idx_expenses_tenant_created_by ON expenses(tenant_id, created_by);
+      DO $$ BEGIN
+        ALTER TABLE expenses
+          ADD CONSTRAINT expenses_created_by_tenant_fk
+          FOREIGN KEY (created_by, tenant_id)
+          REFERENCES users(id, tenant_id)
+          ON DELETE RESTRICT;
+      EXCEPTION WHEN duplicate_object THEN NULL;
+      END $$;
+    `,
+  },
 ];
