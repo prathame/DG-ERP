@@ -1898,6 +1898,10 @@ export function SettingsView({
   // Cap / phone service: GSTIN + rates live under Business Identity (company card).
   // Desktop service: keep the GST Settings tab (same as manufacturer) so GSTIN is editable.
   const hideGstModule = serviceProductSettingsUx && !desktopGlass;
+  // Cash Book tenants: trim Settings to what a cash-flow vertical uses —
+  // no GST/bill/WhatsApp/guide. Keep personal, company (identity + appearance),
+  // data, preferences, and users (branch logins).
+  const cashbookSettings = getBusinessConfig().type === 'cashbook';
 
   const showTab = (id: SettingsTabId | SettingsTabId[]) => {
     const ids = Array.isArray(id) ? id : [id];
@@ -1912,12 +1916,22 @@ export function SettingsView({
     // stays reachable for non-admins, but the company identity form inside is Admin-only (below).
     { id: 'company', label: st('settings.companyDetails'), icon: Building2, hidden: !user },
     // GST tab has no non-admin content (identity form + WhatsApp GST API are both Admin-only).
-    { id: 'gst', label: st('settings.gstSettings'), icon: FileCheck, hidden: !user || !isAdmin || hideGstModule },
-    { id: 'bill', label: st('settings.billCustomization'), icon: FileText, hidden: !user || !isAdmin },
-    { id: 'whatsapp', label: 'Communication', icon: MessageCircle, hidden: !user || !isAdmin },
+    {
+      id: 'gst',
+      label: st('settings.gstSettings'),
+      icon: FileCheck,
+      hidden: !user || !isAdmin || hideGstModule || cashbookSettings,
+    },
+    {
+      id: 'bill',
+      label: st('settings.billCustomization'),
+      icon: FileText,
+      hidden: !user || !isAdmin || cashbookSettings,
+    },
+    { id: 'whatsapp', label: 'Communication', icon: MessageCircle, hidden: !user || !isAdmin || cashbookSettings },
     { id: 'data', label: st('settings.dataManagement'), icon: HardDrive, hidden: !user || !isAdmin },
     { id: 'preferences', label: st('settings.preferences'), icon: Bell, hidden: !user },
-    { id: 'guide', label: st('settings.howToGuide'), icon: BookOpen, hidden: !user },
+    { id: 'guide', label: st('settings.howToGuide'), icon: BookOpen, hidden: !user || cashbookSettings },
     { id: 'users', label: st('settings.users'), icon: UserCog, hidden: !user || !isAdmin || serviceMobile },
   ];
 

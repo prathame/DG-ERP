@@ -1,6 +1,7 @@
 import { session } from './session';
 
-export type BusinessType = 'manufacturer' | 'dealer' | 'retail' | 'service' | 'silver_casting' | 'hotel_restaurant';
+export type BusinessType =
+  'manufacturer' | 'dealer' | 'retail' | 'service' | 'silver_casting' | 'hotel_restaurant' | 'cashbook';
 
 export interface BusinessConfig {
   type: BusinessType;
@@ -55,6 +56,47 @@ export interface BusinessConfig {
 }
 
 const CONFIGS: Record<BusinessType, BusinessConfig> = {
+  /** Cash Book — multi-branch daily in/out ledger. No supply-chain features at all. */
+  cashbook: {
+    type: 'cashbook',
+    labels: {
+      vendors: 'Branches',
+      distribution: 'Distribution',
+      finance: 'Payments',
+      purchaseCost: 'Purchase Cost',
+      distributionRevenue: 'Money In',
+    },
+    features: {
+      inventory: false,
+      distribution: false,
+      barcodes: false,
+      warranty: false,
+      rewards: false,
+      customerTracking: false,
+      eWayBill: false,
+      gstSplit: false,
+      vendorFinance: false,
+      invoiceFinance: false,
+      metalInventory: false,
+      weighScale: false,
+      jewelleryTags: false,
+      hospitality: false,
+      books: false,
+      stockWithVendors: false,
+    },
+    financeView: 'invoice',
+    analytics: {
+      showDispatched: false,
+      outstandingLabel: 'Outstanding',
+      outstandingKey: 'invoiceOutstanding',
+      collectionsLabel: 'Money In',
+      revenueLabel: 'Revenue',
+    },
+    accounts: {
+      hideTabs: ['sales', 'distribution', 'stock'],
+      distributionRegisterLabel: 'Distribution Register',
+    },
+  },
   manufacturer: {
     type: 'manufacturer',
     labels: {
