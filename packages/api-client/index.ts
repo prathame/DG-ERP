@@ -1617,6 +1617,7 @@ export const api = {
         companyName?: string;
         permissions?: Record<string, string> | string[] | null;
         vendorId?: string | null;
+        branchId?: string | null;
         autoWhatsapp?: boolean;
         defaultGstRate?: number;
         gstNumber?: string | null;
@@ -1869,6 +1870,7 @@ export const api = {
         companyName?: string;
         permissions?: Record<string, string> | string[] | null;
         vendorId?: string | null;
+        branchId?: string | null;
         gstNumber?: string | null;
         defaultGstRate?: number;
         businessType?: string;
