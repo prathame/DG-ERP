@@ -3,7 +3,7 @@ export const HORIZONTAL_NAV_GROUPS = [
   {
     id: 'analytics',
     labelKey: 'navSections.home',
-    tabIds: ['analytics', 'masters'],
+    tabIds: ['analytics', 'masters', 'cashbook'],
   },
   {
     id: 'operations',

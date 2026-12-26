@@ -197,4 +197,55 @@ export const migrations: Migration[] = [
       END $$;
     `,
   },
+
+  /**
+   * 0008 — Cash Book vertical: multi-branch daily in/out ledger.
+   *
+   * branches: one row per branch inside a tenant. users.branch_id scopes a staff
+   * login to one branch (NULL = head office, sees all). expenses gains branch_id
+   * and direction ('in' = money earned, 'out' = expense) so income and expense
+   * entries share one table and the existing list/filter UI.
+   */
+  {
+    id: '0008_cashbook_branches',
+    up: `
+      CREATE TABLE IF NOT EXISTS branches (
+        id TEXT NOT NULL,
+        tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (id, tenant_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_branches_tenant ON branches(tenant_id);
+
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS branch_id TEXT;
+
+      ALTER TABLE expenses ADD COLUMN IF NOT EXISTS branch_id TEXT;
+      ALTER TABLE expenses ADD COLUMN IF NOT EXISTS direction TEXT NOT NULL DEFAULT 'out';
+      CREATE INDEX IF NOT EXISTS idx_expenses_tenant_branch_date ON expenses(tenant_id, branch_id, expense_date);
+
+      -- Composite FK: an expense can only point at a branch in the same tenant.
+      DO $$ BEGIN
+        ALTER TABLE expenses
+          ADD CONSTRAINT expenses_branch_tenant_fk
+          FOREIGN KEY (branch_id, tenant_id)
+          REFERENCES branches(id, tenant_id)
+          ON DELETE RESTRICT;
+      EXCEPTION WHEN duplicate_object THEN NULL;
+      END $$;
+
+      ALTER TABLE branches ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE branches FORCE ROW LEVEL SECURITY;
+      DO $$ BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_policies
+          WHERE tablename = 'branches' AND policyname = 'branches_tenant_isolation'
+        ) THEN
+          CREATE POLICY branches_tenant_isolation ON branches
+            USING (tenant_id = current_setting('app.tenant_id', true))
+            WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
+        END IF;
+      END $$;
+    `,
+  },
 ];

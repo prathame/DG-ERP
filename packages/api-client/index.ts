@@ -1692,12 +1692,13 @@ export const api = {
       }),
   },
   expenses: {
-    list: (filters?: { category?: string; from?: string; to?: string }) => {
+    list: (filters?: { category?: string; from?: string; to?: string; branchId?: string }) => {
       const q = new URLSearchParams();
       if (filters?.category) q.set('category', filters.category);
       const range = globalReportingRange();
       q.set('from', filters?.from || range.from);
       q.set('to', filters?.to || range.to);
+      if (filters?.branchId) q.set('branchId', filters.branchId);
       return fetchApi<
         {
           id: string;
@@ -1708,8 +1709,21 @@ export const api = {
           paymentMethod: string;
           referenceNumber?: string;
           notes?: string;
+          direction?: 'in' | 'out';
+          branchId?: string | null;
         }[]
       >(`/expenses?${q}`);
+    },
+    cashSummary: (from: string, to: string, branchId?: string) => {
+      const q = new URLSearchParams({ from, to });
+      if (branchId) q.set('branchId', branchId);
+      return fetchApi<{
+        from: string;
+        to: string;
+        moneyIn: number;
+        moneyOut: number;
+        byBranch: { branchId: string | null; moneyIn: number; moneyOut: number }[];
+      }>(`/expenses/cash-summary?${q}`);
     },
     summary: (year?: number) =>
       fetchApi<{
@@ -1726,12 +1740,25 @@ export const api = {
       paymentMethod?: string;
       referenceNumber?: string;
       notes?: string;
+      direction?: 'in' | 'out';
+      branchId?: string;
     }) =>
       fetchApi<{ id: string; category: string; amount: number }>('/expenses', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
     delete: (id: string) => fetchApi<{ ok: boolean }>(`/expenses/${id}`, { method: 'DELETE' }),
+  },
+  branches: {
+    list: () => fetchApi<{ id: string; name: string; createdAt?: string }[]>('/branches'),
+    create: (name: string) =>
+      fetchApi<{ id: string; name: string }>('/branches', { method: 'POST', body: JSON.stringify({ name }) }),
+    rename: (id: string, name: string) =>
+      fetchApi<{ id: string; name: string }>(`/branches/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ name }),
+      }),
+    remove: (id: string) => fetchApi<{ ok: boolean }>(`/branches/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   },
   staff: {
     list: (search?: string, from?: string, to?: string) => {
@@ -1942,6 +1969,7 @@ export const api = {
         companyName?: string;
         permissions?: string[];
         vendorId?: string;
+        branchId?: string;
       },
     ) =>
       fetchApi<{
@@ -1958,7 +1986,7 @@ export const api = {
     updateUser: (
       adminUserId: string,
       userId: string,
-      data: { role?: string; permissions?: Record<string, string> | string[]; vendorId?: string },
+      data: { role?: string; permissions?: Record<string, string> | string[]; vendorId?: string; branchId?: string },
     ) =>
       fetchApi<{
         id: string;

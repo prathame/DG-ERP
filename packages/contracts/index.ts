@@ -29,7 +29,8 @@ export type Tab =
   | 'book_vouchers'
   | 'book_products'
   | 'book_import'
-  | 'job_work';
+  | 'job_work'
+  | 'cashbook';
 
 export interface Product {
   id: string;

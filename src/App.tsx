@@ -33,6 +33,7 @@ import {
   ListOrdered,
   BookOpen,
   IdCard,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from './lib/utils';
@@ -145,6 +146,7 @@ const InvoiceFinanceView = lazy(() =>
 const PurchasesView = lazy(() =>
   import('./features/purchases/PurchasesView').then(m => ({ default: m.PurchasesView })),
 );
+const CashBookView = lazy(() => import('./features/cashbook/CashBookView').then(m => ({ default: m.CashBookView })));
 const QuotationsView = lazy(() =>
   import('./features/quotations/QuotationsView').then(m => ({ default: m.QuotationsView })),
 );
@@ -960,6 +962,7 @@ export default function App() {
     hosp_parcels: ShoppingBag,
     hosp_menu: BookOpen,
     hosp_members: IdCard,
+    cashbook: Wallet,
   };
   const navLabel = (id: string, fallback: string) => tc(id, fallback);
   const navItem = (id: string, fallback: string, show: boolean) => ({
@@ -976,6 +979,7 @@ export default function App() {
       items: [
         navItem('analytics', t('nav.analytics'), tv('analytics')),
         navItem('masters', t('nav.masters'), tv('masters')),
+        navItem('cashbook', tc('cashbook', 'Cash Book'), tv('cashbook')),
       ],
     },
     {
@@ -2114,6 +2118,7 @@ export default function App() {
                         />
                       )}
                       {canAccess(activeTab) && activeTab === 'sales' && <SalesEntryView user={user} />}
+                      {canAccess(activeTab) && activeTab === 'cashbook' && <CashBookView user={user} />}
                       {canAccess(activeTab) && activeTab === 'purchases' && (
                         <PurchasesView
                           accessLevel={getAccess('purchases')}

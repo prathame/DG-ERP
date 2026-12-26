@@ -1576,6 +1576,7 @@ export function SettingsView({
     role?: string;
     permissions?: string[] | null;
     vendorId?: string | null;
+    branchId?: string | null;
   } | null>(null);
   const [addUserForm, setAddUserForm] = useState({
     email: '',
@@ -1584,12 +1585,16 @@ export function SettingsView({
     role: 'Staff',
     permissions: { ...ROLE_PRESETS.Staff } as Record<string, string>,
     vendorId: '',
+    branchId: '',
   });
   const [vendors, setVendors] = useState<Vendor[]>([]);
+  // Cash Book vertical: branches a user can be assigned to (empty for other business types)
+  const [branchesList, setBranchesList] = useState<{ id: string; name: string }[]>([]);
   const [editUserForm, setEditUserForm] = useState({
     role: '',
     permissions: {} as Record<string, string>,
     vendorId: '',
+    branchId: '',
   });
   const [userSubmitting, setUserSubmitting] = useState(false);
   const [backupSettings, setBackupSettings] = useState<{
@@ -1714,6 +1719,10 @@ export function SettingsView({
     if (isAdmin && user && !serviceMobile) {
       setUsersLoading(true);
       loadUsers().finally(() => setUsersLoading(false));
+      api.branches
+        .list()
+        .then(setBranchesList)
+        .catch(() => []);
     }
   }, [isAdmin, user?.id]);
   useEffect(() => {
@@ -1840,6 +1849,7 @@ export function SettingsView({
         ...addUserForm,
         permissions: addUserForm.permissions,
         vendorId: addUserForm.role === 'Vendor' ? addUserForm.vendorId : undefined,
+        branchId: branchesList.length ? addUserForm.branchId || undefined : undefined,
       });
       setAddUserOpen(false);
       setAddUserForm({
@@ -1849,6 +1859,7 @@ export function SettingsView({
         role: 'Staff',
         permissions: { ...ROLE_PRESETS.Staff },
         vendorId: '',
+        branchId: '',
       });
       await loadUsers();
     } catch (err) {
@@ -1871,6 +1882,7 @@ export function SettingsView({
         role: editUserForm.role,
         permissions: editUserForm.permissions,
         vendorId: editUserForm.role === 'Vendor' ? editUserForm.vendorId : undefined,
+        ...(branchesList.length ? { branchId: editUserForm.branchId || '' } : {}),
       });
       setEditUserTarget(null);
       await loadUsers();
@@ -3670,6 +3682,7 @@ export function SettingsView({
                               <th className="px-4 py-3">Name</th>
                               <th className="px-4 py-3">Email</th>
                               <th className="px-4 py-3">Role</th>
+                              {branchesList.length > 0 && <th className="px-4 py-3">Branch</th>}
                               <th className="px-4 py-3">Actions</th>
                             </tr>
                           </thead>
@@ -3685,6 +3698,12 @@ export function SettingsView({
                                       {u.role ?? 'Staff'}
                                     </span>
                                   </td>
+                                  {branchesList.length > 0 && (
+                                    <td className="px-4 py-3 text-sm text-gray-600">
+                                      {branchesList.find(b => b.id === (u as Record<string, unknown>).branchId)?.name ??
+                                        'Head Office'}
+                                    </td>
+                                  )}
                                   <td className="px-4 py-3">
                                     {u.id === user?.id ? (
                                       <span className="text-xs text-gray-400">You</span>
@@ -3705,6 +3724,7 @@ export function SettingsView({
                                                 string
                                               >,
                                               vendorId: ((u as Record<string, unknown>).vendorId as string) ?? '',
+                                              branchId: ((u as Record<string, unknown>).branchId as string) ?? '',
                                             });
                                           }}
                                           className="text-sm font-bold text-brand hover:underline flex items-center gap-1"
@@ -3855,6 +3875,23 @@ export function SettingsView({
                       </select>
                     </div>
                   )}
+                  {branchesList.length > 0 && (
+                    <div>
+                      <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Branch</label>
+                      <select
+                        value={addUserForm.branchId}
+                        onChange={e => setAddUserForm({ ...addUserForm, branchId: e.target.value })}
+                        className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand"
+                      >
+                        <option value="">Head Office (all branches)</option>
+                        {branchesList.map(b => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <div>
                     <label className="text-xs font-bold text-gray-400 uppercase block mb-2">Tab Permissions</label>
                     <div className="border border-gray-200 rounded-lg overflow-x-auto">
@@ -3995,6 +4032,23 @@ export function SettingsView({
                         {vendors.map(v => (
                           <option key={v.id} value={v.id}>
                             {v.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  {branchesList.length > 0 && (
+                    <div>
+                      <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Branch</label>
+                      <select
+                        value={editUserForm.branchId}
+                        onChange={e => setEditUserForm({ ...editUserForm, branchId: e.target.value })}
+                        className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand"
+                      >
+                        <option value="">Head Office (all branches)</option>
+                        {branchesList.map(b => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
                           </option>
                         ))}
                       </select>

@@ -10,6 +10,7 @@ export const NAMED_BUSINESS_TYPES = [
   'service',
   'silver_casting',
   'hotel_restaurant',
+  'cashbook',
 ] as const;
 
 export type NamedBusinessType = (typeof NAMED_BUSINESS_TYPES)[number];
@@ -43,6 +44,8 @@ const baseAllVisible = (overrides: Partial<TabConfig> = {}): TabConfig => ({
   hosp_members: { label: 'Members', visible: false },
   // Job Work — VMC / die-making factory job tracking; off by default, on for manufacturer
   job_work: { label: 'Job Work', visible: false },
+  // Cash Book — multi-branch daily cash-in/cash-out; only the cashbook preset shows it
+  cashbook: { label: 'Cash Book', visible: false },
   // Ledgers/vouchers / Miracle — off in base; BOOKS_ON enables under Accounts for every named type
   // Device Settings collapses the family to one `books` toggle; book_* remain for SA / deep links
   books: { label: 'Ledgers & vouchers', visible: false },
@@ -135,6 +138,29 @@ export const TAB_PRESETS: Record<NamedBusinessType, TabConfig> = {
     hosp_menu: { label: 'Menu', visible: true },
     hosp_members: { label: 'Members', visible: true },
     ...BOOKS_ON,
+  }),
+  /**
+   * Cash Book — multi-branch daily income/expense ledger. Only the cash book
+   * (branches + daily entries) and Settings are exposed; no books/inventory/etc.
+   */
+  cashbook: baseAllVisible({
+    analytics: { label: 'Analytics', visible: false },
+    masters: { label: 'Masters', visible: false },
+    inventory: { label: 'Inventory', visible: false },
+    distribution: { label: 'Distribution', visible: false },
+    sales: { label: 'Sales Entry', visible: false },
+    purchases: { label: 'Purchases', visible: false },
+    verification: { label: 'Search / Verify', visible: false },
+    quotations: { label: 'Quotations', visible: false },
+    invoices: { label: 'Invoices', visible: false },
+    finance: { label: 'Finance', visible: false },
+    accounts: { label: 'Accounts', visible: false },
+    warranty: { label: 'Warranty', visible: false },
+    replacements: { label: 'Replacements', visible: false },
+    rewards: { label: 'Rewards', visible: false },
+    chatbot: { label: 'Chatbot', visible: false },
+    cashbook: { label: 'Cash Book', visible: true },
+    settings: { label: 'Settings', visible: true },
   }),
 };
 
