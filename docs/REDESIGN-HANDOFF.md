@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-The previous redesign batches are merged into `main` through PR #548 (`e767441f`), including distribution editing and confirmations. The current branch is `codex/distribution-document-dialogs`, based on that commit. It modernizes GST split and E-Way Bill export dialogs. Do not resume older merged branches.
+Main includes redesign PR #549 and subsequent Cash Book/branch and Mac packaging changes through PR #555 (`76869449`). The current branch is `codex/distribution-creation-editor`, based on that commit. It adapts distribution/sale creation and inline party creation to the platform dialog and document layouts. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/distribution-document-dialogs` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Distribution editing merged through #548. GST split and E-Way Bill export now use platform dialogs with pending guards and accessible fields. Next: distribution creation, native supplier/history and distribution presentation, then reports/operations. Preserve GST document splits, stock/returns, payments, RCM, reminders, imports and printing. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/distribution-creation-editor` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Main includes redesign through #549 plus Cash Book/branch and Mac packaging work through #555. Distribution creation now uses platform document layouts and mobile product cards. Next: native supplier/history and distribution presentation, reporting/analytics interiors, then remaining operational modules. Include Cash Book in the design/parity review and preserve branch authorization. Preserve tax, stock, cash/debit, payment, import and print/share rules. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -222,3 +222,13 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - E-Way Bill export uses a platform dialog, associated field labels, required-field form validation and fixed download/cancel actions. Pending export disables fields/dismissal/repeat submission. Unsuccessful HTTP responses are surfaced instead of downloaded as JSON. Existing transport/ship-to fields, normalization, lookup callback, tenant/auth headers, endpoint and download filename remain.
 - Validation: TypeScript, Prettier and whitespace checks passed; scoped ESLint has no errors and three pre-existing distribution controller warnings. Browser/build/native suites not repeated per prior user direction. No actual financial/compliance writes, exports, printing or sharing executed; interactive confirmation, error/retry, keyboard/touch and native download flows remain pending.
 - Next: distribution creation, native supplier/history and distribution presentation, reporting/operations. Overall redesign and production verification remain incomplete.
+
+
+## Distribution creation checkpoint
+
+- Baseline main through #555 (`76869449`); branch `codex/distribution-creation-editor`. Preserves newer Cash Book/branch and Mac signing changes.
+- CreateDistributionModal uses AppModal and app-owned DocumentEditor compositions for party/date, product entry and payment review. Native/service mobile and narrow browser use the existing responsive product-card styles; wide browser/desktop retain a ledger. Bulk GST remains visible above both layouts.
+- Supplier/customer and product pickers have explicit label associations; quantity, price, discount and GST fields have accessible names. Cash/debit controls expose selected state. Persistent footer provides Save/Cancel or post-save Done. Existing CSV parsing, pack display, rate lookup, stock filters, GST calculations and create payload are retained.
+- Saving, cash-account preparation, inline party creation and post-save print/share pending state guard dismissal and conflicting actions. Inline customer/vendor creation uses RecordEditorDialog. Existing print/share handlers and quick-product creation are retained.
+- Validation: TypeScript, scoped ESLint (zero warnings/errors), Prettier and whitespace checks passed. No browser/build/native suites repeated per prior user direction; no actual financial/stock/customer creation, imports, printing or sharing executed. Interactive flows and post-save error recovery remain pending.
+- Updated the main progress table to reflect merged purchase/distribution dialogs and added Cash Book review. Next: native supplier/history and distribution presentation; account/report/analytics interiors; remaining operations and full production verification. Overall redesign is incomplete.
