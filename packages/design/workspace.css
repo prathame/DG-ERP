@@ -2546,6 +2546,9 @@ html.dark .web-invoice-ledger thead th {
   gap: 1.5rem;
   min-width: 0;
 }
+.web-analytics-ledger {
+  min-width: 0;
+}
 .web-analytics-ledger table {
   min-width: 0;
 }

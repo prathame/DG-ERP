@@ -612,7 +612,7 @@ export function AccountsView({
       )}
 
       {!booksSelfContained && !loading && data && (
-        <ReportLayoutContext.Provider value={capMobileGlass ? 'mobile' : isElectronAppShell() ? 'desktop' : 'web'}>
+        <ReportLayoutContext.Provider value={isMobileAppShell() ? 'mobile' : isElectronAppShell() ? 'desktop' : 'web'}>
           <div id="accounts-content">
             {tab === 'pnl' && <ProfitLoss data={data} ds={ds} cfg={cfg} />}
             {tab === 'balance' && <BalanceSheet data={data} partySingular={partySingular} />}

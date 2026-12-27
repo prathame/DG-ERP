@@ -115,36 +115,38 @@ export function WebAnalyticsDashboard(p: AnalyticsDashboardProps) {
             {p.vendors.length === 0 ? (
               <p className="business-empty">{t('dashboard.noOutstanding')}</p>
             ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">#</th>
-                    <th scope="col">{t('dashboard.partySpotlight')}</th>
-                    <th scope="col" className="document-money">
-                      {t('dashboard.outstanding')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {p.vendors.slice(0, 6).map((v, i) => (
-                    <tr key={v.vendorId}>
-                      <td>{i + 1}</td>
-                      <th scope="row">
-                        <button
-                          type="button"
-                          className="document-ledger-open"
-                          onClick={() => p.onOpenOutstandingParty(v)}
-                        >
-                          <strong>{v.vendorName}</strong>
-                        </button>
+              <div className="document-ledger-scroll" role="region" aria-label="Outstanding parties" tabIndex={0}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">#</th>
+                      <th scope="col">{t('dashboard.partySpotlight')}</th>
+                      <th scope="col" className="document-money">
+                        {t('dashboard.outstanding')}
                       </th>
-                      <td className="document-money" data-tone="negative">
-                        {fmt(v.balance)}
-                      </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {p.vendors.slice(0, 6).map((v, i) => (
+                      <tr key={v.vendorId}>
+                        <td>{i + 1}</td>
+                        <th scope="row">
+                          <button
+                            type="button"
+                            className="document-ledger-open"
+                            onClick={() => p.onOpenOutstandingParty(v)}
+                          >
+                            <strong>{v.vendorName}</strong>
+                          </button>
+                        </th>
+                        <td className="document-money" data-tone="negative">
+                          {fmt(v.balance)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
 
@@ -161,29 +163,31 @@ export function WebAnalyticsDashboard(p: AnalyticsDashboardProps) {
             {p.activity.length === 0 ? (
               <p className="business-empty">{t('dashboard.noActivity')}</p>
             ) : (
-              <table>
-                <tbody>
-                  {p.activity.slice(0, 8).map(a => {
-                    const out = isOutflowActivity(a);
-                    return (
-                      <tr key={a.id + a.type}>
-                        <th scope="row">
-                          <button type="button" className="document-ledger-open" onClick={() => p.onOpenActivity(a)}>
-                            <strong>{a.label}</strong>
-                            <small>
-                              {p.activityLabel(a.type)} · {p.relativeTime(a.date)}
-                            </small>
-                          </button>
-                        </th>
-                        <td className="document-money" data-tone={out ? 'negative' : 'positive'}>
-                          {out ? '−' : '+'}
-                          {fmt(a.amount)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              <div className="document-ledger-scroll" role="region" aria-label="Recent activity" tabIndex={0}>
+                <table>
+                  <tbody>
+                    {p.activity.slice(0, 8).map(a => {
+                      const out = isOutflowActivity(a);
+                      return (
+                        <tr key={a.id + a.type}>
+                          <th scope="row">
+                            <button type="button" className="document-ledger-open" onClick={() => p.onOpenActivity(a)}>
+                              <strong>{a.label}</strong>
+                              <small>
+                                {p.activityLabel(a.type)} · {p.relativeTime(a.date)}
+                              </small>
+                            </button>
+                          </th>
+                          <td className="document-money" data-tone={out ? 'negative' : 'positive'}>
+                            {out ? '−' : '+'}
+                            {fmt(a.amount)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
         </div>
@@ -222,26 +226,28 @@ export function WebAnalyticsDashboard(p: AnalyticsDashboardProps) {
             </div>
           </dl>
           {p.payroll.byStaff.length > 0 && (
-            <table aria-label={t('dashboard.topStaffByPayment')}>
-              <thead>
-                <tr>
-                  <th scope="col">{t('dashboard.topStaffByPayment')}</th>
-                  <th scope="col">{t('dashboard.payments')}</th>
-                  <th scope="col" className="document-money">
-                    {t('dashboard.totalPaid')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {p.payroll.byStaff.slice(0, 5).map(s => (
-                  <tr key={s.name}>
-                    <th scope="row">{s.name}</th>
-                    <td>{s.payments}</td>
-                    <td className="document-money">{fmt(s.total)}</td>
+            <div className="document-ledger-scroll" role="region" aria-label="Staff payroll" tabIndex={0}>
+              <table aria-label={t('dashboard.topStaffByPayment')}>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('dashboard.topStaffByPayment')}</th>
+                    <th scope="col">{t('dashboard.payments')}</th>
+                    <th scope="col" className="document-money">
+                      {t('dashboard.totalPaid')}
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {p.payroll.byStaff.slice(0, 5).map(s => (
+                    <tr key={s.name}>
+                      <th scope="row">{s.name}</th>
+                      <td>{s.payments}</td>
+                      <td className="document-money">{fmt(s.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       )}

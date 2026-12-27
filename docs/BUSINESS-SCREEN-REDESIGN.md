@@ -261,3 +261,10 @@ Move the remaining Accounts report bodies (ReportTable, Notes, GSTR-2B/3B/ITC) o
 - Not converted yet: Credit/Debit Notes, register/outstanding/stock/GST tables (`ReportTable`), GSTR-2B, GSTR-3B, ITC ledger and Books self-contained panels.
 - Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and one pre-existing AccountsView unused-argument warning. Browser/build/native suites not repeated per prior user direction; no report was generated against real data, and no printing, export or mutation was executed. Visual review of both themes, narrow browser, Electron density, native cards and print output remains pending.
 - Next: convert `ReportTable`, NotesView and GSTR-3B/ITC/2B bodies to the report kit, then product verification/scanner presentation. Overall redesign remains incomplete.
+
+
+### PR #559 review fixes
+
+- Report bodies select mobile layout using `isMobileAppShell()`, including service-phone workflows independently of navigation chrome.
+- Browser analytics outstanding-party, recent-activity and payroll tables now sit in labelled, keyboard-focusable scroll regions. Their containing sections allow shrinking within the dashboard grid.
+- TypeScript, scoped lint (one existing unused `ds` warning), formatting and whitespace checks passed. Interactive/native and print verification remains pending.
