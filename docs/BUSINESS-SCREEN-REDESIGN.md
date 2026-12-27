@@ -23,7 +23,7 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | Settings | Independent web topic strip, desktop sidebar and mobile sheets | Review individual settings sections and all permission combinations |
 | Accounts | Independent browser report directory and parameters; separate desktop/mobile panels; shared report bodies | Redesign report-body internals; real report/export/printing and device review |
 | Vendor finance | Browser ledger and full-page statement; existing desktop inspector/mobile cards; stale selection/allocation protection | Payment/reminder/bank-preview dialogs extracted in #536; real payment, print and device review |
-| Distribution | Browser ledgers/details; platform batch editor, GST split/export/payment dialogs; creation now uses platform document layouts and mobile product cards | Native list/detail presentation; interactive delivery, returns, cash/debit and compliance review |
+| Distribution | Browser ledgers/details, desktop panels and native goods-distribution cards; platform creation/edit/payment/split/export dialogs | Service-business-specific presentation; interactive delivery, vendor-role, returns, document halves and compliance review |
 | Purchases | Browser supplier/expense ledger, native mobile cards, desktop directory; supplier history now uses all three record layouts; platform creation/detail/payment/return dialogs | Interactive purchase/return, pack/RCM, native import/scanner and permission review |
 | Product verification | Desktop panel moved | Dedicated web/mobile presentations and scanner review |
 | Analytics | Existing separate mobile panel; web still uses desktop presentation | Independent web reporting layout |
@@ -54,7 +54,7 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 
 ## Next implementation batch
 
-Continue native distribution list/detail presentation, then account report interiors and browser analytics. Remaining operational areas include product verification, Books, rewards, warranty/replacements, hospitality and super-admin. Review the new Cash Book alongside these screens. Existing platform shells are not evidence that every retained panel has been redesigned. Keep financial, stock, permission and sync controllers shared. Interactive, native-device, cloud/offline, accessibility, performance and signed-release verification remain a separate completion stage.
+Continue account report interiors and browser analytics, then product verification and remaining operational modules. Service-business-specific distribution presentation is still retained. Remaining operational areas include product verification, Books, rewards, warranty/replacements, hospitality and super-admin. Review the new Cash Book alongside these screens. Existing platform shells are not evidence that every retained panel has been redesigned. Keep financial, stock, permission and sync controllers shared. Interactive, native-device, cloud/offline, accessibility, performance and signed-release verification remain a separate completion stage.
 
 ## Billing continuation checkpoint
 
@@ -239,3 +239,13 @@ Continue native distribution list/detail presentation, then account report inter
 - PurchaseWorkspaceContent and SupplierHistoryContent share display mapping, filters and callbacks while app-owned wrappers choose platform layouts. No accounting, stock, mutation, permission or import handlers changed. Native mobile supplier/expense menus retain edit gates, Accounts hints and scan pending state.
 - Validation: TypeScript, formatting and whitespace checks passed. Scoped ESLint has no errors and one pre-existing purchases unused-import warning. Browser/build/native suites not repeated per prior user direction; no real financial writes/imports/scans executed. Device layout, directory actions, desktop selection, permissions and file-picker flows remain to verify.
 - Next: native distribution list/detail presentation, accounts/report/analytics interiors, remaining operational modules and full production verification. Overall redesign remains incomplete.
+
+
+## Native goods-distribution workspace checkpoint
+
+- Baseline #557 (`bc2fe810`); branch `codex/native-distribution-workspace`.
+- MobileDistributionPanel and MobileDistributionDetails use MobileRecordDirectory cards for goods-business party/document lists, vendor batches, batch products and barcode status details. Browser keeps WebRecordDirectory; desktop keeps existing panels. Service-business navigation/panels remain unchanged.
+- Shared DistributionWorkspaceContent and DistributionDetailContent supply display mapping, search/sort, counts and callback wiring to app-owned layouts. Native goods routing now uses existing platform drill-down controllers, including document-half selection, dispatch/compliance toolbar and permission-gated print/payment/edit actions. Vendor-address loading now covers this native route with the existing vendor-user exclusion.
+- Existing financial/stock calculations, API mutation payloads, reminder policy, tenant/vendor scoping and service navigation are retained. No new dependencies or business rules.
+- Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and three pre-existing distribution controller warnings. Browser/build/native suites not repeated per prior user direction; no real writes, reminders, compliance actions, printing or sharing executed. Native back navigation, vendor-role permissions, mixed GST halves, menus, dispatch and barcode flows remain to verify interactively.
+- Next: account report interiors, browser analytics, product verification and remaining operations. Service-specific presentation and full production verification remain; overall redesign is incomplete.
