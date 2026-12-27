@@ -1,3 +1,9 @@
+import { MobileDistributionPanel } from '../../../apps/mobile/src/features/distribution/MobileDistributionPanel';
+import {
+  MobileVendorSummary,
+  MobileBatchDetail,
+  MobileProductBarcodes,
+} from '../../../apps/mobile/src/features/distribution/MobileDistributionDetails';
 import { AppModal } from '../../components/ui/AppModal';
 import { WebDocumentEditor } from '../../../apps/web/features/billing/WebDocumentEditor';
 import { DesktopDocumentEditor } from '../../../apps/desktop/src/features/billing/DesktopDocumentEditor';
@@ -223,6 +229,8 @@ export function DistributionView({
   /** Service keeps modal/panel UX; all other business types use in-place replace navigation. */
   const isServiceBiz = businessType === 'service';
   const desktopGlass = isDesktopGlassUi(businessType);
+  const nativeGoodsWorkspace = isMobileAppShell() && !isServiceBiz;
+  const platformWorkspace = desktopGlass || nativeGoodsWorkspace;
   const editFormId = useId();
   const mobileEdit = isMobileAppShell();
   const DistributionEditor = mobileEdit
@@ -230,10 +238,26 @@ export function DistributionView({
     : isElectronAppShell()
       ? DesktopDocumentEditor
       : WebDocumentEditor;
-  const DistributionPanel = isElectronAppShell() ? DesktopDistributionPanel : WebDistributionPanel;
-  const VendorSummary = isElectronAppShell() ? DesktopVendorSummaryGlass : WebVendorSummary;
-  const BatchDetail = isElectronAppShell() ? DesktopBatchDetailGlass : WebBatchDetail;
-  const ProductBarcodes = isElectronAppShell() ? DesktopProductBarcodeGlass : WebProductBarcodes;
+  const DistributionPanel = nativeGoodsWorkspace
+    ? MobileDistributionPanel
+    : isElectronAppShell()
+      ? DesktopDistributionPanel
+      : WebDistributionPanel;
+  const VendorSummary = nativeGoodsWorkspace
+    ? MobileVendorSummary
+    : isElectronAppShell()
+      ? DesktopVendorSummaryGlass
+      : WebVendorSummary;
+  const BatchDetail = nativeGoodsWorkspace
+    ? MobileBatchDetail
+    : isElectronAppShell()
+      ? DesktopBatchDetailGlass
+      : WebBatchDetail;
+  const ProductBarcodes = nativeGoodsWorkspace
+    ? MobileProductBarcodes
+    : isElectronAppShell()
+      ? DesktopProductBarcodeGlass
+      : WebProductBarcodes;
   // Dual-doc / Split Bill foundation is for goods (non-service) only — service uses standalone invoices
   const canUseSplitBill = !isServiceBiz;
   const [distributions, setDistributions] = useState<DistributionRecord[]>([]);
@@ -631,7 +655,7 @@ export function DistributionView({
   }, [launchCreate, onLaunchConsumed, vendorId, canEdit]);
 
   useEffect(() => {
-    if (!desktopGlass || !selectedVendorId || isVendorUser) {
+    if (!platformWorkspace || !selectedVendorId || isVendorUser) {
       setVendorAddress(null);
       return;
     }
@@ -647,7 +671,7 @@ export function DistributionView({
     return () => {
       cancelled = true;
     };
-  }, [desktopGlass, selectedVendorId, isVendorUser]);
+  }, [platformWorkspace, selectedVendorId, isVendorUser]);
 
   useEffect(() => {
     if (isServiceBiz || isVendorUser) return;
@@ -864,7 +888,7 @@ export function DistributionView({
       : 0;
   /** Non-service in-place detail replaces the list; desktop glass list hides while drilling in. */
   const inPlaceNav = !isServiceBiz;
-  const showDesktopList = desktopGlass && !(inPlaceNav && selectedVendorId);
+  const showPlatformList = platformWorkspace && !(inPlaceNav && selectedVendorId);
 
   return (
     <motion.div
@@ -872,7 +896,7 @@ export function DistributionView({
       animate={{ opacity: 1 }}
       className={cn(desktopGlass ? 'space-y-8 w-full max-w-none' : 'space-y-6')}
     >
-      {showDesktopList ? (
+      {showPlatformList ? (
         <DistributionPanel
           title={pageTitle}
           subtitle={pageSubtitle}
@@ -943,7 +967,7 @@ export function DistributionView({
           onPrintChallan={row => void printChallanRow(row)}
           canPrint={canPrint}
         />
-      ) : !desktopGlass ? (
+      ) : !platformWorkspace ? (
         <>
           <div className="flex items-center justify-between flex-wrap gap-4">
             <div>
@@ -1099,8 +1123,8 @@ export function DistributionView({
               }));
               const selectedProduct = selectedBatchProductId ? byProduct[selectedBatchProductId] : null;
 
-              // Desktop glass drill-downs (vendor tile → batch → barcodes). Cap/phone keep card layout below.
-              if (desktopGlass) {
+              // App-owned goods drill-downs: browser ledger, desktop inspector and native cards.
+              if (platformWorkspace) {
                 const ds = ((selectedBatch as Record<string, unknown>).dispatchStatus as string) || 'pending';
                 const nos =
                   selectedBatch.deliverySet?.gstDocNo || selectedBatch.deliverySet?.nonGstDocNo
@@ -2356,7 +2380,7 @@ export function DistributionView({
               vendorFinance.balance > 0 &&
               !!vendorFinance.vendorPhone;
 
-            if (desktopGlass) {
+            if (platformWorkspace) {
               return (
                 <VendorSummary
                   vendorName={vendorName}
@@ -2613,7 +2637,7 @@ export function DistributionView({
         }
 
         // Desktop glass list chrome is rendered above; only service modal remains here.
-        if (desktopGlass) {
+        if (platformWorkspace) {
           if (isServiceBiz && !loading && selectedVendorId && selectedVendorContent) {
             return (
               <div className="fixed inset-0 z-[80]">

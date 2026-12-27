@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-Main includes distribution creation through PR #556 (`07ce7100`), plus the earlier Cash Book/branch and Mac packaging changes. The current branch is `codex/native-purchase-directory`, based on that commit. It adds native mobile supplier/expense directories and platform supplier purchase history. Do not resume older merged branches.
+Main includes native purchase directories and supplier history through PR #557 (`bc2fe810`). The current branch is `codex/native-distribution-workspace`, based on that commit. It adapts goods-distribution lists and drill-downs to native mobile cards. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/native-purchase-directory` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Distribution creation merged through #556. Native mobile purchases/expenses now use record cards; supplier history uses web ledger, desktop inspector and mobile cards. Next: native distribution list/detail presentation, report/analytics interiors, then remaining operational modules. Include Cash Book in design/parity review and preserve branch authorization. Keep financial/stock/import/print rules shared. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/native-distribution-workspace` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Purchases merged through #557. Goods-distribution native lists, vendor history, batch/product and barcode views now use app-owned mobile cards; service-business navigation remains unchanged. Next: accounts/report interiors and browser analytics, then product verification and remaining operational modules. Include Cash Book design/parity and branch authorization. Keep financial/stock/import/print logic shared. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -242,3 +242,13 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - PurchaseWorkspaceContent and SupplierHistoryContent share display mapping, filters and callbacks while app-owned wrappers choose platform layouts. No accounting, stock, mutation, permission or import handlers changed. Native mobile supplier/expense menus retain edit gates, Accounts hints and scan pending state.
 - Validation: TypeScript, formatting and whitespace checks passed. Scoped ESLint has no errors and one pre-existing purchases unused-import warning. Browser/build/native suites not repeated per prior user direction; no real financial writes/imports/scans executed. Device layout, directory actions, desktop selection, permissions and file-picker flows remain to verify.
 - Next: native distribution list/detail presentation, accounts/report/analytics interiors, remaining operational modules and full production verification. Overall redesign remains incomplete.
+
+
+## Native goods-distribution workspace checkpoint
+
+- Baseline #557 (`bc2fe810`); branch `codex/native-distribution-workspace`.
+- MobileDistributionPanel and MobileDistributionDetails use MobileRecordDirectory cards for goods-business party/document lists, vendor batches, batch products and barcode status details. Browser keeps WebRecordDirectory; desktop keeps existing panels. Service-business navigation/panels remain unchanged.
+- Shared DistributionWorkspaceContent and DistributionDetailContent supply display mapping, search/sort, counts and callback wiring to app-owned layouts. Native goods routing now uses existing platform drill-down controllers, including document-half selection, dispatch/compliance toolbar and permission-gated print/payment/edit actions. Vendor-address loading now covers this native route with the existing vendor-user exclusion.
+- Existing financial/stock calculations, API mutation payloads, reminder policy, tenant/vendor scoping and service navigation are retained. No new dependencies or business rules.
+- Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and three pre-existing distribution controller warnings. Browser/build/native suites not repeated per prior user direction; no real writes, reminders, compliance actions, printing or sharing executed. Native back navigation, vendor-role permissions, mixed GST halves, menus, dispatch and barcode flows remain to verify interactively.
+- Next: account report interiors, browser analytics, product verification and remaining operations. Service-specific presentation and full production verification remain; overall redesign is incomplete.
