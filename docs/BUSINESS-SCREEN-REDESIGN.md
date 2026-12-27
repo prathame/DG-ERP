@@ -23,14 +23,15 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | Settings | Independent web topic strip, desktop sidebar and mobile sheets | Review individual settings sections and all permission combinations |
 | Accounts | Independent browser report directory and parameters; separate desktop/mobile panels; shared report bodies | Redesign report-body internals; real report/export/printing and device review |
 | Vendor finance | Browser ledger and full-page statement; existing desktop inspector/mobile cards; stale selection/allocation protection | Payment/reminder/bank-preview dialogs extracted in #536; real payment, print and device review |
-| Distribution | Independent browser party/document and vendor/batch/barcode detail ledgers; desktop views retained | Adapt dialogs and native/mobile presentation; review delivery, returns and compliance actions |
-| Purchases | Independent browser supplier/expense and supplier-history ledgers; guarded batch selection; desktop retained | Purchase batch body/actions, native/mobile presentation, dialogs and purchase/return review |
+| Distribution | Browser ledgers/details; platform batch editor, GST split/export/payment dialogs; creation now uses platform document layouts and mobile product cards | Native list/detail presentation; interactive delivery, returns, cash/debit and compliance review |
+| Purchases | Browser supplier/history ledgers; platform detail, creation, supplier/expense/payment and return dialogs | Native supplier/history presentation; interactive purchase/return and pack/RCM review |
 | Product verification | Desktop panel moved | Dedicated web/mobile presentations and scanner review |
 | Analytics | Existing separate mobile panel; web still uses desktop presentation | Independent web reporting layout |
 | Invoices / quotations | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract | Platform dialog frames and invoice-detail shell implemented; invoice controls/editor section composition and quotation list/detail now platform-adapted; quotation creation/conversion dialogs now adapted; shared leaf field components and interactive review remain; GST-on and cloud/native workflow review pending |
 | Sales | Web entry/history flow, desktop side-by-side panes, mobile entry/history tabs; entered values survive tab changes | Form internals, transaction controller and sale-sharing actions still shared; real vendor/metal workflows need review |
 | Orders | Platform document lists and create-dialog frame; labelled fields and persistent creation footer; shared controller retained | Platform detail uses item ledger/inspector/cards with guarded loading/actions; creation forms now use platform sections and mobile item cards; adapt list headers; verify transitions, fulfillment and imports against disposable data |
 | Books / rewards / warranty / replacements | Existing workflows retained | Redesign and separate presentation |
+| Cash Book | Multi-branch workflow and branch fixes merged in #550–552, #554–555 | Design consistency, platform parity and branch-role review; retain latest backend scoping |
 | Hospitality | Existing floor, waiter, kitchen, queue, parcels, menu, members and reports retained | Role-appropriate tablet/desktop/mobile layouts and operational testing |
 | Super-admin | Existing workflows retained | Separate administrative screen review; preserve tenant boundaries |
 
@@ -53,7 +54,7 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 
 ## Next implementation batch
 
-The invoice/quotation lists and sales workspace compositions are now separated. Platform dialog frames and order lists are implemented. Next adapt billing form internals, header/filter controls and order detail content using shared typed controllers; then continue accounts/finance and master record screens. Keep scanner integration, fixed catalog rates, tax mode, due-date handling, payment cache invalidation and access checks unchanged. Extend the invoice regression rather than duplicating accounting calculations in new views. Continue the table above; do not call the whole redesign complete until each workflow has been implemented and reviewed.
+Continue native supplier/history and distribution list/detail presentation, then account report interiors and browser analytics. Remaining operational areas include product verification, Books, rewards, warranty/replacements, hospitality and super-admin. Review the new Cash Book alongside these screens. Existing platform shells are not evidence that every retained panel has been redesigned. Keep financial, stock, permission and sync controllers shared. Interactive, native-device, cloud/offline, accessibility, performance and signed-release verification remain a separate completion stage.
 
 ## Billing continuation checkpoint
 
@@ -218,3 +219,13 @@ The invoice/quotation lists and sales workspace compositions are now separated. 
 - E-Way Bill export uses a platform dialog, associated field labels, required-field form validation and fixed download/cancel actions. Pending export disables fields/dismissal/repeat submission. Unsuccessful HTTP responses are surfaced instead of downloaded as JSON. Existing transport/ship-to fields, normalization, lookup callback, tenant/auth headers, endpoint and download filename remain.
 - Validation: TypeScript, Prettier and whitespace checks passed; scoped ESLint has no errors and three pre-existing distribution controller warnings. Browser/build/native suites not repeated per prior user direction. No actual financial/compliance writes, exports, printing or sharing executed; interactive confirmation, error/retry, keyboard/touch and native download flows remain pending.
 - Next: distribution creation, native supplier/history and distribution presentation, reporting/operations. Overall redesign and production verification remain incomplete.
+
+
+## Distribution creation checkpoint
+
+- Baseline main through #555 (`76869449`); branch `codex/distribution-creation-editor`. Preserves newer Cash Book/branch and Mac signing changes.
+- CreateDistributionModal uses AppModal and app-owned DocumentEditor compositions for party/date, product entry and payment review. Native/service mobile and narrow browser use the existing responsive product-card styles; wide browser/desktop retain a ledger. Bulk GST remains visible above both layouts.
+- Supplier/customer and product pickers have explicit label associations; quantity, price, discount and GST fields have accessible names. Cash/debit controls expose selected state. Persistent footer provides Save/Cancel or post-save Done. Existing CSV parsing, pack display, rate lookup, stock filters, GST calculations and create payload are retained.
+- Saving, cash-account preparation, inline party creation and post-save print/share pending state guard dismissal and conflicting actions. Inline customer/vendor creation uses RecordEditorDialog. Existing print/share handlers and quick-product creation are retained.
+- Validation: TypeScript, scoped ESLint (zero warnings/errors), Prettier and whitespace checks passed. No browser/build/native suites repeated per prior user direction; no actual financial/stock/customer creation, imports, printing or sharing executed. Interactive flows and post-save error recovery remain pending.
+- Updated the main progress table to reflect merged purchase/distribution dialogs and added Cash Book review. Next: native supplier/history and distribution presentation; account/report/analytics interiors; remaining operations and full production verification. Overall redesign is incomplete.
