@@ -18,58 +18,17 @@ import {
 import { cn, getTabLabel } from '../../../src/lib/utils';
 import { useTranslation } from '../../../src/i18n';
 import type { Tab } from '../../../src/types';
-import type { GlobalSearchNavigate } from '../../../src/lib/globalSearch';
+import {
+  formatAnalyticsMoney,
+  type AnalyticsDashboardProps,
+  type AnalyticsMoneyTile,
+} from '../../../packages/design/analytics';
 import { MetricInfoTip } from '../../../src/features/analytics/MetricInfoTip';
 import { TransactionCalendar } from '../../../src/features/analytics/TransactionCalendar';
 
-const fmt = (n: number) => '₹' + Math.abs(n).toLocaleString('en-IN');
-
-type MoneyTile = {
-  id: string;
-  label: string;
-  value: number;
-  accent: 'brand' | 'blue' | 'green' | 'rose' | 'amber';
-  hint?: string;
-  info?: string;
-};
-
-type Activity = { type: string; id: string; label: string; amount: number; date: string };
-
-type OutstandingParty = { vendorId: string; vendorName: string; balance: number };
-
-type Props = {
-  range: string;
-  rangePresets: { id: string; label: string }[];
-  onRange: (id: string) => void;
-  customSlot?: React.ReactNode;
-  moneyTiles: MoneyTile[];
-  moneyLoading: boolean;
-  activity: Activity[];
-  relativeTime: (dateStr: string) => string;
-  activityLabel: (type: string) => string;
-  vendors: OutstandingParty[];
-  outstandingLabel: string;
-  onOpenOutstandingParty: (party: OutstandingParty) => void;
-  onOpenActivity: (activity: Activity) => void;
-  payroll: {
-    grandTotal: number;
-    advanceOutstanding: number;
-    byStaff: { name: string; total: number; payments: number }[];
-  } | null;
-  counts: {
-    customerMaster: number;
-    vendorMaster: number;
-    itemMaster: number;
-    bankMaster: number;
-  } | null;
-  setActiveTab: (tab: Tab) => void;
-  /** Masters / Inventory deep-links (same App path as ⌘K). */
-  onNavigateEntity: (nav: GlobalSearchNavigate) => void;
-  revenueHighlight: number;
-  payrollPeriodLabel?: string;
-  vendorsLabel?: string;
-  hideCustomerMaster?: boolean;
-};
+const fmt = formatAnalyticsMoney;
+type MoneyTile = AnalyticsMoneyTile;
+type Props = AnalyticsDashboardProps;
 
 const ACCENT_BORDER: Record<MoneyTile['accent'], string> = {
   green: 'border-l-[color:var(--dg-success)]',

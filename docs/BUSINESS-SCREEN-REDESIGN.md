@@ -21,12 +21,12 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | Inventory | Independent web ledger, existing desktop panel and native mobile cards; controller preserved | Real-company web/desktop review, metal/pack edge cases and device interaction |
 | Master directory | Independent web hub; customer/vendor, bank, staff/payment history and price lists use web tables, desktop inspectors and mobile cards; platform editor frames | Interactive/native review; vendor invoice/payment hub and remaining pricing/credential dialogs now adapted in the latest checkpoint |
 | Settings | Independent web topic strip, desktop sidebar and mobile sheets | Review individual settings sections and all permission combinations |
-| Accounts | Independent browser report directory and parameters; separate desktop/mobile panels; shared report bodies | Redesign report-body internals; real report/export/printing and device review |
+| Accounts | Independent browser report directory and parameters; separate desktop/mobile panels; P&L, Balance Sheet, Cash Flow, Ledger, Day Book and Fine Metal use the themed report kit (tables on web/desktop, cards on mobile) | Registers/outstanding/stock/GST tables, Notes, GSTR-2B/3B/ITC and Books panels; real report/export/printing and device review |
 | Vendor finance | Browser ledger and full-page statement; existing desktop inspector/mobile cards; stale selection/allocation protection | Payment/reminder/bank-preview dialogs extracted in #536; real payment, print and device review |
 | Distribution | Browser ledgers/details, desktop panels and native goods-distribution cards; platform creation/edit/payment/split/export dialogs | Service-business-specific presentation; interactive delivery, vendor-role, returns, document halves and compliance review |
 | Purchases | Browser supplier/expense ledger, native mobile cards, desktop directory; supplier history now uses all three record layouts; platform creation/detail/payment/return dialogs | Interactive purchase/return, pack/RCM, native import/scanner and permission review |
 | Product verification | Desktop panel moved | Dedicated web/mobile presentations and scanner review |
-| Analytics | Existing separate mobile panel; web still uses desktop presentation | Independent web reporting layout |
+| Analytics | Independent browser layout (KPI strip, calendar, ranked ledgers, payroll, masters); existing desktop and mobile panels | Interactive review in both themes and narrow browsers; desktop/mobile visual refresh |
 | Invoices / quotations | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract | Platform dialog frames and invoice-detail shell implemented; invoice controls/editor section composition and quotation list/detail now platform-adapted; quotation creation/conversion dialogs now adapted; shared leaf field components and interactive review remain; GST-on and cloud/native workflow review pending |
 | Sales | Web entry/history flow, desktop side-by-side panes, mobile entry/history tabs; entered values survive tab changes | Form internals, transaction controller and sale-sharing actions still shared; real vendor/metal workflows need review |
 | Orders | Platform document lists and create-dialog frame; labelled fields and persistent creation footer; shared controller retained | Platform detail uses item ledger/inspector/cards with guarded loading/actions; creation forms now use platform sections and mobile item cards; adapt list headers; verify transitions, fulfillment and imports against disposable data |
@@ -54,7 +54,7 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 
 ## Next implementation batch
 
-Continue account report interiors and browser analytics, then product verification and remaining operational modules. Service-business-specific distribution presentation is still retained. Remaining operational areas include product verification, Books, rewards, warranty/replacements, hospitality and super-admin. Review the new Cash Book alongside these screens. Existing platform shells are not evidence that every retained panel has been redesigned. Keep financial, stock, permission and sync controllers shared. Interactive, native-device, cloud/offline, accessibility, performance and signed-release verification remain a separate completion stage.
+Move the remaining Accounts report bodies (ReportTable, Notes, GSTR-2B/3B/ITC) onto `packages/design/reports.tsx`, then product verification and remaining operational modules. Service-business-specific distribution presentation is still retained. Remaining operational areas include product verification, Books, rewards, warranty/replacements, hospitality and super-admin. Review the new Cash Book alongside these screens. Existing platform shells are not evidence that every retained panel has been redesigned. Keep financial, stock, permission and sync controllers shared. Interactive, native-device, cloud/offline, accessibility, performance and signed-release verification remain a separate completion stage.
 
 ## Billing continuation checkpoint
 
@@ -249,3 +249,22 @@ Continue account report interiors and browser analytics, then product verificati
 - Existing financial/stock calculations, API mutation payloads, reminder policy, tenant/vendor scoping and service navigation are retained. No new dependencies or business rules.
 - Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and three pre-existing distribution controller warnings. Browser/build/native suites not repeated per prior user direction; no real writes, reminders, compliance actions, printing or sharing executed. Native back navigation, vendor-role permissions, mixed GST halves, menus, dispatch and barcode flows remain to verify interactively.
 - Next: account report interiors, browser analytics, product verification and remaining operations. Service-specific presentation and full production verification remain; overall redesign is incomplete.
+
+
+## Accounts reports and browser analytics checkpoint
+
+- Baseline main through #558 (`169b16c5`); branch `codex/accounts-report-layouts`.
+- Browser Analytics now uses app-owned `apps/web/features/analytics/WebAnalyticsDashboard.tsx`: brand hero with pressed-state period buttons, KPI strip with metric info tips, transaction calendar, ranked outstanding-party and recent-activity ledgers, payroll summary/staff table and master-record shortcuts. Electron keeps DesktopAnalyticsDashboard; native mobile keeps MobileAnalyticsDashboard. The dead `.web-overview` overrides that restyled the desktop dashboard in browsers were removed.
+- `packages/design/analytics.ts` owns the analytics display contract, magnitude money formatter and outflow rule; the desktop dashboard imports them instead of private copies. AnalyticsView still owns fetching, FY/custom period persistence, net-in arithmetic, service/dealer tile visibility and deep links.
+- `packages/design/reports.tsx` adds a report kit (metrics, two-sided statements, outcome band, ledger, type chip) with a layout context: browser tables, compact desktop tables, native mobile cards. Profit & Loss, Balance Sheet, Cash Flow (including monthly breakdown), Ledger, Day Book and Fine Metal Ledger use it with workspace tokens, so they follow light/dark themes instead of fixed white/gray Tailwind. New `--workspace-positive/negative` tokens replace emerald/rose/blue literals.
+- Values, labels, non-zero optional-line rules, totals, sign colouring, the Distribution→Sale relabel for direct-sale businesses, CSV and generation paths are unchanged. Day Book now leads with Party (then Type) so mobile cards have a meaningful title. Ledger type badges are a neutral chip instead of per-type colours. The print window gained minimal CSS for the kit's definition lists.
+- Not converted yet: Credit/Debit Notes, register/outstanding/stock/GST tables (`ReportTable`), GSTR-2B, GSTR-3B, ITC ledger and Books self-contained panels.
+- Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and one pre-existing AccountsView unused-argument warning. Browser/build/native suites not repeated per prior user direction; no report was generated against real data, and no printing, export or mutation was executed. Visual review of both themes, narrow browser, Electron density, native cards and print output remains pending.
+- Next: convert `ReportTable`, NotesView and GSTR-3B/ITC/2B bodies to the report kit, then product verification/scanner presentation. Overall redesign remains incomplete.
+
+
+### PR #559 review fixes
+
+- Report bodies select mobile layout using `isMobileAppShell()`, including service-phone workflows independently of navigation chrome.
+- Browser analytics outstanding-party, recent-activity and payroll tables now sit in labelled, keyboard-focusable scroll regions. Their containing sections allow shrinking within the dashboard grid.
+- TypeScript, scoped lint (one existing unused `ds` warning), formatting and whitespace checks passed. Interactive/native and print verification remains pending.

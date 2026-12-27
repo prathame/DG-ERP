@@ -33,6 +33,7 @@ import {
 } from '../../components/ui';
 import { DesktopAnalyticsDashboard } from '../../../apps/desktop/src/DesktopAnalyticsDashboard';
 import { MobileAnalyticsDashboard } from '../../../apps/mobile/src/MobileAnalyticsDashboard';
+import { WebAnalyticsDashboard } from '../../../apps/web/features/analytics/WebAnalyticsDashboard';
 import { MetricInfoTip } from './MetricInfoTip';
 import { TransactionCalendar } from './TransactionCalendar';
 import {
@@ -376,10 +377,14 @@ export function AnalyticsView({
   };
 
   if (desktopGlass) {
-    const dashboardClass = isElectronAppShell() ? 'desktop-report' : 'web-overview';
+    const Dashboard = isElectronAppShell() ? DesktopAnalyticsDashboard : WebAnalyticsDashboard;
     return (
-      <motion.div className={dashboardClass} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
-        <DesktopAnalyticsDashboard
+      <motion.div
+        className={isElectronAppShell() ? 'desktop-report' : undefined}
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+      >
+        <Dashboard
           range={range}
           rangePresets={rangePresets}
           onRange={id => setRange(id as RangeId)}

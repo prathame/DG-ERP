@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-Main includes native purchase directories and supplier history through PR #557 (`bc2fe810`). The current branch is `codex/native-distribution-workspace`, based on that commit. It adapts goods-distribution lists and drill-downs to native mobile cards. Do not resume older merged branches.
+Main includes native goods-distribution workspaces through PR #558 (`169b16c5`). The current branch is `codex/accounts-report-layouts`, based on that commit. It adds the browser analytics layout and themed Accounts report bodies. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/native-distribution-workspace` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Purchases merged through #557. Goods-distribution native lists, vendor history, batch/product and barcode views now use app-owned mobile cards; service-business navigation remains unchanged. Next: accounts/report interiors and browser analytics, then product verification and remaining operational modules. Include Cash Book design/parity and branch authorization. Keep financial/stock/import/print logic shared. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/accounts-report-layouts` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Distribution merged through #558. Browser Analytics now has its own layout, and P&L/Balance/Cash Flow/Ledger/Day Book/Fine Metal use the `packages/design/reports.tsx` kit. Next: move ReportTable, Notes and GSTR-3B/ITC/2B onto that kit, then product verification and remaining operational modules. Include Cash Book design/parity and branch authorization. Keep financial/stock/import/print logic shared. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -252,3 +252,22 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - Existing financial/stock calculations, API mutation payloads, reminder policy, tenant/vendor scoping and service navigation are retained. No new dependencies or business rules.
 - Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and three pre-existing distribution controller warnings. Browser/build/native suites not repeated per prior user direction; no real writes, reminders, compliance actions, printing or sharing executed. Native back navigation, vendor-role permissions, mixed GST halves, menus, dispatch and barcode flows remain to verify interactively.
 - Next: account report interiors, browser analytics, product verification and remaining operations. Service-specific presentation and full production verification remain; overall redesign is incomplete.
+
+
+## Accounts reports and browser analytics checkpoint
+
+- Baseline main through #558 (`169b16c5`); branch `codex/accounts-report-layouts`.
+- Browser Analytics now uses app-owned `apps/web/features/analytics/WebAnalyticsDashboard.tsx`: brand hero with pressed-state period buttons, KPI strip with metric info tips, transaction calendar, ranked outstanding-party and recent-activity ledgers, payroll summary/staff table and master-record shortcuts. Electron keeps DesktopAnalyticsDashboard; native mobile keeps MobileAnalyticsDashboard. The dead `.web-overview` overrides that restyled the desktop dashboard in browsers were removed.
+- `packages/design/analytics.ts` owns the analytics display contract, magnitude money formatter and outflow rule; the desktop dashboard imports them instead of private copies. AnalyticsView still owns fetching, FY/custom period persistence, net-in arithmetic, service/dealer tile visibility and deep links.
+- `packages/design/reports.tsx` adds a report kit (metrics, two-sided statements, outcome band, ledger, type chip) with a layout context: browser tables, compact desktop tables, native mobile cards. Profit & Loss, Balance Sheet, Cash Flow (including monthly breakdown), Ledger, Day Book and Fine Metal Ledger use it with workspace tokens, so they follow light/dark themes instead of fixed white/gray Tailwind. New `--workspace-positive/negative` tokens replace emerald/rose/blue literals.
+- Values, labels, non-zero optional-line rules, totals, sign colouring, the Distribution→Sale relabel for direct-sale businesses, CSV and generation paths are unchanged. Day Book now leads with Party (then Type) so mobile cards have a meaningful title. Ledger type badges are a neutral chip instead of per-type colours. The print window gained minimal CSS for the kit's definition lists.
+- Not converted yet: Credit/Debit Notes, register/outstanding/stock/GST tables (`ReportTable`), GSTR-2B, GSTR-3B, ITC ledger and Books self-contained panels.
+- Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and one pre-existing AccountsView unused-argument warning. Browser/build/native suites not repeated per prior user direction; no report was generated against real data, and no printing, export or mutation was executed. Visual review of both themes, narrow browser, Electron density, native cards and print output remains pending.
+- Next: convert `ReportTable`, NotesView and GSTR-3B/ITC/2B bodies to the report kit, then product verification/scanner presentation. Overall redesign remains incomplete.
+
+
+### PR #559 review fixes
+
+- Report bodies select mobile layout using `isMobileAppShell()`, including service-phone workflows independently of navigation chrome.
+- Browser analytics outstanding-party, recent-activity and payroll tables now sit in labelled, keyboard-focusable scroll regions. Their containing sections allow shrinking within the dashboard grid.
+- TypeScript, scoped lint (one existing unused `ds` warning), formatting and whitespace checks passed. Interactive/native and print verification remains pending.
