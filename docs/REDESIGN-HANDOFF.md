@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-Main includes redesign PR #549 and subsequent Cash Book/branch and Mac packaging changes through PR #555 (`76869449`). The current branch is `codex/distribution-creation-editor`, based on that commit. It adapts distribution/sale creation and inline party creation to the platform dialog and document layouts. Do not resume older merged branches.
+Main includes distribution creation through PR #556 (`07ce7100`), plus the earlier Cash Book/branch and Mac packaging changes. The current branch is `codex/native-purchase-directory`, based on that commit. It adds native mobile supplier/expense directories and platform supplier purchase history. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/distribution-creation-editor` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Main includes redesign through #549 plus Cash Book/branch and Mac packaging work through #555. Distribution creation now uses platform document layouts and mobile product cards. Next: native supplier/history and distribution presentation, reporting/analytics interiors, then remaining operational modules. Include Cash Book in the design/parity review and preserve branch authorization. Preserve tax, stock, cash/debit, payment, import and print/share rules. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/native-purchase-directory` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Distribution creation merged through #556. Native mobile purchases/expenses now use record cards; supplier history uses web ledger, desktop inspector and mobile cards. Next: native distribution list/detail presentation, report/analytics interiors, then remaining operational modules. Include Cash Book in design/parity review and preserve branch authorization. Keep financial/stock/import/print rules shared. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -232,3 +232,13 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - Saving, cash-account preparation, inline party creation and post-save print/share pending state guard dismissal and conflicting actions. Inline customer/vendor creation uses RecordEditorDialog. Existing print/share handlers and quick-product creation are retained.
 - Validation: TypeScript, scoped ESLint (zero warnings/errors), Prettier and whitespace checks passed. No browser/build/native suites repeated per prior user direction; no actual financial/stock/customer creation, imports, printing or sharing executed. Interactive flows and post-save error recovery remain pending.
 - Updated the main progress table to reflect merged purchase/distribution dialogs and added Cash Book review. Next: native supplier/history and distribution presentation; account/report/analytics interiors; remaining operations and full production verification. Overall redesign is incomplete.
+
+
+## Native purchase directory and supplier history checkpoint
+
+- Baseline #556 (`07ce7100`); branch `codex/native-purchase-directory`.
+- Native/service mobile purchases and expenses use MobileRecordDirectory cards with search, payment filters, record actions and existing import/scan callbacks. Desktop purchase directory remains its existing module; browser keeps its ledger.
+- Supplier history now uses WebRecordDirectory, DesktopRecordDirectory and MobileRecordDirectory. Date, products, quantities, bill value, paid/balance, tax treatment/status and supplier contact details remain visible. Desktop selection gets meaningful date/value context. Existing single-bill shortcut and guarded batch loading remain.
+- PurchaseWorkspaceContent and SupplierHistoryContent share display mapping, filters and callbacks while app-owned wrappers choose platform layouts. No accounting, stock, mutation, permission or import handlers changed. Native mobile supplier/expense menus retain edit gates, Accounts hints and scan pending state.
+- Validation: TypeScript, formatting and whitespace checks passed. Scoped ESLint has no errors and one pre-existing purchases unused-import warning. Browser/build/native suites not repeated per prior user direction; no real financial writes/imports/scans executed. Device layout, directory actions, desktop selection, permissions and file-picker flows remain to verify.
+- Next: native distribution list/detail presentation, accounts/report/analytics interiors, remaining operational modules and full production verification. Overall redesign remains incomplete.
