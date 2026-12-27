@@ -279,3 +279,13 @@ Move the remaining Accounts report bodies (ReportTable, Notes, GSTR-2B/3B/ITC) o
 - GST routing remains Gstr1Sections. Report generation, export and print controller paths are unchanged.
 - Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace passed. Browser/build/native suites not repeated per prior user direction; no actual report generation/export/printing or financial writes executed. Native layouts, both outstanding modes, stock units and print output still require interactive verification.
 - Next: Notes, GSTR-2B/3B/ITC and Books presentation; product verification and remaining operational modules. Overall redesign and production verification remain incomplete.
+
+
+## Credit/debit notes checkpoint
+
+- Baseline #560 (`1257af0f`); branch `codex/account-notes-editor`.
+- Notes use ReportLedger for browser/desktop tables and native mobile cards. Search covers number/type, party, reason and references. Original note number/type, party/date, reason, reference and amount remain visible.
+- Creation uses AppModal and the existing platform DocumentEditor sections for party/reference, items and review. Fields have associated labels or per-item accessible names; mobile item rows wrap. Credit/debit choice exposes selected state. Review shows party, type, valid-line count and configured unit without introducing client-side tax arithmetic.
+- Pending save disables fields, dismissal and repeat actions. An empty valid-item set now displays feedback instead of silently returning. Existing item filtering, quantity/price parsing, unit normalization, reference fields, POST payload and refresh remain unchanged.
+- Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace checks passed. Browser/build/native suites not repeated per prior user direction; no actual notes/financial writes or report printing/export executed. Interactive mobile input, links, save/error/retry and print output remain pending.
+- Next: GSTR-2B/3B/ITC report presentation, Books and product verification, then remaining operations and full production verification. Overall redesign remains incomplete.
