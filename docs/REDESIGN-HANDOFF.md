@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-Main includes native goods-distribution workspaces through PR #558 (`169b16c5`). The current branch is `codex/accounts-report-layouts`, based on that commit. It adds the browser analytics layout and themed Accounts report bodies. Do not resume older merged branches.
+Main includes browser analytics and themed report bodies through PR #559 (`585eb180`), including service-mobile and narrow-browser review fixes. The current branch is `codex/accounts-register-layouts`, based on that commit. It adapts sales, distribution, payment, stock and outstanding registers to the report kit. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/accounts-report-layouts` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Distribution merged through #558. Browser Analytics now has its own layout, and P&L/Balance/Cash Flow/Ledger/Day Book/Fine Metal use the `packages/design/reports.tsx` kit. Next: move ReportTable, Notes and GSTR-3B/ITC/2B onto that kit, then product verification and remaining operational modules. Include Cash Book design/parity and branch authorization. Keep financial/stock/import/print logic shared. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/accounts-register-layouts` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Analytics and report bodies merged through #559. Sales/distribution/payment/stock/outstanding registers now use ReportLedger with mobile cards; stock quantities display as counts. Next: Notes and GSTR-2B/3B/ITC presentation, then Books, product verification and remaining operations. GSTR-1 continues to use its existing Gstr1Sections. Include Cash Book design/parity and branch authorization. Preserve financial calculations and print/export/controller paths. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -271,3 +271,14 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - Report bodies select mobile layout using `isMobileAppShell()`, including service-phone workflows independently of navigation chrome.
 - Browser analytics outstanding-party, recent-activity and payroll tables now sit in labelled, keyboard-focusable scroll regions. Their containing sections allow shrinking within the dashboard grid.
 - TypeScript, scoped lint (one existing unused `ds` warning), formatting and whitespace checks passed. Interactive/native and print verification remains pending.
+
+
+## Accounts register layouts checkpoint
+
+- Baseline #559 (`585eb180`); branch `codex/accounts-register-layouts`.
+- Sales, distribution, payment, stock and outstanding registers now use ReportLedger: browser tables, compact desktop tables and native mobile cards (including service phones). Existing columns, date/currency display, bill-wise calculations and footer totals are retained.
+- Outstanding grouping controls have selected state and touch-sized actions; invoice-finance explanations and conditional Bill due/Advance/Net fields remain. Empty-state copy now matches non-outstanding registers.
+- Corrected a display-only issue: stock quantities (InStock, With vendors, Sold, Closing) and their totals no longer receive a rupee currency prefix. Monetary stock prices/value and financial balances still use currency formatting. No data/calculation changes.
+- GST routing remains Gstr1Sections. Report generation, export and print controller paths are unchanged.
+- Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace passed. Browser/build/native suites not repeated per prior user direction; no actual report generation/export/printing or financial writes executed. Native layouts, both outstanding modes, stock units and print output still require interactive verification.
+- Next: Notes, GSTR-2B/3B/ITC and Books presentation; product verification and remaining operational modules. Overall redesign and production verification remain incomplete.
