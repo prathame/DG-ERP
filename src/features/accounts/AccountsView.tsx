@@ -61,6 +61,15 @@ import { tb } from '../../i18n/businessLabels';
 import { DesktopAccountsPanel } from '../../../apps/desktop/src/features/accounts/DesktopAccountsPanel';
 import { MobileAccountsPanel } from '../../../apps/mobile/src/features/accounts/MobileAccountsPanel';
 import {
+  ReportChip,
+  ReportLayoutContext,
+  ReportLedger,
+  ReportMetrics,
+  ReportOutcome,
+  ReportStatements,
+  signTone,
+} from '../../../packages/design/reports';
+import {
   applyFinancialYear,
   applyReportingPreset,
   defaultDateRangeFromReportingPeriod,
@@ -304,7 +313,7 @@ export function AccountsView({
     win.document.open();
     win.document.write(
       withPrintPagination(
-        `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(titles[tab] || 'Accounts')}</title><style>body{font-family:sans-serif;margin:20px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #ddd;padding:6px 8px;text-align:left}th{background:#f5f5f5}.card{border:1px solid #ddd;padding:16px;margin:8px 0;border-radius:8px}.amount{text-align:right;font-weight:bold}.label{color:#666;font-size:11px;text-transform:uppercase}h2{margin-bottom:4px}p{color:#666;font-size:12px;margin-top:0}@media print{body{margin:0}}</style></head><body></body></html>`,
+        `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(titles[tab] || 'Accounts')}</title><style>body{font-family:sans-serif;margin:20px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #ddd;padding:6px 8px;text-align:left}th{background:#f5f5f5}.card{border:1px solid #ddd;padding:16px;margin:8px 0;border-radius:8px}.amount{text-align:right;font-weight:bold}.label{color:#666;font-size:11px;text-transform:uppercase}.report-body{display:grid;gap:12px}.report-metrics,.report-statement dl{display:grid;gap:6px;border:1px solid #ddd;padding:12px;margin:0;border-radius:8px}.report-statements{display:grid;grid-template-columns:1fr 1fr;gap:12px}.report-metrics div,.report-statement dl div,.report-ledger-cards li dl div{display:flex;justify-content:space-between;gap:12px}dd{margin:0;font-weight:bold}.report-hint{font-weight:normal;color:#666}.report-outcome{border:1px solid #ddd;padding:12px;border-radius:8px;display:flex;gap:12px;align-items:baseline}.report-ledger-cards ul{list-style:none;padding:0}.report-ledger-cards li{border-bottom:1px solid #ddd;padding:6px 0}[data-numeric]{text-align:right}h2{margin-bottom:4px}p{color:#666;font-size:12px;margin-top:0}@media print{body{margin:0}}</style></head><body></body></html>`,
       ),
     );
     win.document.close();
@@ -603,25 +612,27 @@ export function AccountsView({
       )}
 
       {!booksSelfContained && !loading && data && (
-        <div id="accounts-content">
-          {tab === 'pnl' && <ProfitLoss data={data} ds={ds} cfg={cfg} />}
-          {tab === 'balance' && <BalanceSheet data={data} partySingular={partySingular} />}
-          {tab === 'cashflow' && <CashFlow data={data} ds={ds} partySingular={partySingular} />}
-          {tab === 'ledger' && <Ledger data={data} />}
-          {tab === 'daybook' && <DayBook data={data} ds={ds} />}
-          {tab === 'notes' && <NotesView data={data} onRefresh={loadData} partySingular={partySingular} />}
-          {['sales', 'distribution', 'outstanding', 'payments', 'stock', 'gst'].includes(tab) && (
-            <ReportTable
-              tab={tab}
-              data={data}
-              ds={ds}
-              partySingular={partySingular}
-              gstSection={gstSection}
-              onGstSection={setGstSection}
-            />
-          )}
-          {tab === 'fineledger' && <FineMetalLedger data={data} />}
-        </div>
+        <ReportLayoutContext.Provider value={capMobileGlass ? 'mobile' : isElectronAppShell() ? 'desktop' : 'web'}>
+          <div id="accounts-content">
+            {tab === 'pnl' && <ProfitLoss data={data} ds={ds} cfg={cfg} />}
+            {tab === 'balance' && <BalanceSheet data={data} partySingular={partySingular} />}
+            {tab === 'cashflow' && <CashFlow data={data} ds={ds} partySingular={partySingular} />}
+            {tab === 'ledger' && <Ledger data={data} />}
+            {tab === 'daybook' && <DayBook data={data} ds={ds} />}
+            {tab === 'notes' && <NotesView data={data} onRefresh={loadData} partySingular={partySingular} />}
+            {['sales', 'distribution', 'outstanding', 'payments', 'stock', 'gst'].includes(tab) && (
+              <ReportTable
+                tab={tab}
+                data={data}
+                ds={ds}
+                partySingular={partySingular}
+                gstSection={gstSection}
+                onGstSection={setGstSection}
+              />
+            )}
+            {tab === 'fineledger' && <FineMetalLedger data={data} />}
+          </div>
+        </ReportLayoutContext.Provider>
       )}
 
       {tab === 'gstr2b' && <Gstr2bReconciliation />}
@@ -1016,79 +1027,56 @@ export function AccountsView({
   );
 }
 
-function StatCard({ label, value, color, sub }: { label: string; value: string; color: string; sub?: string }) {
-  return (
-    <div className="bg-white rounded-xl border border-gray-100 p-4">
-      <p className="text-xs font-bold text-gray-400 uppercase">{label}</p>
-      <p className={cn('text-xl font-bold mt-1', color)}>{value}</p>
-      {sub && <p className="text-xs text-gray-400 mt-0.5">{sub}</p>}
-    </div>
-  );
-}
-
 type FineRow = { purity: number; pieces: number; netWeight: number; fineWeight: number };
+
+const grams = (n: unknown) => `${Number(n || 0).toFixed(3)} g`;
 
 function FineMetalLedger({ data }: { data: Record<string, unknown> }) {
   const totals = (data.totals || {}) as { fineIn?: number; fineOut?: number; fineOnHand?: number };
-  const intake = (data.intake || []) as FineRow[];
-  const sold = (data.sold || []) as FineRow[];
-  const inStock = (data.inStock || []) as FineRow[];
-
-  const Section = ({ title, rows }: { title: string; rows: FineRow[] }) => (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-      <div className="px-4 py-2 bg-gray-50 border-b border-gray-100">
-        <span className="text-sm font-bold text-gray-700">{title}</span>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="bg-gray-50 border-b border-gray-200">
-              <th className="px-3 py-2 text-left text-xs font-bold text-gray-400 uppercase">Purity ‰</th>
-              <th className="px-3 py-2 text-right text-xs font-bold text-gray-400 uppercase">Pieces</th>
-              <th className="px-3 py-2 text-right text-xs font-bold text-gray-400 uppercase">Net (g)</th>
-              <th className="px-3 py-2 text-right text-xs font-bold text-gray-400 uppercase">Fine (g)</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100">
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="px-3 py-6 text-center text-gray-400">
-                  No rows
-                </td>
-              </tr>
-            ) : (
-              rows.map(r => (
-                <tr key={`${title}-${r.purity}`} className="hover:bg-gray-50/50">
-                  <td className="px-3 py-2 font-mono">{r.purity}</td>
-                  <td className="px-3 py-2 text-right">{r.pieces}</td>
-                  <td className="px-3 py-2 text-right">{Number(r.netWeight).toFixed(3)}</td>
-                  <td className="px-3 py-2 text-right font-bold">{Number(r.fineWeight).toFixed(3)}</td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+  const columns = [
+    { key: 'purity', label: 'Purity ‰' },
+    { key: 'pieces', label: 'Pieces', numeric: true },
+    { key: 'net', label: 'Net (g)', numeric: true },
+    { key: 'fine', label: 'Fine (g)', numeric: true },
+  ];
+  const section = (title: string, rows: FineRow[]) => (
+    <ReportLedger
+      title={title}
+      columns={columns}
+      empty="No rows"
+      rows={rows.map(r => ({
+        id: `${title}-${r.purity}`,
+        cells: {
+          purity: r.purity,
+          pieces: r.pieces,
+          net: Number(r.netWeight).toFixed(3),
+          fine: <strong>{Number(r.fineWeight).toFixed(3)}</strong>,
+        },
+      }))}
+    />
   );
-
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <StatCard
-          label="Fine In (intake)"
-          value={`${Number(totals.fineIn || 0).toFixed(3)} g`}
-          color="text-emerald-600"
-        />
-        <StatCard label="Fine Out (sold)" value={`${Number(totals.fineOut || 0).toFixed(3)} g`} color="text-rose-600" />
-        <StatCard label="Fine On Hand" value={`${Number(totals.fineOnHand || 0).toFixed(3)} g`} color="text-brand" />
-      </div>
-      <Section title="Intake by purity (period)" rows={intake} />
-      <Section title="Sold by purity (period)" rows={sold} />
-      <Section title="In stock by purity (current)" rows={inStock} />
+    <div className="report-body">
+      <ReportMetrics
+        items={[
+          { label: 'Fine In (intake)', value: grams(totals.fineIn), tone: 'positive' },
+          { label: 'Fine Out (sold)', value: grams(totals.fineOut), tone: 'negative' },
+          { label: 'Fine On Hand', value: grams(totals.fineOnHand), tone: 'accent' },
+        ]}
+      />
+      {section('Intake by purity (period)', (data.intake || []) as FineRow[])}
+      {section('Sold by purity (period)', (data.sold || []) as FineRow[])}
+      {section('In stock by purity (current)', (data.inStock || []) as FineRow[])}
     </div>
   );
 }
+
+/** Keeps the original "only show non-zero optional lines" rule. */
+const moneyLines = (lines: (false | null | undefined | { label: string; value: number })[]) =>
+  (lines.filter(Boolean) as { label: string; value: number }[]).map(l => ({
+    label: l.label,
+    value: fmtCurrency(l.value),
+  }));
 
 function ProfitLoss({
   data,
@@ -1113,88 +1101,51 @@ function ProfitLoss({
   const margin = Number(data.profitMargin) || 0;
   const partyInv = Number(rev.partyInvoiceRevenue ?? rev.invoiceRevenue) || 0;
   const cashInv = Number(rev.cashIncomeRevenue) || 0;
-  const revenueLines = [
-    cfg.features.distribution &&
-      rev.distributionRevenue > 0 && {
-        label: tb(cfg.labels.distributionRevenue, t),
-        value: rev.distributionRevenue,
-      },
-    cfg.features.distribution && rev.salesRevenue > 0 && { label: tb('Sales Revenue', t), value: rev.salesRevenue },
-    partyInv > 0 && { label: 'Party sales (invoices)', value: partyInv },
-    cashInv > 0 && { label: 'Cash income (rent/scrap/misc)', value: cashInv },
-  ].filter(Boolean) as { label: string; value: number }[];
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard label="Total Revenue" value={fmtCurrency(rev.total)} color="text-blue-600" />
-        <StatCard label="Total Expenses" value={fmtCurrency(exp.total)} color="text-rose-600" />
-        <StatCard
-          label="Gross Profit"
-          value={fmtCurrency(profit)}
-          color={profit >= 0 ? 'text-emerald-600' : 'text-rose-600'}
-        />
-        <StatCard
-          label="Profit Margin"
-          value={`${margin}%`}
-          color={margin >= 0 ? 'text-emerald-600' : 'text-rose-600'}
-        />
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-          <h3 className="font-bold text-sm text-gray-400 uppercase mb-4">Revenue</h3>
-          <div className="space-y-3">
-            {revenueLines.map(r => (
-              <div key={r.label} className="flex justify-between">
-                <span className="text-sm">{r.label}</span>
-                <span className="font-bold text-blue-600">{fmtCurrency(r.value)}</span>
-              </div>
-            ))}
-            <div className="border-t pt-2 flex justify-between">
-              <span className="font-bold">Total Revenue</span>
-              <span className="font-bold text-blue-600 text-lg">{fmtCurrency(rev.total)}</span>
-            </div>
-          </div>
-        </div>
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-          <h3 className="font-bold text-sm text-gray-400 uppercase mb-4">Expenses</h3>
-          <div className="space-y-3">
-            {exp.purchaseCost > 0 && (
-              <div className="flex justify-between">
-                <span className="text-sm">{tb(cfg.labels.purchaseCost, t)}</span>
-                <span className="font-bold text-rose-600">{fmtCurrency(exp.purchaseCost)}</span>
-              </div>
-            )}
-            {(exp.staffPayments || 0) > 0 && (
-              <div className="flex justify-between">
-                <span className="text-sm">Staff Payments</span>
-                <span className="font-bold text-rose-600">{fmtCurrency(exp.staffPayments || 0)}</span>
-              </div>
-            )}
-            {(exp.otherExpenses || 0) > 0 && (
-              <div className="flex justify-between">
-                <span className="text-sm">Other Expenses</span>
-                <span className="font-bold text-rose-600">{fmtCurrency(exp.otherExpenses || 0)}</span>
-              </div>
-            )}
-            <div className="border-t pt-2 flex justify-between">
-              <span className="font-bold">Total Expenses</span>
-              <span className="font-bold text-rose-600 text-lg">{fmtCurrency(exp.total)}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div
-        className={cn(
-          'rounded-2xl border p-6 text-center',
-          profit >= 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200',
-        )}
-      >
-        <p className="text-sm font-bold text-gray-400 uppercase">Gross Profit</p>
-        <p className={cn('text-3xl font-bold mt-1', profit >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
-          {fmtCurrency(profit)}
-        </p>
-        <p className="text-sm text-gray-500 mt-1">{margin}% margin</p>
-      </div>
+    <div className="report-body">
+      <ReportMetrics
+        items={[
+          { label: 'Total Revenue', value: fmtCurrency(rev.total) },
+          { label: 'Total Expenses', value: fmtCurrency(exp.total), tone: 'negative' },
+          { label: 'Gross Profit', value: fmtCurrency(profit), tone: signTone(profit) },
+          { label: 'Profit Margin', value: `${margin}%`, tone: signTone(margin) },
+        ]}
+      />
+      <ReportStatements
+        sides={[
+          {
+            title: 'Revenue',
+            lines: moneyLines([
+              cfg.features.distribution &&
+                rev.distributionRevenue > 0 && {
+                  label: tb(cfg.labels.distributionRevenue, t),
+                  value: rev.distributionRevenue,
+                },
+              cfg.features.distribution &&
+                rev.salesRevenue > 0 && { label: tb('Sales Revenue', t), value: rev.salesRevenue },
+              partyInv > 0 && { label: 'Party sales (invoices)', value: partyInv },
+              cashInv > 0 && { label: 'Cash income (rent/scrap/misc)', value: cashInv },
+            ]),
+            total: { label: 'Total Revenue', value: fmtCurrency(rev.total) },
+          },
+          {
+            title: 'Expenses',
+            lines: moneyLines([
+              exp.purchaseCost > 0 && { label: tb(cfg.labels.purchaseCost, t), value: exp.purchaseCost },
+              (exp.staffPayments || 0) > 0 && { label: 'Staff Payments', value: exp.staffPayments || 0 },
+              (exp.otherExpenses || 0) > 0 && { label: 'Other Expenses', value: exp.otherExpenses || 0 },
+            ]),
+            total: { label: 'Total Expenses', value: fmtCurrency(exp.total) },
+            tone: 'negative',
+          },
+        ]}
+      />
+      <ReportOutcome
+        label="Gross Profit"
+        value={fmtCurrency(profit)}
+        tone={signTone(profit)}
+        detail={`${margin}% margin`}
+      />
     </div>
   );
 }
@@ -1212,79 +1163,42 @@ function BalanceSheet({ data, partySingular }: { data: Record<string, unknown>; 
   const liabilities = data.liabilities as { payables: number; total: number };
   const netWorth = Number(data.netWorth) || 0;
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <StatCard label="Total Assets" value={fmtCurrency(assets.total)} color="text-blue-600" />
-        <StatCard label="Total Liabilities" value={fmtCurrency(liabilities.total)} color="text-rose-600" />
-        <StatCard
-          label="Net Worth"
-          value={fmtCurrency(netWorth)}
-          color={netWorth >= 0 ? 'text-emerald-600' : 'text-rose-600'}
-        />
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-white rounded-2xl border border-blue-100 shadow-sm p-6">
-          <h3 className="font-bold text-sm text-blue-600 uppercase mb-4">Assets</h3>
-          <div className="space-y-3">
-            {assets.inventory > 0 && (
-              <div className="flex justify-between">
-                <span className="text-sm">Inventory (at cost)</span>
-                <span className="font-bold">{fmtCurrency(assets.inventory)}</span>
-              </div>
-            )}
-            {(assets.distributionReceivables || 0) > 0 && (
-              <div className="flex justify-between">
-                <span className="text-sm">{partySingular} Receivables</span>
-                <span className="font-bold">{fmtCurrency(assets.distributionReceivables || 0)}</span>
-              </div>
-            )}
-            {(assets.invoiceReceivables || 0) > 0 && (
-              <div className="flex justify-between">
-                <span className="text-sm">Invoice Receivables</span>
-                <span className="font-bold">{fmtCurrency(assets.invoiceReceivables || 0)}</span>
-              </div>
-            )}
-            {(assets.staffAdvances || 0) > 0 && (
-              <div className="flex justify-between">
-                <span className="text-sm">Staff Advances</span>
-                <span className="font-bold">{fmtCurrency(assets.staffAdvances || 0)}</span>
-              </div>
-            )}
-            <div className="flex justify-between">
-              <span className="text-sm">Cash / Bank</span>
-              <span className="font-bold">{fmtCurrency(assets.cashBank)}</span>
-            </div>
-            <div className="border-t pt-2 flex justify-between">
-              <span className="font-bold">Total Assets</span>
-              <span className="font-bold text-blue-600 text-lg">{fmtCurrency(assets.total)}</span>
-            </div>
-          </div>
-        </div>
-        <div className="bg-white rounded-2xl border border-rose-100 shadow-sm p-6">
-          <h3 className="font-bold text-sm text-rose-600 uppercase mb-4">Liabilities</h3>
-          <div className="space-y-3">
-            <div className="flex justify-between">
-              <span className="text-sm">Payables (you owe suppliers)</span>
-              <span className="font-bold">{fmtCurrency(liabilities.payables)}</span>
-            </div>
-            <div className="border-t pt-2 flex justify-between">
-              <span className="font-bold">Total Liabilities</span>
-              <span className="font-bold text-rose-600 text-lg">{fmtCurrency(liabilities.total)}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div
-        className={cn(
-          'rounded-2xl border p-6 text-center',
-          netWorth >= 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200',
-        )}
-      >
-        <p className="text-sm font-bold text-gray-400 uppercase">Net Worth</p>
-        <p className={cn('text-3xl font-bold mt-1', netWorth >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
-          {fmtCurrency(netWorth)}
-        </p>
-      </div>
+    <div className="report-body">
+      <ReportMetrics
+        items={[
+          { label: 'Total Assets', value: fmtCurrency(assets.total) },
+          { label: 'Total Liabilities', value: fmtCurrency(liabilities.total), tone: 'negative' },
+          { label: 'Net Worth', value: fmtCurrency(netWorth), tone: signTone(netWorth) },
+        ]}
+      />
+      <ReportStatements
+        sides={[
+          {
+            title: 'Assets',
+            lines: moneyLines([
+              assets.inventory > 0 && { label: 'Inventory (at cost)', value: assets.inventory },
+              (assets.distributionReceivables || 0) > 0 && {
+                label: `${partySingular} Receivables`,
+                value: assets.distributionReceivables || 0,
+              },
+              (assets.invoiceReceivables || 0) > 0 && {
+                label: 'Invoice Receivables',
+                value: assets.invoiceReceivables || 0,
+              },
+              (assets.staffAdvances || 0) > 0 && { label: 'Staff Advances', value: assets.staffAdvances || 0 },
+              { label: 'Cash / Bank', value: assets.cashBank },
+            ]),
+            total: { label: 'Total Assets', value: fmtCurrency(assets.total) },
+          },
+          {
+            title: 'Liabilities',
+            lines: moneyLines([{ label: 'Payables (you owe suppliers)', value: liabilities.payables }]),
+            total: { label: 'Total Liabilities', value: fmtCurrency(liabilities.total) },
+            tone: 'negative',
+          },
+        ]}
+      />
+      <ReportOutcome label="Net Worth" value={fmtCurrency(netWorth)} tone={signTone(netWorth)} />
     </div>
   );
 }
@@ -1300,117 +1214,78 @@ function CashFlow({ data, ds, partySingular }: { data: Record<string, unknown>; 
   const net = Number(data.netCashFlow) || 0;
   const monthly = (data.monthly as { month: string; inflow: number; outflow: number; net: number }[]) || [];
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <StatCard
-          label="Total Inflows"
-          value={fmtCurrency(inflows.total)}
-          color="text-emerald-600"
-          sub={ds ? 'Payments received' : `Received from ${partySingular.toLowerCase()}s & invoices`}
-        />
-        <StatCard
-          label="Total Outflows"
-          value={fmtCurrency(outflows.total)}
-          color="text-rose-600"
-          sub="Suppliers, staff & expenses"
-        />
-        <StatCard
-          label="Net Cash Flow"
-          value={fmtCurrency(net)}
-          color={net >= 0 ? 'text-emerald-600' : 'text-rose-600'}
-        />
-      </div>
+    <div className="report-body">
+      <ReportMetrics
+        items={[
+          {
+            label: 'Total Inflows',
+            value: fmtCurrency(inflows.total),
+            tone: 'positive',
+            hint: ds ? 'Payments received' : `Received from ${partySingular.toLowerCase()}s & invoices`,
+          },
+          {
+            label: 'Total Outflows',
+            value: fmtCurrency(outflows.total),
+            tone: 'negative',
+            hint: 'Suppliers, staff & expenses',
+          },
+          { label: 'Net Cash Flow', value: fmtCurrency(net), tone: signTone(net) },
+        ]}
+      />
       {(inflows.vendorPayments > 0 || (inflows.invoicePayments || 0) > 0) && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-            <h3 className="font-bold text-sm text-gray-400 uppercase mb-3">Inflows</h3>
-            <div className="space-y-2">
-              {inflows.vendorPayments > 0 && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">{partySingular} Payments</span>
-                  <span className="font-bold text-emerald-600">{fmtCurrency(inflows.vendorPayments)}</span>
-                </div>
-              )}
-              {(inflows.invoicePayments || 0) > 0 && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">Invoice Payments</span>
-                  <span className="font-bold text-emerald-600">{fmtCurrency(inflows.invoicePayments || 0)}</span>
-                </div>
-              )}
-              <div className="border-t pt-2 flex justify-between font-bold">
-                <span>Total</span>
-                <span className="text-emerald-600">{fmtCurrency(inflows.total)}</span>
-              </div>
-            </div>
-          </div>
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-            <h3 className="font-bold text-sm text-gray-400 uppercase mb-3">Outflows</h3>
-            <div className="space-y-2">
-              {outflows.supplierPayments > 0 && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">Supplier Payments</span>
-                  <span className="font-bold text-rose-600">{fmtCurrency(outflows.supplierPayments)}</span>
-                </div>
-              )}
-              {(outflows.staffPayments || 0) > 0 && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">Staff Payments</span>
-                  <span className="font-bold text-rose-600">{fmtCurrency(outflows.staffPayments || 0)}</span>
-                </div>
-              )}
-              {(outflows.expenses || 0) > 0 && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">Expenses</span>
-                  <span className="font-bold text-rose-600">{fmtCurrency(outflows.expenses || 0)}</span>
-                </div>
-              )}
-              <div className="border-t pt-2 flex justify-between font-bold">
-                <span>Total</span>
-                <span className="text-rose-600">{fmtCurrency(outflows.total)}</span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <ReportStatements
+          sides={[
+            {
+              title: 'Inflows',
+              lines: moneyLines([
+                inflows.vendorPayments > 0 && { label: `${partySingular} Payments`, value: inflows.vendorPayments },
+                (inflows.invoicePayments || 0) > 0 && {
+                  label: 'Invoice Payments',
+                  value: inflows.invoicePayments || 0,
+                },
+              ]),
+              total: { label: 'Total', value: fmtCurrency(inflows.total) },
+              tone: 'positive',
+            },
+            {
+              title: 'Outflows',
+              lines: moneyLines([
+                outflows.supplierPayments > 0 && { label: 'Supplier Payments', value: outflows.supplierPayments },
+                (outflows.staffPayments || 0) > 0 && { label: 'Staff Payments', value: outflows.staffPayments || 0 },
+                (outflows.expenses || 0) > 0 && { label: 'Expenses', value: outflows.expenses || 0 },
+              ]),
+              total: { label: 'Total', value: fmtCurrency(outflows.total) },
+              tone: 'negative',
+            },
+          ]}
+        />
       )}
       {monthly.length > 0 && (
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="px-4 py-3 bg-gray-50 border-b border-gray-100">
-            <span className="text-sm font-bold text-gray-600">Monthly Breakdown</span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-gray-200 bg-gray-50">
-                  <th className="px-4 py-2 text-left text-xs font-bold text-gray-400 uppercase">Month</th>
-                  <th className="px-4 py-2 text-right text-xs font-bold text-emerald-500 uppercase">Inflow</th>
-                  <th className="px-4 py-2 text-right text-xs font-bold text-rose-500 uppercase">Outflow</th>
-                  <th className="px-4 py-2 text-right text-xs font-bold text-gray-400 uppercase">Net</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {monthly.map((m, i) => (
-                  <tr key={i}>
-                    <td className="px-4 py-2 font-medium">{m.month}</td>
-                    <td className="px-4 py-2 text-right text-emerald-600">{fmtCurrency(m.inflow)}</td>
-                    <td className="px-4 py-2 text-right text-rose-600">{fmtCurrency(m.outflow)}</td>
-                    <td
-                      className={cn(
-                        'px-4 py-2 text-right font-bold',
-                        m.net >= 0 ? 'text-emerald-600' : 'text-rose-600',
-                      )}
-                    >
-                      {fmtCurrency(m.net)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <ReportLedger
+          title="Monthly Breakdown"
+          columns={[
+            { key: 'month', label: 'Month' },
+            { key: 'inflow', label: 'Inflow', numeric: true },
+            { key: 'outflow', label: 'Outflow', numeric: true },
+            { key: 'net', label: 'Net', numeric: true },
+          ]}
+          rows={monthly.map((m, i) => ({
+            id: `${m.month}-${i}`,
+            cells: {
+              month: m.month,
+              inflow: fmtCurrency(m.inflow),
+              outflow: fmtCurrency(m.outflow),
+              net: <strong>{fmtCurrency(m.net)}</strong>,
+            },
+            tones: { inflow: 'positive', outflow: 'negative', net: signTone(m.net) },
+          }))}
+        />
       )}
     </div>
   );
 }
+
+const dash = (n: number) => (n > 0 ? fmtCurrency(n) : '—');
 
 function Ledger({ data }: { data: Record<string, unknown> }) {
   const entries =
@@ -1424,82 +1299,37 @@ function Ledger({ data }: { data: Record<string, unknown> }) {
       balance: number;
     }[]) || [];
   const totals = data.totals as { debit: number; credit: number };
-  const typeColors: Record<string, string> = {
-    Distribution: 'bg-blue-50 text-blue-600',
-    Sale: 'bg-emerald-50 text-emerald-600',
-    Invoice: 'bg-violet-50 text-violet-600',
-    'Cash Income': 'bg-teal-50 text-teal-700',
-    Purchase: 'bg-amber-50 text-amber-600',
-    'Payment Received': 'bg-green-50 text-green-600',
-    'Invoice Payment': 'bg-green-50 text-green-600',
-    'Payment Made': 'bg-rose-50 text-rose-600',
-    'Staff Salary': 'bg-purple-50 text-purple-600',
-    'Staff Advance': 'bg-amber-50 text-amber-600',
-    'Advance Repaid': 'bg-blue-50 text-blue-600',
-    'Staff Bonus': 'bg-purple-50 text-purple-600',
-    'Staff Deduction': 'bg-rose-50 text-rose-600',
-  };
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-      <div className="px-4 py-3 bg-gray-50 border-b border-gray-100 flex items-center justify-between">
-        <span className="text-sm font-bold text-gray-600">{entries.length} entries</span>
-        <span className="text-xs text-gray-400">
-          Debit: {fmtCurrency(totals.debit)} | Credit: {fmtCurrency(totals.credit)}
-        </span>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-200 bg-gray-50">
-              <th className="px-3 py-2.5 text-left text-xs font-bold text-gray-400 uppercase">Date</th>
-              <th className="px-3 py-2.5 text-left text-xs font-bold text-gray-400 uppercase">Type</th>
-              <th className="px-3 py-2.5 text-left text-xs font-bold text-gray-400 uppercase">Particulars</th>
-              <th className="px-3 py-2.5 text-right text-xs font-bold text-gray-400 uppercase">Debit</th>
-              <th className="px-3 py-2.5 text-right text-xs font-bold text-gray-400 uppercase">Credit</th>
-              <th className="px-3 py-2.5 text-right text-xs font-bold text-gray-400 uppercase">Balance</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100">
-            {entries.map((e, i) => (
-              <tr key={i} className="hover:bg-gray-50/50">
-                <td className="px-3 py-2 whitespace-nowrap">{formatDate(e.date)}</td>
-                <td className="px-3 py-2">
-                  <span
-                    className={cn(
-                      'px-2 py-0.5 rounded-full text-xs font-bold',
-                      typeColors[e.type] || 'bg-gray-100 text-gray-600',
-                    )}
-                  >
-                    {e.type}
-                  </span>
-                </td>
-                <td className="px-3 py-2 text-gray-700">{e.particulars}</td>
-                <td className="px-3 py-2 text-right font-medium">{e.debit > 0 ? fmtCurrency(e.debit) : '—'}</td>
-                <td className="px-3 py-2 text-right font-medium">{e.credit > 0 ? fmtCurrency(e.credit) : '—'}</td>
-                <td
-                  className={cn(
-                    'px-3 py-2 text-right font-bold',
-                    e.balance >= 0 ? 'text-emerald-600' : 'text-rose-600',
-                  )}
-                >
-                  {fmtCurrency(e.balance)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="border-t-2 border-gray-300 bg-gray-50 font-bold">
-              <td colSpan={3} className="px-3 py-2.5">
-                Total
-              </td>
-              <td className="px-3 py-2.5 text-right">{fmtCurrency(totals.debit)}</td>
-              <td className="px-3 py-2.5 text-right">{fmtCurrency(totals.credit)}</td>
-              <td className="px-3 py-2.5 text-right">{fmtCurrency(totals.debit - totals.credit)}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-    </div>
+    <ReportLedger
+      title={`${entries.length} entries`}
+      summary={`Debit: ${fmtCurrency(totals.debit)} | Credit: ${fmtCurrency(totals.credit)}`}
+      columns={[
+        { key: 'date', label: 'Date' },
+        { key: 'type', label: 'Type' },
+        { key: 'particulars', label: 'Particulars' },
+        { key: 'debit', label: 'Debit', numeric: true },
+        { key: 'credit', label: 'Credit', numeric: true },
+        { key: 'balance', label: 'Balance', numeric: true },
+      ]}
+      rows={entries.map((e, i) => ({
+        id: `${e.refId || ''}-${i}`,
+        cells: {
+          date: formatDate(e.date),
+          type: <ReportChip>{e.type}</ReportChip>,
+          particulars: e.particulars,
+          debit: dash(e.debit),
+          credit: dash(e.credit),
+          balance: <strong>{fmtCurrency(e.balance)}</strong>,
+        },
+        tones: { balance: signTone(e.balance) },
+      }))}
+      footer={{
+        date: 'Total',
+        debit: fmtCurrency(totals.debit),
+        credit: fmtCurrency(totals.credit),
+        balance: fmtCurrency(totals.debit - totals.credit),
+      }}
+    />
   );
 }
 
@@ -1517,83 +1347,33 @@ function DayBook({ data, ds }: { data: Record<string, unknown>; ds: boolean }) {
   const entries = ds ? rawEntries.map(e => ({ ...e, type: e.type === 'Distribution' ? 'Sale' : e.type })) : rawEntries;
   const totalDebit = Number(data.totalDebit) || 0;
   const totalCredit = Number(data.totalCredit) || 0;
-  const typeColors: Record<string, string> = {
-    Sale: 'bg-emerald-50 text-emerald-600',
-    Distribution: 'bg-blue-50 text-blue-600',
-    Purchase: 'bg-amber-50 text-amber-600',
-    'Payment Received': 'bg-green-50 text-green-600',
-    'Payment Made': 'bg-rose-50 text-rose-600',
-    'Staff Salary': 'bg-purple-50 text-purple-600',
-    'Staff Advance': 'bg-amber-50 text-amber-600',
-    'Advance Repaid': 'bg-blue-50 text-blue-600',
-    'Staff Bonus': 'bg-purple-50 text-purple-600',
-    'Staff Deduction': 'bg-rose-50 text-rose-600',
-  };
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-      <div className="px-4 py-3 bg-gray-50 border-b border-gray-100 flex items-center justify-between">
-        <span className="text-sm font-bold text-gray-600">
-          {entries.length} transactions — {data.date as string}
-        </span>
-        <span className="text-xs text-gray-400">
-          In: {fmtCurrency(totalDebit)} | Out: {fmtCurrency(totalCredit)} | Net: {fmtCurrency(totalDebit - totalCredit)}
-        </span>
-      </div>
-      {entries.length === 0 ? (
-        <div className="p-8 text-center text-gray-400">
-          <p>No transactions on this date</p>
-        </div>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-gray-200 bg-gray-50">
-                <th className="px-3 py-2.5 text-left text-xs font-bold text-gray-400 uppercase">Type</th>
-                <th className="px-3 py-2.5 text-left text-xs font-bold text-gray-400 uppercase">Party</th>
-                <th className="px-3 py-2.5 text-left text-xs font-bold text-gray-400 uppercase">Product</th>
-                <th className="px-3 py-2.5 text-left text-xs font-bold text-gray-400 uppercase">Method</th>
-                <th className="px-3 py-2.5 text-right text-xs font-bold text-gray-400 uppercase">Debit (In)</th>
-                <th className="px-3 py-2.5 text-right text-xs font-bold text-gray-400 uppercase">Credit (Out)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {entries.map((e, i) => (
-                <tr key={i} className="hover:bg-gray-50/50">
-                  <td className="px-3 py-2">
-                    <span
-                      className={cn(
-                        'px-2 py-0.5 rounded-full text-xs font-bold',
-                        typeColors[e.type] || 'bg-gray-100 text-gray-600',
-                      )}
-                    >
-                      {e.type}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 font-medium">{e.party}</td>
-                  <td className="px-3 py-2 text-gray-600">{e.product || '—'}</td>
-                  <td className="px-3 py-2 text-gray-500 text-xs">{e.method || '—'}</td>
-                  <td className="px-3 py-2 text-right font-medium text-emerald-600">
-                    {e.debit > 0 ? fmtCurrency(e.debit) : '—'}
-                  </td>
-                  <td className="px-3 py-2 text-right font-medium text-rose-600">
-                    {e.credit > 0 ? fmtCurrency(e.credit) : '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-gray-300 bg-gray-50 font-bold">
-                <td colSpan={4} className="px-3 py-2.5">
-                  Total
-                </td>
-                <td className="px-3 py-2.5 text-right text-emerald-600">{fmtCurrency(totalDebit)}</td>
-                <td className="px-3 py-2.5 text-right text-rose-600">{fmtCurrency(totalCredit)}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      )}
-    </div>
+    <ReportLedger
+      title={`${entries.length} transactions — ${data.date as string}`}
+      summary={`In: ${fmtCurrency(totalDebit)} | Out: ${fmtCurrency(totalCredit)} | Net: ${fmtCurrency(totalDebit - totalCredit)}`}
+      empty="No transactions on this date"
+      columns={[
+        { key: 'party', label: 'Party' },
+        { key: 'type', label: 'Type' },
+        { key: 'product', label: 'Product' },
+        { key: 'method', label: 'Method' },
+        { key: 'debit', label: 'Debit (In)', numeric: true },
+        { key: 'credit', label: 'Credit (Out)', numeric: true },
+      ]}
+      rows={entries.map((e, i) => ({
+        id: `${e.id || ''}-${i}`,
+        cells: {
+          party: <strong>{e.party}</strong>,
+          type: <ReportChip>{e.type}</ReportChip>,
+          product: e.product || '—',
+          method: e.method || '—',
+          debit: dash(e.debit),
+          credit: dash(e.credit),
+        },
+        tones: { debit: 'positive', credit: 'negative' },
+      }))}
+      footer={{ party: 'Total', debit: fmtCurrency(totalDebit), credit: fmtCurrency(totalCredit) }}
+    />
   );
 }
 
