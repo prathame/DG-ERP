@@ -1,3 +1,6 @@
+import { MobilePurchasesModule } from '../../../apps/mobile/src/features/purchases/MobilePurchasesModule';
+import { MobileSupplierHistory } from '../../../apps/mobile/src/features/purchases/MobileSupplierHistory';
+import { DesktopSupplierHistory } from '../../../apps/desktop/src/features/purchases/DesktopSupplierHistory';
 import { WebDocumentEditor } from '../../../apps/web/features/billing/WebDocumentEditor';
 import { DesktopDocumentEditor } from '../../../apps/desktop/src/features/billing/DesktopDocumentEditor';
 import { MobileDocumentEditor } from '../../../apps/mobile/src/features/billing/MobileDocumentEditor';
@@ -15,7 +18,6 @@ import {
   ShoppingBag,
   Plus,
   Pencil,
-  ArrowLeft,
   Search,
   IndianRupee,
   Trash2,
@@ -187,7 +189,16 @@ export function PurchasesView({
     : isElectronAppShell()
       ? DesktopPurchaseDetail
       : WebPurchaseDetail;
-  const PurchasesModule = isElectronAppShell() ? DesktopPurchasesModule : WebPurchasesModule;
+  const PurchasesModule = isMobileAppShell()
+    ? MobilePurchasesModule
+    : isElectronAppShell()
+      ? DesktopPurchasesModule
+      : WebPurchasesModule;
+  const SupplierHistory = isMobileAppShell()
+    ? MobileSupplierHistory
+    : isElectronAppShell()
+      ? DesktopSupplierHistory
+      : WebSupplierHistory;
   const servicePhoneUx = isServicePhoneUx(cfg.type);
   const purchasesLabel = getTabLabel('purchases', 'Purchases & Expenses');
   const { confirm, ConfirmRenderer } = useConfirm();
@@ -1319,118 +1330,25 @@ export function PurchasesView({
     }
 
     const selectedSupplier = suppliers.find(s => s.id === selectedSupplierId);
-    if (desktopGlass && !isElectronAppShell())
-      return (
-        <>
-          <WebSupplierHistory
-            name={supplierName}
-            phone={selectedSupplier?.phone}
-            address={selectedSupplier?.address}
-            gstNumber={selectedSupplier?.gstNumber}
-            batches={supplierBatches}
-            onBack={() => setSelectedSupplierId(null)}
-            onSelectBatch={setSelectedBatchId}
-            onEdit={canEdit && selectedSupplier ? () => openEditSupplier(selectedSupplier) : undefined}
-            onDelete={
-              canEdit && selectedSupplier ? () => deleteSupplier(selectedSupplier.id, selectedSupplier.name) : undefined
-            }
-          />
-          {supplierModalNode}
-          {supplierCsvNode}
-          {ConfirmRenderer}
-        </>
-      );
-
     return (
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 bg-gray-50 border-b border-gray-100 flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setSelectedSupplierId(null)}
-              className="p-2 hover:bg-gray-200 rounded-lg"
-            >
-              <ArrowLeft size={20} className="text-gray-600" />
-            </button>
-            <h3 className="font-bold text-lg flex-1 min-w-0 truncate">{supplierName}</h3>
-            {canEdit && selectedSupplier && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => openEditSupplier(selectedSupplier)}
-                  className="p-2 text-gray-600 hover:bg-gray-200 rounded-lg"
-                  title="Edit supplier"
-                  aria-label="Edit supplier"
-                >
-                  <Pencil size={18} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => deleteSupplier(selectedSupplier.id, selectedSupplier.name)}
-                  className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg"
-                  title="Delete supplier"
-                  aria-label="Delete supplier"
-                >
-                  <Trash2 size={18} />
-                </button>
-              </>
-            )}
-          </div>
-          <div className="divide-y divide-gray-100">
-            <div className="px-6 py-3 text-xs font-bold text-gray-400 uppercase">
-              Purchases ({supplierBatches.length})
-            </div>
-            {supplierBatches.length === 0 ? (
-              <div className="px-6 py-8 text-center text-gray-500">No purchases from this supplier</div>
-            ) : (
-              supplierBatches.map(batch => (
-                <button
-                  key={batch.batchId}
-                  type="button"
-                  onClick={() => {
-                    setSelectedBatchId(batch.batchId);
-                  }}
-                  className={cn(
-                    'w-full px-6 py-4 text-left hover:bg-gray-50 flex items-center justify-between gap-4 transition-colors',
-                    isBillFullyPaid(batch.billValue, batch.balanceRemaining) && 'opacity-60',
-                  )}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-medium">
-                        {batch.invoiceNumber ? (
-                          <span className="font-mono">{batch.invoiceNumber}</span>
-                        ) : (
-                          <>Purchase — {formatDate(batch.purchaseDate)}</>
-                        )}
-                      </p>
-                      {batch.isRcm && (
-                        <span className="text-[10px] font-bold uppercase tracking-wide text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
-                          RCM
-                        </span>
-                      )}
-                      {isBillFullyPaid(batch.billValue, batch.balanceRemaining) && <PaidBadge size="sm" />}
-                    </div>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      {formatDate(batch.purchaseDate)} • {batch.productNames.join(' • ')} • {batch.total} item
-                      {batch.total !== 1 ? 's' : ''} • ₹{batch.billValue.toLocaleString('en-IN')}
-                      {batch.amountPaid > 0 && !isBillFullyPaid(batch.billValue, batch.balanceRemaining) && (
-                        <span className="text-emerald-600"> • ₹{batch.amountPaid.toLocaleString('en-IN')} paid</span>
-                      )}
-                      {batch.balanceRemaining > 0 && (
-                        <span className="text-rose-500"> • ₹{batch.balanceRemaining.toLocaleString('en-IN')} due</span>
-                      )}
-                    </p>
-                  </div>
-                </button>
-              ))
-            )}
-          </div>
-        </div>
+      <>
+        <SupplierHistory
+          name={supplierName}
+          phone={selectedSupplier?.phone}
+          address={selectedSupplier?.address}
+          gstNumber={selectedSupplier?.gstNumber}
+          batches={supplierBatches}
+          onBack={() => setSelectedSupplierId(null)}
+          onSelectBatch={setSelectedBatchId}
+          onEdit={canEdit && selectedSupplier ? () => openEditSupplier(selectedSupplier) : undefined}
+          onDelete={
+            canEdit && selectedSupplier ? () => deleteSupplier(selectedSupplier.id, selectedSupplier.name) : undefined
+          }
+        />
         {supplierModalNode}
         {supplierCsvNode}
         {ConfirmRenderer}
-      </motion.div>
+      </>
     );
   }
 
@@ -1440,7 +1358,7 @@ export function PurchasesView({
       animate={{ opacity: 1 }}
       className={cn('space-y-6', desktopGlass && 'space-y-0')}
     >
-      {desktopGlass ? (
+      {desktopGlass || isMobileAppShell() ? (
         <PurchasesModule
           section={section}
           onSectionChange={setSection}

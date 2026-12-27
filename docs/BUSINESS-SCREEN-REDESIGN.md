@@ -24,7 +24,7 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | Accounts | Independent browser report directory and parameters; separate desktop/mobile panels; shared report bodies | Redesign report-body internals; real report/export/printing and device review |
 | Vendor finance | Browser ledger and full-page statement; existing desktop inspector/mobile cards; stale selection/allocation protection | Payment/reminder/bank-preview dialogs extracted in #536; real payment, print and device review |
 | Distribution | Browser ledgers/details; platform batch editor, GST split/export/payment dialogs; creation now uses platform document layouts and mobile product cards | Native list/detail presentation; interactive delivery, returns, cash/debit and compliance review |
-| Purchases | Browser supplier/history ledgers; platform detail, creation, supplier/expense/payment and return dialogs | Native supplier/history presentation; interactive purchase/return and pack/RCM review |
+| Purchases | Browser supplier/expense ledger, native mobile cards, desktop directory; supplier history now uses all three record layouts; platform creation/detail/payment/return dialogs | Interactive purchase/return, pack/RCM, native import/scanner and permission review |
 | Product verification | Desktop panel moved | Dedicated web/mobile presentations and scanner review |
 | Analytics | Existing separate mobile panel; web still uses desktop presentation | Independent web reporting layout |
 | Invoices / quotations | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract | Platform dialog frames and invoice-detail shell implemented; invoice controls/editor section composition and quotation list/detail now platform-adapted; quotation creation/conversion dialogs now adapted; shared leaf field components and interactive review remain; GST-on and cloud/native workflow review pending |
@@ -54,7 +54,7 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 
 ## Next implementation batch
 
-Continue native supplier/history and distribution list/detail presentation, then account report interiors and browser analytics. Remaining operational areas include product verification, Books, rewards, warranty/replacements, hospitality and super-admin. Review the new Cash Book alongside these screens. Existing platform shells are not evidence that every retained panel has been redesigned. Keep financial, stock, permission and sync controllers shared. Interactive, native-device, cloud/offline, accessibility, performance and signed-release verification remain a separate completion stage.
+Continue native distribution list/detail presentation, then account report interiors and browser analytics. Remaining operational areas include product verification, Books, rewards, warranty/replacements, hospitality and super-admin. Review the new Cash Book alongside these screens. Existing platform shells are not evidence that every retained panel has been redesigned. Keep financial, stock, permission and sync controllers shared. Interactive, native-device, cloud/offline, accessibility, performance and signed-release verification remain a separate completion stage.
 
 ## Billing continuation checkpoint
 
@@ -229,3 +229,13 @@ Continue native supplier/history and distribution list/detail presentation, then
 - Saving, cash-account preparation, inline party creation and post-save print/share pending state guard dismissal and conflicting actions. Inline customer/vendor creation uses RecordEditorDialog. Existing print/share handlers and quick-product creation are retained.
 - Validation: TypeScript, scoped ESLint (zero warnings/errors), Prettier and whitespace checks passed. No browser/build/native suites repeated per prior user direction; no actual financial/stock/customer creation, imports, printing or sharing executed. Interactive flows and post-save error recovery remain pending.
 - Updated the main progress table to reflect merged purchase/distribution dialogs and added Cash Book review. Next: native supplier/history and distribution presentation; account/report/analytics interiors; remaining operations and full production verification. Overall redesign is incomplete.
+
+
+## Native purchase directory and supplier history checkpoint
+
+- Baseline #556 (`07ce7100`); branch `codex/native-purchase-directory`.
+- Native/service mobile purchases and expenses use MobileRecordDirectory cards with search, payment filters, record actions and existing import/scan callbacks. Desktop purchase directory remains its existing module; browser keeps its ledger.
+- Supplier history now uses WebRecordDirectory, DesktopRecordDirectory and MobileRecordDirectory. Date, products, quantities, bill value, paid/balance, tax treatment/status and supplier contact details remain visible. Desktop selection gets meaningful date/value context. Existing single-bill shortcut and guarded batch loading remain.
+- PurchaseWorkspaceContent and SupplierHistoryContent share display mapping, filters and callbacks while app-owned wrappers choose platform layouts. No accounting, stock, mutation, permission or import handlers changed. Native mobile supplier/expense menus retain edit gates, Accounts hints and scan pending state.
+- Validation: TypeScript, formatting and whitespace checks passed. Scoped ESLint has no errors and one pre-existing purchases unused-import warning. Browser/build/native suites not repeated per prior user direction; no real financial writes/imports/scans executed. Device layout, directory actions, desktop selection, permissions and file-picker flows remain to verify.
+- Next: native distribution list/detail presentation, accounts/report/analytics interiors, remaining operational modules and full production verification. Overall redesign remains incomplete.
