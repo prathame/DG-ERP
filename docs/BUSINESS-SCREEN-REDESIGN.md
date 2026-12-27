@@ -268,3 +268,14 @@ Move the remaining Accounts report bodies (ReportTable, Notes, GSTR-2B/3B/ITC) o
 - Report bodies select mobile layout using `isMobileAppShell()`, including service-phone workflows independently of navigation chrome.
 - Browser analytics outstanding-party, recent-activity and payroll tables now sit in labelled, keyboard-focusable scroll regions. Their containing sections allow shrinking within the dashboard grid.
 - TypeScript, scoped lint (one existing unused `ds` warning), formatting and whitespace checks passed. Interactive/native and print verification remains pending.
+
+
+## Accounts register layouts checkpoint
+
+- Baseline #559 (`585eb180`); branch `codex/accounts-register-layouts`.
+- Sales, distribution, payment, stock and outstanding registers now use ReportLedger: browser tables, compact desktop tables and native mobile cards (including service phones). Existing columns, date/currency display, bill-wise calculations and footer totals are retained.
+- Outstanding grouping controls have selected state and touch-sized actions; invoice-finance explanations and conditional Bill due/Advance/Net fields remain. Empty-state copy now matches non-outstanding registers.
+- Corrected a display-only issue: stock quantities (InStock, With vendors, Sold, Closing) and their totals no longer receive a rupee currency prefix. Monetary stock prices/value and financial balances still use currency formatting. No data/calculation changes.
+- GST routing remains Gstr1Sections. Report generation, export and print controller paths are unchanged.
+- Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace passed. Browser/build/native suites not repeated per prior user direction; no actual report generation/export/printing or financial writes executed. Native layouts, both outstanding modes, stock units and print output still require interactive verification.
+- Next: Notes, GSTR-2B/3B/ITC and Books presentation; product verification and remaining operational modules. Overall redesign and production verification remain incomplete.

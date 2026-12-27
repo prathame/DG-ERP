@@ -1809,99 +1809,77 @@ function ReportTable({
     : null;
   const footTotals = billWise ? billTotals! : totals;
 
+  const quantityKeys = new Set(['inStock', 'withVendors', 'sold', 'closingStock', 'days']);
+  const formatValue = (key: string, value: unknown, numeric?: boolean): string | number => {
+    if (key === 'date' || key === 'billDate') return formatDate(value as string);
+    if (key === 'days' || key === 'ageBucket') return (value as string | number) ?? '—';
+    if (typeof value === 'number') {
+      return quantityKeys.has(key) ? value.toLocaleString('en-IN') : numeric ? fmtCurrency(value) : value;
+    }
+    return (value as string) || '—';
+  };
+  const title =
+    tab === 'outstanding'
+      ? billWise
+        ? 'Outstanding bills'
+        : 'Party balances'
+      : tab === 'stock'
+        ? 'Stock summary'
+        : tab === 'payments'
+          ? 'Payment register'
+          : tab === 'sales' || ds
+            ? 'Sales register'
+            : 'Distribution register';
+
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-      <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm font-bold text-gray-600">{count} records</span>
-        {tab === 'outstanding' && (
-          <div className="flex flex-wrap items-center gap-3">
-            {data.source === 'invoice_finance' ? (
-              <p className="text-[11px] text-gray-400 max-w-xs">
-                Bill-to-bill = open invoices. Party Paid includes Collections advances. Pay in Collections.
-              </p>
-            ) : null}
-            <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs font-medium">
-              <button
-                type="button"
-                onClick={() => setOutstandingView('party')}
-                className={cn(
-                  'rounded-md px-2.5 py-1',
-                  outstandingView === 'party' ? 'bg-slate-800 text-white' : 'text-gray-600 hover:bg-gray-50',
-                )}
-              >
-                Party-wise
-              </button>
-              <button
-                type="button"
-                onClick={() => setOutstandingView('bills')}
-                className={cn(
-                  'rounded-md px-2.5 py-1',
-                  outstandingView === 'bills' ? 'bg-slate-800 text-white' : 'text-gray-600 hover:bg-gray-50',
-                )}
-              >
-                Bill-to-bill
-              </button>
-            </div>
+    <div className="report-body">
+      {tab === 'outstanding' && (
+        <section className="business-sheet accounts-register-controls" aria-label="Outstanding report view">
+          <div className="business-actions" role="group" aria-label="Balance grouping">
+            <button
+              type="button"
+              aria-pressed={!billWise}
+              className={!billWise ? 'business-primary' : ''}
+              onClick={() => setOutstandingView('party')}
+            >
+              Party-wise
+            </button>
+            <button
+              type="button"
+              aria-pressed={billWise}
+              className={billWise ? 'business-primary' : ''}
+              onClick={() => setOutstandingView('bills')}
+            >
+              Bill-to-bill
+            </button>
           </div>
-        )}
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="bg-gray-50 border-b border-gray-200">
-              {cols.map(c => (
-                <th
-                  key={c.k}
-                  className={cn(
-                    'px-3 py-2 text-xs font-bold text-gray-400 uppercase whitespace-nowrap',
-                    c.r ? 'text-right' : 'text-left',
-                  )}
-                >
-                  {c.l}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100">
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={cols.length} className="px-3 py-8 text-center text-gray-400">
-                  No outstanding balances
-                </td>
-              </tr>
-            ) : (
-              rows.map((r, i) => (
-                <tr key={i} className="hover:bg-gray-50/50">
-                  {cols.map(c => (
-                    <td key={c.k} className={cn('px-3 py-2 whitespace-nowrap', c.r ? 'text-right' : '')}>
-                      {c.k === 'date' || c.k === 'billDate'
-                        ? formatDate(r[c.k] as string)
-                        : c.k === 'days' || c.k === 'ageBucket'
-                          ? ((r[c.k] as string | number) ?? '—')
-                          : typeof r[c.k] === 'number'
-                            ? c.r
-                              ? fmtCurrency(r[c.k] as number)
-                              : r[c.k]
-                            : (r[c.k] as string) || '—'}
-                    </td>
-                  ))}
-                </tr>
-              ))
-            )}
-          </tbody>
-          {Object.keys(footTotals).length > 0 && rows.length > 0 && (
-            <tfoot>
-              <tr className="border-t-2 border-gray-300 bg-gray-50 font-bold">
-                {cols.map((c, ci) => (
-                  <td key={c.k} className={cn('px-3 py-2', c.r ? 'text-right' : '')}>
-                    {ci === 0 ? 'Total' : footTotals[c.k] !== undefined ? fmtCurrency(footTotals[c.k]) : ''}
-                  </td>
-                ))}
-              </tr>
-            </tfoot>
+          {data.source === 'invoice_finance' && (
+            <p className="record-field-hint">
+              Bill-to-bill = open invoices. Party Paid includes Collections advances. Pay in Collections.
+            </p>
           )}
-        </table>
-      </div>
+        </section>
+      )}
+      <ReportLedger
+        title={title}
+        summary={`${count} records`}
+        empty={tab === 'outstanding' ? 'No outstanding balances' : 'No records for this period.'}
+        columns={cols.map(c => ({ key: c.k, label: c.l, numeric: c.r }))}
+        rows={rows.map((row, index) => ({
+          id: `${String(row.id ?? row.billId ?? row.vendorId ?? 'record')}-${index}`,
+          cells: Object.fromEntries(cols.map(c => [c.k, formatValue(c.k, row[c.k], c.r)])),
+        }))}
+        footer={
+          Object.keys(footTotals).length > 0 && rows.length > 0
+            ? Object.fromEntries(
+                cols.map((c, index) => [
+                  c.k,
+                  index === 0 ? 'Total' : footTotals[c.k] !== undefined ? formatValue(c.k, footTotals[c.k], true) : '',
+                ]),
+              )
+            : undefined
+        }
+      />
     </div>
   );
 }

@@ -2798,3 +2798,9 @@ html.dark .web-invoice-ledger thead th {
     border-bottom: 1px solid var(--workspace-rule);
   }
 }
+
+.accounts-register-controls {
+  padding: 1rem 1.25rem;
+  display: grid;
+  gap: 0.75rem;
+}
