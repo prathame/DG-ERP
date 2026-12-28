@@ -1,3 +1,9 @@
+import type { BooksPanel } from '../../../packages/design/books';
+import { ReportLayoutContext, ReportLedger, ReportMetrics, ReportChip } from '../../../packages/design/reports';
+import { WebBooksWorkspace } from '../../../apps/web/features/books/WebBooksWorkspace';
+import { DesktopBooksWorkspace } from '../../../apps/desktop/src/features/books/DesktopBooksWorkspace';
+import { MobileBooksWorkspace } from '../../../apps/mobile/src/features/books/MobileBooksWorkspace';
+import { isMobileAppShell, isElectronAppShell } from '../../lib/mobileAppShell';
 import React, { useCallback, useEffect, useState } from 'react';
 import { fetchApi } from '../../api';
 import { LoadingSpinner } from '../../components/ui';
@@ -14,8 +20,6 @@ import { BooksOutstandingPanel } from './BooksOutstandingPanel';
 import { BooksPeriodLockPanel } from './BooksPeriodLockPanel';
 import { BooksFinancialYearsPanel } from './BooksFinancialYearsPanel';
 import { BooksLedgerMasterPanel } from './BooksLedgerMasterPanel';
-
-type BooksPanel = 'overview' | 'ledgers' | 'vouchers' | 'products' | 'import' | 'daybook' | 'reports' | 'outstanding';
 
 interface BooksSummary {
   ledgers: number;
@@ -101,6 +105,7 @@ export function BooksView({
       selectedProduct
     ) {
       setLoading(false);
+      setError(null);
       return;
     }
     let cancelled = false;
@@ -133,7 +138,7 @@ export function BooksView({
     return () => {
       cancelled = true;
     };
-  }, [panel, search, loadSummary, vouchersTick, selectedLedger, selectedProduct]);
+  }, [panel, loadSummary, vouchersTick, selectedLedger, selectedProduct]);
 
   const tabs: { id: BooksPanel; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Overview', icon: <BookOpen size={16} /> },
@@ -152,36 +157,20 @@ export function BooksView({
     setPanel(id);
   };
 
-  return (
-    <div className="space-y-4">
-      {!embedded && (
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Books</h1>
-            <p className="text-sm text-slate-500">Ledgers, vouchers, and day book from double-entry</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {tabs.map(t => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => openPanel(t.id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium ${
-                  panel === t.id && !selectedLedger && !selectedProduct
-                    ? 'bg-orange-500 text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                {t.icon}
-                {t.label}
-              </button>
-            ))}
+  const layout = isMobileAppShell() ? 'mobile' : isElectronAppShell() ? 'desktop' : 'web';
+  const Workspace =
+    layout === 'mobile' ? MobileBooksWorkspace : layout === 'desktop' ? DesktopBooksWorkspace : WebBooksWorkspace;
+  const content = (
+    <div className="report-body">
+      {error && (
+        <div className="business-sheet accounts-register-controls" role="alert">
+          <p className="record-field-error">{error}</p>
+          <div className="business-actions">
+            <button type="button" onClick={() => setVouchersTick(t => t + 1)}>
+              Retry loading
+            </button>
           </div>
         </div>
-      )}
-
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
       )}
 
       {panel === 'import' ? (
@@ -217,65 +206,55 @@ export function BooksView({
             onChanged={d => setSummary(prev => (prev ? { ...prev, lockDate: d } : prev))}
           />
           <BooksFinancialYearsPanel />
-          <div className="grid gap-4 sm:grid-cols-3">
-            {[
+          <ReportMetrics
+            items={[
               { label: 'Ledgers', value: summary?.ledgers ?? 0 },
               { label: 'Products', value: summary?.products ?? 0 },
               { label: 'Vouchers', value: summary?.vouchers ?? 0 },
-            ].map(c => (
-              <div key={c.label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="text-sm text-slate-500">{c.label}</div>
-                <div className="mt-1 text-3xl font-semibold text-slate-900">{c.value}</div>
-              </div>
-            ))}
-            <div className="sm:col-span-3 rounded-xl border border-orange-100 bg-orange-50/60 p-4">
-              <h2 className="mb-2 text-sm font-semibold text-slate-800">CA books path</h2>
-              <ol className="grid gap-2 text-sm text-slate-600 sm:grid-cols-3">
+            ]}
+          />
+          <div className="report-body">
+            <section className="business-sheet accounts-register-controls">
+              <h3>Your accounting workflow</h3>
+              <ol className="books-workflow-steps">
                 <li>
-                  <span className="font-semibold text-orange-700">1. COA</span> — create ledgers &amp; groups, or import
-                  Miracle
+                  <strong>Set up ledgers</strong>
+                  <span>Create your chart of accounts or import from Miracle.</span>
                 </li>
                 <li>
-                  <span className="font-semibold text-orange-700">2. Statement</span> — open a ledger for party books
+                  <strong>Review statements</strong>
+                  <span>Open a ledger to review party transactions.</span>
                 </li>
                 <li>
-                  <span className="font-semibold text-orange-700">3. Reports</span> — trial balance, P&amp;L, balance
-                  sheet
+                  <strong>Check reports</strong>
+                  <span>Review trial balance, profit and loss, and balance sheet.</span>
                 </li>
               </ol>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => openPanel('import')}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-orange-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-600"
-                >
-                  <FileUp size={16} />
+              <div className="business-actions">
+                <button type="button" onClick={() => openPanel('ledgers')}>
+                  <Landmark size={16} aria-hidden="true" />
+                  Ledgers
+                </button>
+                <button type="button" onClick={() => openPanel('import')}>
+                  <FileUp size={16} aria-hidden="true" />
                   Data import
                 </button>
-                <button
-                  type="button"
-                  onClick={() => openPanel('reports')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-white px-3 py-1.5 text-sm font-medium text-orange-800 hover:bg-orange-50"
-                >
-                  <Scale size={16} />
+                <button type="button" onClick={() => openPanel('reports')}>
+                  <Scale size={16} aria-hidden="true" />
                   Reports
                 </button>
-                <button
-                  type="button"
-                  onClick={() => openPanel('daybook')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-white px-3 py-1.5 text-sm font-medium text-orange-800 hover:bg-orange-50"
-                >
-                  <CalendarDays size={16} />
+                <button type="button" onClick={() => openPanel('daybook')}>
+                  <CalendarDays size={16} aria-hidden="true" />
                   Day book
                 </button>
               </div>
-            </div>
-            <div className="sm:col-span-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-              <h2 className="mb-2 font-semibold text-slate-800">Recent Miracle imports</h2>
+            </section>
+            <div className="business-sheet accounts-register-controls">
+              <h2>Recent Miracle imports</h2>
               {!summary?.recentImports?.length ? (
-                <p className="text-sm text-slate-500">No imports yet — use Data import to upload a CMP .rar / .zip.</p>
+                <p className="record-field-hint">No imports yet — use Data import to upload a CMP .rar / .zip.</p>
               ) : (
-                <ul className="divide-y divide-slate-100">
+                <ul className="books-import-list">
                   {summary.recentImports.map(j => {
                     const s = (j.summary || {}) as Record<string, unknown>;
                     const opsBits = [
@@ -287,28 +266,16 @@ export function BooksView({
                         : null,
                     ].filter(Boolean);
                     return (
-                      <li key={j.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                      <li key={j.id}>
                         <div className="min-w-0 flex-1">
                           <span className="font-medium">{j.companyName || 'Import'}</span>
-                          <span className="ml-2 text-slate-500">{j.miracleVersion}</span>
-                          {opsBits.length > 0 && (
-                            <div className="text-xs text-slate-500 mt-0.5">Dhandho: {opsBits.join(', ')}</div>
-                          )}
+                          <span className="record-field-hint">{j.miracleVersion}</span>
+                          {opsBits.length > 0 && <div className="record-field-hint">Dhandho: {opsBits.join(', ')}</div>}
                           {j.status === 'failed' && j.errorMessage && (
-                            <div className="text-xs text-red-600 mt-0.5 break-words">{j.errorMessage}</div>
+                            <div className="record-field-error">{j.errorMessage}</div>
                           )}
                         </div>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                            j.status === 'completed'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : j.status === 'failed'
-                                ? 'bg-red-100 text-red-700'
-                                : 'bg-amber-100 text-amber-800'
-                          }`}
-                        >
-                          {j.status}
-                        </span>
+                        <ReportChip>{j.status}</ReportChip>
                       </li>
                     );
                   })}
@@ -326,47 +293,41 @@ export function BooksView({
         />
       ) : panel === 'products' ? (
         <div className="space-y-3">
-          <p className="text-sm text-slate-500">
-            Book products with on-hand qty from voucher lines — click a row for the item ledger.
+          <p className="record-field-hint">
+            Book products with on-hand quantities from voucher lines. Select a product to open its item ledger.
           </p>
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">Name</th>
-                  <th className="px-3 py-2">Unit</th>
-                  <th className="px-3 py-2">HSN</th>
-                  <th className="px-3 py-2 text-right">Qty</th>
-                  <th className="px-3 py-2 text-right">Sale rate</th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-3 py-8 text-center text-slate-500">
-                      No book products yet — import from Miracle or dual-write sales/purchases with items.
-                    </td>
-                  </tr>
-                ) : (
-                  products.map(p => (
-                    <tr
-                      key={p.id}
-                      className="cursor-pointer border-t border-slate-100 hover:bg-orange-50/50"
-                      onClick={() => setSelectedProduct({ id: p.id, name: p.name })}
+          <ReportLedger
+            title="Book products"
+            summary={`${products.length} products`}
+            empty="No book products yet — import from Miracle or post sales/purchases with items."
+            columns={[
+              { key: 'name', label: 'Product' },
+              { key: 'unit', label: 'Unit' },
+              { key: 'hsn', label: 'HSN' },
+              { key: 'qty', label: 'Quantity', numeric: true },
+              { key: 'rate', label: 'Sale rate', numeric: true },
+            ]}
+            rows={products.map(product => ({
+              id: product.id,
+              cells: {
+                name: (
+                  <div className="business-actions">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProduct({ id: product.id, name: product.name })}
+                      aria-label={`Open item ledger for ${product.name}`}
                     >
-                      <td className="px-3 py-2 font-medium text-orange-900">{p.name}</td>
-                      <td className="px-3 py-2">{p.unit || '—'}</td>
-                      <td className="px-3 py-2">{p.hsnCode || '—'}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">
-                        {(stockByProduct[p.id] ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 4 })}
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums">{money(p.saleRate)}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                      {product.name}
+                    </button>
+                  </div>
+                ),
+                unit: product.unit || '—',
+                hsn: product.hsnCode || '—',
+                qty: (stockByProduct[product.id] ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 4 }),
+                rate: money(product.saleRate),
+              },
+            }))}
+          />
         </div>
       ) : (
         <div className="space-y-3">
@@ -376,60 +337,53 @@ export function BooksView({
               await loadSummary();
             }}
           />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-slate-500">
+          <div className="business-actions">
+            <p className="record-field-hint">
               Desk posts receipt, payment, sales, purchase, contra, and simple journal. Use New voucher for notes or
               multi-line journals.
             </p>
-            <button
-              type="button"
-              onClick={() => setShowCreateVoucher(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-            >
+            <button type="button" onClick={() => setShowCreateVoucher(true)}>
               <Plus size={16} />
               New voucher
             </button>
           </div>
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">Date</th>
-                  <th className="px-3 py-2">No.</th>
-                  <th className="px-3 py-2">Type</th>
-                  <th className="px-3 py-2">Party</th>
-                  <th className="px-3 py-2">Narration</th>
-                  <th className="px-3 py-2 text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {vouchers.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-3 py-8 text-center text-slate-500">
-                      No vouchers yet — use the desk above or New voucher.
-                    </td>
-                  </tr>
-                ) : (
-                  vouchers.map(v => (
-                    <tr
-                      key={v.id}
-                      className="border-t border-slate-100 cursor-pointer hover:bg-orange-50/50"
-                      onClick={() => setVoucherDetailId(v.id)}
+          <ReportLedger
+            title="Vouchers"
+            summary={`${vouchers.length} vouchers`}
+            empty="No vouchers yet — use the desk above or New voucher."
+            columns={[
+              { key: 'number', label: 'Voucher' },
+              { key: 'date', label: 'Date' },
+              { key: 'type', label: 'Type' },
+              { key: 'party', label: 'Party' },
+              { key: 'narration', label: 'Narration' },
+              { key: 'amount', label: 'Amount', numeric: true },
+            ]}
+            rows={vouchers.map(voucher => ({
+              id: voucher.id,
+              cells: {
+                number: (
+                  <div className="business-actions">
+                    <button
+                      type="button"
+                      onClick={() => setVoucherDetailId(voucher.id)}
+                      aria-label={`Open voucher ${voucher.voucherNumber || voucher.voucherType} for ${voucher.partyName || voucher.contraName || 'party'}`}
                     >
-                      <td className="px-3 py-2 whitespace-nowrap">
-                        {typeof v.voucherDate === 'string' ? v.voucherDate.slice(0, 10) : String(v.voucherDate)}
-                      </td>
-                      <td className="px-3 py-2 font-medium text-orange-800">{v.voucherNumber || '—'}</td>
-                      <td className="px-3 py-2 uppercase">{v.voucherType}</td>
-                      <td className="px-3 py-2">{v.partyName || v.contraName || '—'}</td>
-                      <td className="px-3 py-2 max-w-xs truncate text-slate-600">{v.narration || '—'}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{money(v.amount)}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                      {voucher.voucherNumber || 'View voucher'}
+                    </button>
+                  </div>
+                ),
+                date:
+                  typeof voucher.voucherDate === 'string'
+                    ? voucher.voucherDate.slice(0, 10)
+                    : String(voucher.voucherDate),
+                type: voucher.voucherType.toUpperCase(),
+                party: voucher.partyName || voucher.contraName || '—',
+                narration: voucher.narration || '—',
+                amount: money(voucher.amount),
+              },
+            }))}
+          />
           {showCreateVoucher && (
             <CreateVoucherModal
               onClose={() => setShowCreateVoucher(false)}
@@ -453,5 +407,16 @@ export function BooksView({
         />
       )}
     </div>
+  );
+  return (
+    <ReportLayoutContext.Provider value={layout}>
+      {embedded ? (
+        content
+      ) : (
+        <Workspace panel={panel} tabs={tabs} onSelect={openPanel}>
+          {content}
+        </Workspace>
+      )}
+    </ReportLayoutContext.Provider>
   );
 }
