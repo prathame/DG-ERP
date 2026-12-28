@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-Main includes platform account registers through PR #560 (`1257af0f`). The current branch is `codex/account-notes-editor`, based on that commit. It redesigns credit/debit note browsing and creation. Do not resume older merged branches.
+Main includes credit/debit note redesign through PR #561 (`9eac8367`). The current branch is `codex/gst-summary-itc-layouts`, based on that commit. It adapts GSTR-3B summaries, the ITC ledger and the claim editor to platform report layouts. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/account-notes-editor` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Registers merged through #560. Credit/debit notes now have a searchable platform report register and a guarded platform document editor. Next: GSTR-2B/3B/ITC presentation, then Books, product verification and remaining operations. GSTR-1 retains Gstr1Sections. Include Cash Book design/parity and branch authorization. Preserve tax, note reference/unit/payload and print/export/controller paths. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/gst-summary-itc-layouts` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Notes merged through #561. GSTR-3B and ITC now use ReportLedger and a guarded claim editor, including service-mobile layout selection. Next: GSTR-2B reconciliation and Books presentation, then product verification and remaining operations. GSTR-1 retains Gstr1Sections. Preserve existing tax arithmetic, claim payloads, local IMS semantics and print/export/controller paths. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -292,3 +292,13 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - Pending save disables fields, dismissal and repeat actions. An empty valid-item set now displays feedback instead of silently returning. Existing item filtering, quantity/price parsing, unit normalization, reference fields, POST payload and refresh remain unchanged.
 - Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace checks passed. Browser/build/native suites not repeated per prior user direction; no actual notes/financial writes or report printing/export executed. Interactive mobile input, links, save/error/retry and print output remain pending.
 - Next: GSTR-2B/3B/ITC report presentation, Books and product verification, then remaining operations and full production verification. Overall redesign remains incomplete.
+
+
+## GSTR-3B and ITC checkpoint
+
+- Baseline #561 (`9eac8367`); branch `codex/gst-summary-itc-layouts`.
+- GSTR-3B output, reverse-charge, ITC-source and net-payable sections use ReportLedger with supplied values, totals and existing source arithmetic. Copy payload remains unchanged; clipboard success/failure now gives feedback.
+- ITC ledger uses platform tables/cards, metric summaries, existing period amounts/statuses and footer calculations. Claim editing uses RecordEditorDialog with associated labels and pending-save guards; existing amount conversion, reason/status fields, endpoint and refresh remain unchanged.
+- Standalone GST report bodies now receive the report layout context, including service-mobile shells. GSTR-2B presentation itself remains unchanged for the next batch; GSTR-1 retains its existing component.
+- Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace checks passed. Browser/build/native suites not repeated per prior user direction. No actual claims, portal submissions, clipboard operations or financial writes executed. Native cards, ITC save/error/retry and source/tax/total parity still require interactive verification.
+- Next: GSTR-2B reconciliation, Books, product verification and remaining operational modules. Overall redesign and production verification remain incomplete.
