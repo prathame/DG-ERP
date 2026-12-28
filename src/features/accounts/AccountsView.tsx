@@ -1,3 +1,4 @@
+import { RecordEditorDialog } from '../masters/components/RecordEditorDialog';
 import { AppModal } from '../../components/ui/AppModal';
 import { WebDocumentEditor } from '../../../apps/web/features/billing/WebDocumentEditor';
 import { DesktopDocumentEditor } from '../../../apps/desktop/src/features/billing/DesktopDocumentEditor';
@@ -639,11 +640,13 @@ export function AccountsView({
         </ReportLayoutContext.Provider>
       )}
 
-      {tab === 'gstr2b' && <Gstr2bReconciliation />}
-      {tab === 'gstr3b' && !loading && data && <Gstr3bView data={data as Record<string, unknown>} />}
-      {tab === 'itc' && !loading && data && (
-        <ItcLedgerView data={data as Record<string, unknown>} onRefresh={loadData} />
-      )}
+      <ReportLayoutContext.Provider value={isMobileAppShell() ? 'mobile' : isElectronAppShell() ? 'desktop' : 'web'}>
+        {tab === 'gstr2b' && <Gstr2bReconciliation />}
+        {tab === 'gstr3b' && !loading && data && <Gstr3bView data={data as Record<string, unknown>} />}
+        {tab === 'itc' && !loading && data && (
+          <ItcLedgerView data={data as Record<string, unknown>} onRefresh={loadData} />
+        )}
+      </ReportLayoutContext.Provider>
     </>
   );
 
@@ -2318,177 +2321,110 @@ function Gstr3bView({ data }: { data: Record<string, unknown> }) {
   const net = data.netPayable as { cgst: number; sgst: number; igst: number; total: number };
   const monthName = new Date(period.year, period.month - 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
 
-  const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-      <div className="px-5 py-3 bg-gray-50 border-b border-gray-200">
-        <h4 className="font-bold text-sm">{title}</h4>
-      </div>
-      <div className="p-5">{children}</div>
-    </div>
+  const { toast } = useToast();
+  type TaxRow = { label: string; cgst: number; sgst: number; igst: number; total: number };
+  const taxSection = (title: string, rows: TaxRow[], total?: TaxRow) => (
+    <ReportLedger
+      title={title}
+      columns={[
+        { key: 'label', label: 'Description' },
+        ...['cgst', 'sgst', 'igst', 'total'].map(key => ({ key, label: key.toUpperCase(), numeric: true })),
+      ]}
+      rows={rows.map((row, index) => ({
+        id: `${title}-${index}`,
+        cells: {
+          label: row.label,
+          cgst: fmtCurrency(row.cgst),
+          sgst: fmtCurrency(row.sgst),
+          igst: fmtCurrency(row.igst),
+          total: fmtCurrency(row.total),
+        },
+      }))}
+      footer={
+        total
+          ? {
+              label: total.label,
+              cgst: fmtCurrency(total.cgst),
+              sgst: fmtCurrency(total.sgst),
+              igst: fmtCurrency(total.igst),
+              total: fmtCurrency(total.total),
+            }
+          : undefined
+      }
+    />
   );
-
-  const Row = ({
-    label,
-    cgst,
-    sgst,
-    igst,
-    total,
-    bold,
-  }: {
-    label: string;
-    cgst: number;
-    sgst: number;
-    igst: number;
-    total: number;
-    bold?: boolean;
-  }) => (
-    <tr className={bold ? 'border-t-2 border-gray-300 font-bold bg-gray-50' : 'border-b border-gray-100'}>
-      <td className="py-2.5 px-3 text-sm">{label}</td>
-      <td className="py-2.5 px-3 text-sm text-right font-mono">{fmtCurrency(cgst)}</td>
-      <td className="py-2.5 px-3 text-sm text-right font-mono">{fmtCurrency(sgst)}</td>
-      <td className="py-2.5 px-3 text-sm text-right font-mono">{fmtCurrency(igst)}</td>
-      <td className="py-2.5 px-3 text-sm text-right font-mono font-semibold">{fmtCurrency(total)}</td>
-    </tr>
-  );
-
   return (
-    <div className="space-y-4">
-      <div className="bg-brand/10 rounded-xl px-4 py-3 flex items-center justify-between">
-        <div>
-          <p className="text-sm font-bold text-brand">GSTR-3B Summary</p>
-          <p className="text-xs text-gray-600">{monthName} — Copy these values to GST portal</p>
+    <div className="report-body">
+      <header className="business-sheet accounts-register-controls">
+        <h3>GSTR-3B Summary</h3>
+        <p className="record-field-hint">{monthName} — Copy these values to GST portal</p>
+        <div className="business-actions">
+          <button
+            type="button"
+            onClick={async () => {
+              const text = `GSTR-3B ${monthName}\n\nOutput Tax: ₹${output.total.toLocaleString('en-IN')}\n  Taxable Value: ₹${output.taxableValue.toLocaleString('en-IN')}\n  CGST: ₹${output.cgst.toLocaleString('en-IN')}\n  SGST: ₹${output.sgst.toLocaleString('en-IN')}\n\nReverse Charge (3.1d): ₹${reverseCharge.total.toLocaleString('en-IN')}\n  Taxable: ₹${reverseCharge.taxableValue.toLocaleString('en-IN')}\n\nITC Claimed: ₹${itc.total.toLocaleString('en-IN')}\n  From Purchases: ₹${itc.fromPurchases.toLocaleString('en-IN')}\n  From RCM: ₹${fromRcm.toLocaleString('en-IN')}\n  From Expenses: ₹${itc.fromExpenses.toLocaleString('en-IN')}\n\nNet Tax Payable: ₹${net.total.toLocaleString('en-IN')}\n  CGST: ₹${net.cgst.toLocaleString('en-IN')}\n  SGST: ₹${net.sgst.toLocaleString('en-IN')}`;
+              try {
+                await navigator.clipboard.writeText(text);
+                toast('Summary copied', 'success');
+              } catch {
+                toast('Unable to copy summary. Please try again.', 'error');
+              }
+            }}
+          >
+            Copy to clipboard
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            const text = `GSTR-3B ${monthName}\n\nOutput Tax: ₹${output.total.toLocaleString('en-IN')}\n  Taxable Value: ₹${output.taxableValue.toLocaleString('en-IN')}\n  CGST: ₹${output.cgst.toLocaleString('en-IN')}\n  SGST: ₹${output.sgst.toLocaleString('en-IN')}\n\nReverse Charge (3.1d): ₹${reverseCharge.total.toLocaleString('en-IN')}\n  Taxable: ₹${reverseCharge.taxableValue.toLocaleString('en-IN')}\n\nITC Claimed: ₹${itc.total.toLocaleString('en-IN')}\n  From Purchases: ₹${itc.fromPurchases.toLocaleString('en-IN')}\n  From RCM: ₹${fromRcm.toLocaleString('en-IN')}\n  From Expenses: ₹${itc.fromExpenses.toLocaleString('en-IN')}\n\nNet Tax Payable: ₹${net.total.toLocaleString('en-IN')}\n  CGST: ₹${net.cgst.toLocaleString('en-IN')}\n  SGST: ₹${net.sgst.toLocaleString('en-IN')}`;
-            navigator.clipboard.writeText(text);
-          }}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-brand text-white rounded-lg text-xs font-bold"
-        >
-          Copy to Clipboard
-        </button>
-      </div>
-
-      <Section title="3.1 — Outward Supplies (Output Tax)">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[480px]">
-            <thead>
-              <tr className="text-xs font-bold text-gray-400 uppercase border-b border-gray-200">
-                <th className="py-2 px-3 text-left">Description</th>
-                <th className="py-2 px-3 text-right">CGST</th>
-                <th className="py-2 px-3 text-right">SGST</th>
-                <th className="py-2 px-3 text-right">IGST</th>
-                <th className="py-2 px-3 text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              <Row
-                label={`Taxable Value: ₹${output.taxableValue.toLocaleString('en-IN')}`}
-                cgst={output.cgst}
-                sgst={output.sgst}
-                igst={output.igst}
-                total={output.total}
-              />
-            </tbody>
-          </table>
-        </div>
-      </Section>
-
-      <Section title="3.1(d) — Inward Supplies Liable to Reverse Charge">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[480px]">
-            <thead>
-              <tr className="text-xs font-bold text-gray-400 uppercase border-b border-gray-200">
-                <th className="py-2 px-3 text-left">Description</th>
-                <th className="py-2 px-3 text-right">CGST</th>
-                <th className="py-2 px-3 text-right">SGST</th>
-                <th className="py-2 px-3 text-right">IGST</th>
-                <th className="py-2 px-3 text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              <Row
-                label={`Taxable Value: ₹${reverseCharge.taxableValue.toLocaleString('en-IN')}`}
-                cgst={reverseCharge.cgst}
-                sgst={reverseCharge.sgst}
-                igst={reverseCharge.igst}
-                total={reverseCharge.total}
-              />
-            </tbody>
-          </table>
-        </div>
-      </Section>
-
-      <Section title="4 — Input Tax Credit (ITC)">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[480px]">
-            <thead>
-              <tr className="text-xs font-bold text-gray-400 uppercase border-b border-gray-200">
-                <th className="py-2 px-3 text-left">Source</th>
-                <th className="py-2 px-3 text-right">CGST</th>
-                <th className="py-2 px-3 text-right">SGST</th>
-                <th className="py-2 px-3 text-right">IGST</th>
-                <th className="py-2 px-3 text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              <Row
-                label="From Purchases"
-                cgst={Math.round((itc.fromPurchases / 2) * 100) / 100}
-                sgst={Math.round((itc.fromPurchases / 2) * 100) / 100}
-                igst={0}
-                total={itc.fromPurchases}
-              />
-              <Row
-                label="From Reverse Charge"
-                cgst={Math.round((fromRcm / 2) * 100) / 100}
-                sgst={Math.round((fromRcm / 2) * 100) / 100}
-                igst={0}
-                total={fromRcm}
-              />
-              <Row
-                label="From Expenses (eligible)"
-                cgst={Math.round((itc.fromExpenses / 2) * 100) / 100}
-                sgst={Math.round((itc.fromExpenses / 2) * 100) / 100}
-                igst={0}
-                total={itc.fromExpenses}
-              />
-              <Row label="Total ITC" cgst={itc.cgst} sgst={itc.sgst} igst={itc.igst} total={itc.total} bold />
-            </tbody>
-          </table>
-        </div>
-      </Section>
-
-      <Section title="6.1 — Net Tax Payable">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[480px]">
-            <thead>
-              <tr className="text-xs font-bold text-gray-400 uppercase border-b border-gray-200">
-                <th className="py-2 px-3 text-left">Head</th>
-                <th className="py-2 px-3 text-right">CGST</th>
-                <th className="py-2 px-3 text-right">SGST</th>
-                <th className="py-2 px-3 text-right">IGST</th>
-                <th className="py-2 px-3 text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              <Row
-                label="Output Tax (outward + RCM)"
-                cgst={output.cgst + reverseCharge.cgst}
-                sgst={output.sgst + reverseCharge.sgst}
-                igst={output.igst + reverseCharge.igst}
-                total={output.total + reverseCharge.total}
-              />
-              <Row label="Less: ITC" cgst={itc.cgst} sgst={itc.sgst} igst={itc.igst} total={itc.total} />
-              <Row label="Net Payable" cgst={net.cgst} sgst={net.sgst} igst={net.igst} total={net.total} bold />
-            </tbody>
-          </table>
-        </div>
-        <p className="text-xs text-gray-400 mt-3">
-          * Reverse charge increases liability and ITC equally when claimable. Verify with CA before filing.
-        </p>
-      </Section>
+      </header>
+      {taxSection('3.1 — Outward Supplies (Output Tax)', [
+        { label: `Taxable Value: ₹${output.taxableValue.toLocaleString('en-IN')}`, ...output },
+      ])}
+      {taxSection('3.1(d) — Inward Supplies Liable to Reverse Charge', [
+        { label: `Taxable Value: ₹${reverseCharge.taxableValue.toLocaleString('en-IN')}`, ...reverseCharge },
+      ])}
+      {taxSection(
+        '4 — Input Tax Credit (ITC)',
+        [
+          {
+            label: 'From Purchases',
+            cgst: Math.round((itc.fromPurchases / 2) * 100) / 100,
+            sgst: Math.round((itc.fromPurchases / 2) * 100) / 100,
+            igst: 0,
+            total: itc.fromPurchases,
+          },
+          {
+            label: 'From Reverse Charge',
+            cgst: Math.round((fromRcm / 2) * 100) / 100,
+            sgst: Math.round((fromRcm / 2) * 100) / 100,
+            igst: 0,
+            total: fromRcm,
+          },
+          {
+            label: 'From Expenses (eligible)',
+            cgst: Math.round((itc.fromExpenses / 2) * 100) / 100,
+            sgst: Math.round((itc.fromExpenses / 2) * 100) / 100,
+            igst: 0,
+            total: itc.fromExpenses,
+          },
+        ],
+        { label: 'Total ITC', ...itc },
+      )}
+      {taxSection(
+        '6.1 — Net Tax Payable',
+        [
+          {
+            label: 'Output Tax (outward + RCM)',
+            cgst: output.cgst + reverseCharge.cgst,
+            sgst: output.sgst + reverseCharge.sgst,
+            igst: output.igst + reverseCharge.igst,
+            total: output.total + reverseCharge.total,
+          },
+          { label: 'Less: ITC', ...itc },
+        ],
+        { label: 'Net Payable', ...net },
+      )}
+      <p className="record-field-hint">
+        * Reverse charge increases liability and ITC equally when claimable. Verify with CA before filing.
+      </p>
     </div>
   );
 }
@@ -2531,7 +2467,7 @@ function ItcLedgerView({ data, onRefresh }: { data: Record<string, unknown>; onR
   };
 
   const saveEdit = async () => {
-    if (!editPeriod) return;
+    if (!editPeriod || saving) return;
     setSaving(true);
     try {
       await fetchApi(`/itc/claims/${editPeriod}`, {
@@ -2556,193 +2492,113 @@ function ItcLedgerView({ data, onRefresh }: { data: Record<string, unknown>; onR
   const totalClaimed = ledger.reduce((s, r) => s + r.claimed, 0);
   const totalReversed = ledger.reduce((s, r) => s + r.reversed, 0);
 
-  const statusBadge = (s: string) => {
-    const colors: Record<string, string> = {
-      filed: 'bg-blue-100 text-blue-700',
-      confirmed: 'bg-emerald-100 text-emerald-700',
-      draft: 'bg-gray-100 text-gray-500',
-    };
-    return (
-      <span className={cn('px-2 py-0.5 rounded-full text-[10px] font-bold uppercase', colors[s] || colors.draft)}>
-        {s}
-      </span>
-    );
-  };
-
+  const moneyColumns = [
+    { key: 'purchaseItc', label: 'Purchase ITC', numeric: true },
+    { key: 'rcmItc', label: 'RCM ITC', numeric: true },
+    { key: 'debitNoteItc', label: 'DN Adj', numeric: true },
+    { key: 'available', label: 'Available', numeric: true },
+    { key: 'reversed', label: 'Reversed', numeric: true },
+    { key: 'net', label: 'Net', numeric: true },
+    { key: 'claimed', label: 'Claimed', numeric: true },
+    { key: 'balance', label: 'Balance', numeric: true },
+  ] as const;
   return (
-    <div className="space-y-4">
-      <div className="bg-brand/10 rounded-xl px-4 py-3">
-        <p className="text-sm font-bold text-brand">
+    <div className="report-body">
+      <header className="business-sheet accounts-register-controls">
+        <h3>
           ITC Ledger — FY {fy}-{String(fy + 1).slice(2)}
-        </p>
-        <p className="text-xs text-gray-600">
+        </h3>
+        <p className="record-field-hint">
           Input Tax Credit register computed from purchases, RCM, and debit notes. Mark claims after filing GSTR-3B.
         </p>
-      </div>
-
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          { label: 'Total Available', value: totalAvailable, color: 'text-emerald-600' },
-          { label: 'Total Claimed', value: totalClaimed, color: 'text-blue-600' },
-          { label: 'Total Reversed', value: totalReversed, color: 'text-rose-600' },
-        ].map(c => (
-          <div key={c.label} className="bg-white rounded-xl border border-gray-100 shadow-sm p-4 text-center">
-            <p className="text-xs text-gray-400 font-bold uppercase">{c.label}</p>
-            <p className={cn('text-xl font-bold font-mono mt-1', c.color)}>{fmtCurrency(c.value)}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[700px]">
-            <thead>
-              <tr className="text-[10px] font-bold text-gray-400 uppercase border-b border-gray-200 bg-gray-50">
-                <th className="py-2 px-3 text-left">Period</th>
-                <th className="py-2 px-3 text-right">Purchase ITC</th>
-                <th className="py-2 px-3 text-right">RCM ITC</th>
-                <th className="py-2 px-3 text-right">DN Adj</th>
-                <th className="py-2 px-3 text-right">Available</th>
-                <th className="py-2 px-3 text-right">Reversed</th>
-                <th className="py-2 px-3 text-right">Net</th>
-                <th className="py-2 px-3 text-right">Claimed</th>
-                <th className="py-2 px-3 text-right">Balance</th>
-                <th className="py-2 px-3 text-center">Status</th>
-                <th className="py-2 px-3 text-center w-16"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {ledger.map(row => (
-                <tr key={row.period} className="border-b border-gray-50 hover:bg-gray-50/50">
-                  <td className="py-2.5 px-3 text-sm font-medium">
-                    {monthName(row.month)} {row.year}
-                  </td>
-                  <td className="py-2.5 px-3 text-sm text-right font-mono">{fmtCurrency(row.purchaseItc)}</td>
-                  <td className="py-2.5 px-3 text-sm text-right font-mono">{fmtCurrency(row.rcmItc)}</td>
-                  <td className="py-2.5 px-3 text-sm text-right font-mono">{fmtCurrency(row.debitNoteItc)}</td>
-                  <td className="py-2.5 px-3 text-sm text-right font-mono font-semibold text-emerald-600">
-                    {fmtCurrency(row.available)}
-                  </td>
-                  <td className="py-2.5 px-3 text-sm text-right font-mono text-rose-500">
-                    {row.reversed ? fmtCurrency(row.reversed) : '-'}
-                  </td>
-                  <td className="py-2.5 px-3 text-sm text-right font-mono">{fmtCurrency(row.net)}</td>
-                  <td className="py-2.5 px-3 text-sm text-right font-mono text-blue-600">
-                    {row.claimed ? fmtCurrency(row.claimed) : '-'}
-                  </td>
-                  <td className="py-2.5 px-3 text-sm text-right font-mono font-bold">{fmtCurrency(row.balance)}</td>
-                  <td className="py-2.5 px-3 text-center">{statusBadge(row.status)}</td>
-                  <td className="py-2.5 px-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => openEdit(row)}
-                      className="text-xs text-brand font-bold hover:underline"
-                    >
-                      Edit
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-gray-300 font-bold bg-gray-50">
-                <td className="py-2.5 px-3 text-sm">Total</td>
-                <td className="py-2.5 px-3 text-sm text-right font-mono">
-                  {fmtCurrency(ledger.reduce((s, r) => s + r.purchaseItc, 0))}
-                </td>
-                <td className="py-2.5 px-3 text-sm text-right font-mono">
-                  {fmtCurrency(ledger.reduce((s, r) => s + r.rcmItc, 0))}
-                </td>
-                <td className="py-2.5 px-3 text-sm text-right font-mono">
-                  {fmtCurrency(ledger.reduce((s, r) => s + r.debitNoteItc, 0))}
-                </td>
-                <td className="py-2.5 px-3 text-sm text-right font-mono text-emerald-600">
-                  {fmtCurrency(totalAvailable)}
-                </td>
-                <td className="py-2.5 px-3 text-sm text-right font-mono text-rose-500">{fmtCurrency(totalReversed)}</td>
-                <td className="py-2.5 px-3 text-sm text-right font-mono">
-                  {fmtCurrency(totalAvailable - totalReversed)}
-                </td>
-                <td className="py-2.5 px-3 text-sm text-right font-mono text-blue-600">{fmtCurrency(totalClaimed)}</td>
-                <td className="py-2.5 px-3 text-sm text-right font-mono font-bold">
-                  {fmtCurrency(ledger[ledger.length - 1]?.balance ?? 0)}
-                </td>
-                <td colSpan={2}></td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      </div>
-
-      {editPeriod && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setEditPeriod(null)} aria-hidden="true" />
-          <div className="relative bg-white w-full max-w-sm rounded-2xl shadow-xl p-5 space-y-4">
-            <h3 className="text-lg font-bold">
-              ITC Claim — {monthName(Number(editPeriod.slice(0, 2)))} {editPeriod.slice(2)}
-            </h3>
-            <div>
-              <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Claimed Amount</label>
-              <input
-                type="number"
-                value={editClaimed}
-                onChange={e => setEditClaimed(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg"
-                placeholder="Amount claimed in GSTR-3B"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Reversal Amount</label>
-              <input
-                type="number"
-                value={editReversed}
-                onChange={e => setEditReversed(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg"
-                placeholder="ITC reversed (blocked/ineligible)"
-              />
-            </div>
-            {Number(editReversed) > 0 && (
-              <div>
-                <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Reversal Reason</label>
-                <input
-                  value={editReason}
-                  onChange={e => setEditReason(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg"
-                  placeholder="e.g. Sec 17(5) blocked credit"
-                />
+      </header>
+      <ReportMetrics
+        items={[
+          { label: 'Total Available', value: fmtCurrency(totalAvailable), tone: 'positive' },
+          { label: 'Total Claimed', value: fmtCurrency(totalClaimed), tone: 'accent' },
+          { label: 'Total Reversed', value: fmtCurrency(totalReversed), tone: 'negative' },
+        ]}
+      />
+      <ReportLedger
+        title="Period-wise input tax credit"
+        columns={[
+          { key: 'period', label: 'Period' },
+          ...moneyColumns,
+          { key: 'status', label: 'Status' },
+          { key: 'actions', label: 'Actions' },
+        ]}
+        rows={ledger.map(row => ({
+          id: row.period,
+          cells: {
+            period: `${monthName(row.month)} ${row.year}`,
+            ...Object.fromEntries(
+              moneyColumns.map(column => [
+                column.key,
+                (column.key === 'claimed' || column.key === 'reversed') && !row[column.key]
+                  ? '-'
+                  : fmtCurrency(row[column.key]),
+              ]),
+            ),
+            status: <ReportChip>{row.status}</ReportChip>,
+            actions: (
+              <div className="business-actions">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => openEdit(row)}
+                  aria-label={`Edit ITC claim for ${monthName(row.month)} ${row.year}`}
+                >
+                  Edit
+                </button>
               </div>
-            )}
-            <div>
-              <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Filing Status</label>
-              <select
-                value={editStatus}
-                onChange={e => setEditStatus(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg"
-              >
-                <option value="draft">Draft</option>
-                <option value="filed">Filed</option>
-                <option value="confirmed">Confirmed</option>
-              </select>
-            </div>
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditPeriod(null)}
-                className="flex-1 py-2 border rounded-lg font-medium"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={saveEdit}
-                disabled={saving}
-                className="flex-1 py-2 bg-brand text-white rounded-lg font-bold disabled:opacity-60"
-              >
-                {saving ? 'Saving...' : 'Save'}
-              </button>
-            </div>
-          </div>
-        </div>
+            ),
+          },
+          tones: { available: 'positive', reversed: 'negative', claimed: 'accent' },
+        }))}
+        footer={{
+          period: 'Total',
+          purchaseItc: fmtCurrency(ledger.reduce((sum, row) => sum + row.purchaseItc, 0)),
+          rcmItc: fmtCurrency(ledger.reduce((sum, row) => sum + row.rcmItc, 0)),
+          debitNoteItc: fmtCurrency(ledger.reduce((sum, row) => sum + row.debitNoteItc, 0)),
+          available: fmtCurrency(totalAvailable),
+          reversed: fmtCurrency(totalReversed),
+          net: fmtCurrency(totalAvailable - totalReversed),
+          claimed: fmtCurrency(totalClaimed),
+          balance: fmtCurrency(ledger[ledger.length - 1]?.balance ?? 0),
+        }}
+      />
+      {editPeriod && (
+        <RecordEditorDialog
+          title={`ITC Claim — ${monthName(Number(editPeriod.slice(0, 2)))} ${editPeriod.slice(2)}`}
+          subtitle="Update the recorded claim, reversal and filing status."
+          values={{ claimed: editClaimed, reversed: editReversed, reason: editReason, status: editStatus }}
+          fields={[
+            { key: 'claimed', label: 'Claimed amount', type: 'number', step: 'any' },
+            { key: 'reversed', label: 'Reversal amount', type: 'number', step: 'any' },
+            ...(Number(editReversed) > 0 ? [{ key: 'reason' as const, label: 'Reversal reason' }] : []),
+            {
+              key: 'status',
+              label: 'Filing status',
+              options: [
+                { value: 'draft', label: 'Draft' },
+                { value: 'filed', label: 'Filed' },
+                { value: 'confirmed', label: 'Confirmed' },
+              ],
+            },
+          ]}
+          saving={saving}
+          onChange={(key, value) => {
+            if (key === 'claimed') setEditClaimed(value);
+            else if (key === 'reversed') setEditReversed(value);
+            else if (key === 'reason') setEditReason(value);
+            else setEditStatus(value);
+          }}
+          onClose={() => setEditPeriod(null)}
+          onSubmit={event => {
+            event.preventDefault();
+            void saveEdit();
+          }}
+        />
       )}
     </div>
   );
