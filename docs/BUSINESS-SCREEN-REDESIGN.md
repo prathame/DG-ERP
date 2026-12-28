@@ -310,3 +310,14 @@ Move the remaining Accounts report bodies (ReportTable, Notes, GSTR-2B/3B/ITC) o
 - Copy correctly states application-only decisions, not device-only storage. Existing endpoints and action/null payloads are unchanged; no GST portal sync added. Missing return period explains why review controls are disabled.
 - Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace checks passed. Browser/build/native suites not repeated. No real JSON imports, financial writes, CSV exports or portal operations performed. Interactive keyboard/mobile layout, import failure/retry, pending-request guards and IMS save/error/retry still need verification with disposable data.
 - Next: Books presentation, product verification and remaining operational modules. Overall redesign and production verification remain incomplete.
+
+
+## Books workspace and registers checkpoint
+
+- Baseline #563 (`1022f96f`); branch `codex/books-workspace-layouts`.
+- Platform-owned BooksWorkspace components provide web navigation, a desktop sidebar and a labelled mobile section picker. Embedded Books continues to omit duplicate navigation. Shared typed presentation props live in packages/design/books.ts; fetching/actions remain in BooksView.
+- Overview counts use ReportMetrics. Accounting workflow links and recent import summaries/status/errors use existing design tokens. Period-lock and financial-year components remain connected and visually unchanged for a later batch.
+- Product and voucher registers use ReportLedger tables on web/desktop and cards in native mobile, including service-mobile. Explicit labelled buttons replace pointer-only row navigation. Product quantity precision, stock lookup, sale rates, voucher amount/date/party fallback and existing detail/create callbacks are preserved. Voucher narration is no longer truncated.
+- Load errors have a retry action; errors are cleared when moving to independently loaded child panels. Removed the unused search dependency from the parent loading effect; ledger search still passes to its existing controller.
+- Validation: TypeScript, scoped ESLint, Prettier and whitespace passed. Browser/build/native suites not repeated. No accounting entries, imports, period locks or financial-year operations performed. Interactive standalone/embedded navigation, item/voucher details, refresh/error/retry and mobile card layouts still require verification.
+- Next: Books ledger master and statements, day book/reports, voucher forms/details, period-lock/financial-year controls, import and remaining Books panels; then product verification and other operations. This batch does not complete Books or the overall redesign.

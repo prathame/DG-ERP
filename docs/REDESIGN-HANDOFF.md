@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-Main includes the GSTR-3B and ITC redesign through PR #562 (`8b6737ae`). The current branch is `codex/gstr2b-reconciliation-layouts`, based on that commit. It adapts GSTR-2B reconciliation to platform report layouts and guards overlapping imports/review saves. Do not resume older merged branches.
+Main includes the GSTR-2B redesign through PR #563 (`1022f96f`). The current branch is `codex/books-workspace-layouts`, based on that commit. It adds platform-owned Books navigation and redesigns overview summaries, product lists and voucher lists. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/gstr2b-reconciliation-layouts` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. GSTR-3B/ITC merged through #562. GSTR-2B now uses ReportLedger with accessible import and local review controls. Next: Books presentation, then product verification and remaining operations. GSTR-1 retains Gstr1Sections. Preserve existing tax arithmetic, claim/reconciliation payloads, application-only IMS semantics and print/export/controller paths. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/books-workspace-layouts` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. GST report redesign is merged through #563. Books workspace navigation, overview summaries and product/voucher lists now use the design system and platform layouts. Next: Books ledger master and statements, then day book/reports, voucher forms/details, period-lock/financial-year controls, imports and other Books subpanels. Product verification and remaining operational modules also remain. Preserve accounting, authorization, tax and stock rules and existing API payloads. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -313,3 +313,14 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - Copy correctly states application-only decisions, not device-only storage. Existing endpoints and action/null payloads are unchanged; no GST portal sync added. Missing return period explains why review controls are disabled.
 - Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace checks passed. Browser/build/native suites not repeated. No real JSON imports, financial writes, CSV exports or portal operations performed. Interactive keyboard/mobile layout, import failure/retry, pending-request guards and IMS save/error/retry still need verification with disposable data.
 - Next: Books presentation, product verification and remaining operational modules. Overall redesign and production verification remain incomplete.
+
+
+## Books workspace and registers checkpoint
+
+- Baseline #563 (`1022f96f`); branch `codex/books-workspace-layouts`.
+- Platform-owned BooksWorkspace components provide web navigation, a desktop sidebar and a labelled mobile section picker. Embedded Books continues to omit duplicate navigation. Shared typed presentation props live in packages/design/books.ts; fetching/actions remain in BooksView.
+- Overview counts use ReportMetrics. Accounting workflow links and recent import summaries/status/errors use existing design tokens. Period-lock and financial-year components remain connected and visually unchanged for a later batch.
+- Product and voucher registers use ReportLedger tables on web/desktop and cards in native mobile, including service-mobile. Explicit labelled buttons replace pointer-only row navigation. Product quantity precision, stock lookup, sale rates, voucher amount/date/party fallback and existing detail/create callbacks are preserved. Voucher narration is no longer truncated.
+- Load errors have a retry action; errors are cleared when moving to independently loaded child panels. Removed the unused search dependency from the parent loading effect; ledger search still passes to its existing controller.
+- Validation: TypeScript, scoped ESLint, Prettier and whitespace passed. Browser/build/native suites not repeated. No accounting entries, imports, period locks or financial-year operations performed. Interactive standalone/embedded navigation, item/voucher details, refresh/error/retry and mobile card layouts still require verification.
+- Next: Books ledger master and statements, day book/reports, voucher forms/details, period-lock/financial-year controls, import and remaining Books panels; then product verification and other operations. This batch does not complete Books or the overall redesign.

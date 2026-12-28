@@ -2872,3 +2872,77 @@ html.dark .web-invoice-ledger thead th {
 .gstr2b-upload input:disabled::file-selector-button {
   cursor: wait;
 }
+
+.books-workspace,
+.books-content {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  align-content: start;
+}
+.books-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.6rem;
+}
+.books-navigation button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.55rem 0.8rem;
+  border-radius: 0.5rem;
+  text-align: start;
+  color: var(--workspace-muted);
+}
+.books-navigation button[aria-current='page'] {
+  background: var(--workspace-ink);
+  color: var(--workspace-sheet);
+}
+.books-desktop-columns {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.books-workspace-desktop .books-navigation {
+  display: grid;
+}
+.books-workflow-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  list-style: decimal;
+  padding-inline-start: 1.25rem;
+}
+.books-workflow-steps span {
+  display: block;
+  color: var(--workspace-muted);
+  font-size: 0.85rem;
+}
+.books-import-list {
+  list-style: none;
+}
+.books-import-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--workspace-rule);
+  overflow-wrap: anywhere;
+}
+.books-import-list .record-field-hint {
+  margin-inline-start: 0.35rem;
+}
+@media (max-width: 700px) {
+  .books-desktop-columns,
+  .books-workflow-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .books-workspace-desktop .books-navigation {
+    display: flex;
+  }
+}
