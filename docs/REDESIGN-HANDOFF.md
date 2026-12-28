@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-Main includes browser analytics and themed report bodies through PR #559 (`585eb180`), including service-mobile and narrow-browser review fixes. The current branch is `codex/accounts-register-layouts`, based on that commit. It adapts sales, distribution, payment, stock and outstanding registers to the report kit. Do not resume older merged branches.
+Main includes platform account registers through PR #560 (`1257af0f`). The current branch is `codex/account-notes-editor`, based on that commit. It redesigns credit/debit note browsing and creation. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/accounts-register-layouts` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Analytics and report bodies merged through #559. Sales/distribution/payment/stock/outstanding registers now use ReportLedger with mobile cards; stock quantities display as counts. Next: Notes and GSTR-2B/3B/ITC presentation, then Books, product verification and remaining operations. GSTR-1 continues to use its existing Gstr1Sections. Include Cash Book design/parity and branch authorization. Preserve financial calculations and print/export/controller paths. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/account-notes-editor` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Registers merged through #560. Credit/debit notes now have a searchable platform report register and a guarded platform document editor. Next: GSTR-2B/3B/ITC presentation, then Books, product verification and remaining operations. GSTR-1 retains Gstr1Sections. Include Cash Book design/parity and branch authorization. Preserve tax, note reference/unit/payload and print/export/controller paths. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -282,3 +282,13 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - GST routing remains Gstr1Sections. Report generation, export and print controller paths are unchanged.
 - Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace passed. Browser/build/native suites not repeated per prior user direction; no actual report generation/export/printing or financial writes executed. Native layouts, both outstanding modes, stock units and print output still require interactive verification.
 - Next: Notes, GSTR-2B/3B/ITC and Books presentation; product verification and remaining operational modules. Overall redesign and production verification remain incomplete.
+
+
+## Credit/debit notes checkpoint
+
+- Baseline #560 (`1257af0f`); branch `codex/account-notes-editor`.
+- Notes use ReportLedger for browser/desktop tables and native mobile cards. Search covers number/type, party, reason and references. Original note number/type, party/date, reason, reference and amount remain visible.
+- Creation uses AppModal and the existing platform DocumentEditor sections for party/reference, items and review. Fields have associated labels or per-item accessible names; mobile item rows wrap. Credit/debit choice exposes selected state. Review shows party, type, valid-line count and configured unit without introducing client-side tax arithmetic.
+- Pending save disables fields, dismissal and repeat actions. An empty valid-item set now displays feedback instead of silently returning. Existing item filtering, quantity/price parsing, unit normalization, reference fields, POST payload and refresh remain unchanged.
+- Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace checks passed. Browser/build/native suites not repeated per prior user direction; no actual notes/financial writes or report printing/export executed. Interactive mobile input, links, save/error/retry and print output remain pending.
+- Next: GSTR-2B/3B/ITC report presentation, Books and product verification, then remaining operations and full production verification. Overall redesign remains incomplete.

@@ -1,3 +1,7 @@
+import { AppModal } from '../../components/ui/AppModal';
+import { WebDocumentEditor } from '../../../apps/web/features/billing/WebDocumentEditor';
+import { DesktopDocumentEditor } from '../../../apps/desktop/src/features/billing/DesktopDocumentEditor';
+import { MobileDocumentEditor } from '../../../apps/mobile/src/features/billing/MobileDocumentEditor';
 import { WebAccountsPanel } from '../../../apps/web/features/accounts/WebAccountsPanel';
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
@@ -1400,6 +1404,27 @@ function NotesView({
     referenceType?: string | null;
     referenceId?: string | null;
   }[];
+  const editorId = React.useId();
+  const [search, setSearch] = useState('');
+  const NoteEditor = isMobileAppShell()
+    ? MobileDocumentEditor
+    : isElectronAppShell()
+      ? DesktopDocumentEditor
+      : WebDocumentEditor;
+  const shownNotes = notes.filter(note =>
+    [
+      note.noteNumber,
+      note.noteType,
+      note.vendorName,
+      note.customerName,
+      note.reason,
+      note.referenceInvoice,
+      note.referenceId,
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(search.trim().toLowerCase()),
+  );
   const [creating, setCreating] = React.useState(false);
   const [billUnits, setBillUnits] = React.useState<string[]>(() => normalizeBillUnits(undefined));
   const emptyNoteForm = {
@@ -1432,7 +1457,11 @@ function NotesView({
   }, []);
 
   const handleCreate = async () => {
-    if (noteForm.items.filter(i => i.description && i.price > 0).length === 0) return;
+    if (submitting) return;
+    if (noteForm.items.filter(i => i.description && i.price > 0).length === 0) {
+      toast('Add an item description and a price greater than zero', 'error');
+      return;
+    }
     setSubmitting(true);
     try {
       await fetchApi('/accounts/notes', {
@@ -1460,237 +1489,313 @@ function NotesView({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={() => setCreating(true)}
-          className="px-4 py-2 bg-brand text-white rounded-xl text-sm font-bold"
-        >
-          + New Note
-        </button>
+    <div className="report-body">
+      <div className="business-sheet accounts-register-controls">
+        <div className="business-actions">
+          <button type="button" className="business-primary" onClick={() => setCreating(true)}>
+            New credit / debit note
+          </button>
+        </div>
+        <div className="business-field">
+          <label htmlFor={`${editorId}-search`}>Search notes</label>
+          <input
+            id={`${editorId}-search`}
+            type="search"
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+            placeholder="Number, party, reason or reference"
+          />
+        </div>
       </div>
-      {notes.length === 0 && !creating && (
-        <div className="bg-white rounded-xl border border-gray-100 p-8 text-center text-gray-400">
-          No credit/debit notes yet
-        </div>
-      )}
-      {notes.map(n => (
-        <div
-          key={n.id}
-          className={cn(
-            'bg-white rounded-xl border shadow-sm p-4 flex items-center justify-between',
-            n.noteType === 'credit' ? 'border-emerald-200' : 'border-rose-200',
-          )}
-        >
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-sm">{n.noteNumber}</span>
-              <span
-                className={cn(
-                  'px-2 py-0.5 rounded-full text-[10px] font-bold',
-                  n.noteType === 'credit' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700',
-                )}
-              >
-                {n.noteType === 'credit' ? 'Credit Note' : 'Debit Note'}
-              </span>
-            </div>
-            <p className="text-sm text-gray-600">
-              {n.vendorName || n.customerName || 'N/A'} — {formatDate(n.noteDate)}
-            </p>
-            {n.reason && <p className="text-xs text-gray-400">{n.reason}</p>}
-            {(n.referenceType || n.referenceInvoice) && (
-              <p className="text-xs text-gray-400">
-                Ref{n.referenceType ? ` (${n.referenceType})` : ''}: {n.referenceId || n.referenceInvoice}
-              </p>
-            )}
-          </div>
-          <div className="text-right">
-            <p className={cn('font-bold text-lg', n.noteType === 'credit' ? 'text-emerald-600' : 'text-rose-600')}>
-              ₹{n.total.toLocaleString('en-IN')}
-            </p>
-          </div>
-        </div>
-      ))}
+      <ReportLedger
+        title="Credit and debit notes"
+        summary={`${shownNotes.length} of ${notes.length} notes`}
+        empty={notes.length ? 'No matching notes.' : 'No credit/debit notes yet.'}
+        columns={[
+          { key: 'number', label: 'Note number' },
+          { key: 'type', label: 'Type' },
+          { key: 'party', label: 'Party' },
+          { key: 'date', label: 'Date' },
+          { key: 'reason', label: 'Reason' },
+          { key: 'reference', label: 'Reference' },
+          { key: 'total', label: 'Total', numeric: true },
+        ]}
+        rows={shownNotes.map(note => ({
+          id: note.id,
+          cells: {
+            number: note.noteNumber,
+            type: <ReportChip>{note.noteType === 'credit' ? 'Credit note' : 'Debit note'}</ReportChip>,
+            party: note.vendorName || note.customerName || 'N/A',
+            date: formatDate(note.noteDate),
+            reason: note.reason || '—',
+            reference:
+              note.referenceType || note.referenceInvoice
+                ? `${note.referenceType ? `(${note.referenceType}) ` : ''}${note.referenceId || note.referenceInvoice || ''}`
+                : '—',
+            total: fmtCurrency(note.total),
+          },
+          tones: { total: note.noteType === 'credit' ? 'positive' : 'negative' },
+        }))}
+      />
       {creating && (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 space-y-4">
-          <h3 className="font-bold text-lg">New Credit / Debit Note</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Type</label>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setNoteForm({ ...noteForm, noteType: 'credit' })}
-                  className={cn(
-                    'flex-1 py-2 rounded-xl text-sm font-bold',
-                    noteForm.noteType === 'credit' ? 'bg-emerald-500 text-white' : 'bg-gray-100 text-gray-600',
-                  )}
-                >
-                  Credit Note
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNoteForm({ ...noteForm, noteType: 'debit' })}
-                  className={cn(
-                    'flex-1 py-2 rounded-xl text-sm font-bold',
-                    noteForm.noteType === 'debit' ? 'bg-rose-500 text-white' : 'bg-gray-100 text-gray-600',
-                  )}
-                >
-                  Debit Note
-                </button>
-              </div>
+        <AppModal
+          title="New credit / debit note"
+          subtitle="Record a return, refund or price adjustment."
+          size="2xl"
+          className="note-editor-dialog"
+          closeDisabled={submitting}
+          onClose={() => {
+            if (!submitting) setCreating(false);
+          }}
+          footer={
+            <div className="business-actions record-editor-actions">
+              <button type="button" disabled={submitting} onClick={() => setCreating(false)}>
+                Cancel
+              </button>
+              <button type="button" className="business-primary" disabled={submitting} onClick={handleCreate}>
+                {submitting ? 'Saving…' : `Create ${noteForm.noteType === 'credit' ? 'credit' : 'debit'} note`}
+              </button>
             </div>
-            <div>
-              <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Party Name</label>
-              <input
-                value={noteForm.vendorName}
-                onChange={e => setNoteForm({ ...noteForm, vendorName: e.target.value })}
-                className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                placeholder={`${partySingular} or customer name`}
-              />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Reason</label>
-              <input
-                value={noteForm.reason}
-                onChange={e => setNoteForm({ ...noteForm, reason: e.target.value })}
-                className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                placeholder="Return, refund, price adjustment..."
-              />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Reference label</label>
-              <input
-                value={noteForm.referenceInvoice}
-                onChange={e => setNoteForm({ ...noteForm, referenceInvoice: e.target.value })}
-                className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                placeholder="Invoice / challan number (display)"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Linked document type</label>
-              <select
-                value={noteForm.referenceType}
-                onChange={e =>
-                  setNoteForm({
-                    ...noteForm,
-                    referenceType: e.target.value as typeof noteForm.referenceType,
-                  })
-                }
-                className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-              >
-                <option value="">None</option>
-                <option value="invoice">Standalone invoice</option>
-                <option value="distribution">Distribution batch</option>
-                <option value="quotation">Quotation</option>
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Linked document id</label>
-              <input
-                value={noteForm.referenceId}
-                onChange={e => setNoteForm({ ...noteForm, referenceId: e.target.value })}
-                className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
-                placeholder="Internal id (INV-… / batch / QT-…)"
-                disabled={!noteForm.referenceType}
-              />
-            </div>
-          </div>
-          <div>
-            <label className="text-xs font-bold text-gray-400 uppercase block mb-2">Items</label>
-            {noteForm.items.map((item, i) => (
-              <div key={i} className="flex gap-2 mb-2">
-                <input
-                  value={item.description}
-                  onChange={e =>
-                    setNoteForm({
-                      ...noteForm,
-                      items: noteForm.items.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)),
-                    })
-                  }
-                  className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm"
-                  placeholder="Description"
-                />
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={item.quantity || ''}
-                  onChange={e => {
-                    const v = e.target.value.replace(/[^0-9.]/g, '');
-                    setNoteForm({
-                      ...noteForm,
-                      items: noteForm.items.map((x, j) =>
-                        j === i ? { ...x, quantity: v ? parseBillQty(v, 0) : 0 } : x,
-                      ),
-                    });
-                  }}
-                  className="w-16 px-2 py-2 border border-gray-200 rounded-lg text-sm text-center"
-                  placeholder="Qty"
-                />
-                <BillLineUnitLabel unit={normalizeLineUnit(item.unit, defaultBillUnit(billUnits))} />
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={item.price || ''}
-                  onChange={e => {
-                    const v = e.target.value.replace(/[^0-9.]/g, '');
-                    setNoteForm({
-                      ...noteForm,
-                      items: noteForm.items.map((x, j) => (j === i ? { ...x, price: v ? parseFloat(v) : 0 } : x)),
-                    });
-                  }}
-                  className="w-24 px-2 py-2 border border-gray-200 rounded-lg text-sm text-center"
-                  placeholder="₹ Price"
-                />
-                {noteForm.items.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => setNoteForm({ ...noteForm, items: noteForm.items.filter((_, j) => j !== i) })}
-                    className="text-rose-400 hover:text-rose-600 px-1"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            ))}
-            <button
-              type="button"
-              onClick={() =>
-                setNoteForm({
-                  ...noteForm,
-                  items: [
-                    ...noteForm.items,
-                    { description: '', quantity: 1, unit: defaultBillUnit(billUnits), price: 0, withGst: true },
-                  ],
-                })
+          }
+        >
+          <fieldset disabled={submitting} className="document-editor-fields">
+            <NoteEditor
+              details={
+                <>
+                  <h3 className="business-eyebrow">Party and reference</h3>{' '}
+                  <div className="record-editor-grid">
+                    <div>
+                      <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Type</label>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          aria-pressed={noteForm.noteType === 'credit'}
+                          onClick={() => setNoteForm({ ...noteForm, noteType: 'credit' })}
+                          className={cn(
+                            'flex-1 py-2 rounded-xl text-sm font-bold',
+                            noteForm.noteType === 'credit' ? 'bg-emerald-500 text-white' : 'bg-gray-100 text-gray-600',
+                          )}
+                        >
+                          Credit Note
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={noteForm.noteType === 'debit'}
+                          onClick={() => setNoteForm({ ...noteForm, noteType: 'debit' })}
+                          className={cn(
+                            'flex-1 py-2 rounded-xl text-sm font-bold',
+                            noteForm.noteType === 'debit' ? 'bg-rose-500 text-white' : 'bg-gray-100 text-gray-600',
+                          )}
+                        >
+                          Debit Note
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`${editorId}-vendorName`}
+                        className="text-xs font-bold text-gray-400 uppercase block mb-1"
+                      >
+                        Party Name
+                      </label>
+                      <input
+                        id={`${editorId}-vendorName`}
+                        value={noteForm.vendorName}
+                        onChange={e => setNoteForm({ ...noteForm, vendorName: e.target.value })}
+                        className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
+                        placeholder={`${partySingular} or customer name`}
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`${editorId}-reason`}
+                        className="text-xs font-bold text-gray-400 uppercase block mb-1"
+                      >
+                        Reason
+                      </label>
+                      <input
+                        id={`${editorId}-reason`}
+                        value={noteForm.reason}
+                        onChange={e => setNoteForm({ ...noteForm, reason: e.target.value })}
+                        className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
+                        placeholder="Return, refund, price adjustment..."
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`${editorId}-referenceInvoice`}
+                        className="text-xs font-bold text-gray-400 uppercase block mb-1"
+                      >
+                        Reference label
+                      </label>
+                      <input
+                        id={`${editorId}-referenceInvoice`}
+                        value={noteForm.referenceInvoice}
+                        onChange={e => setNoteForm({ ...noteForm, referenceInvoice: e.target.value })}
+                        className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
+                        placeholder="Invoice / challan number (display)"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`${editorId}-referenceType`}
+                        className="text-xs font-bold text-gray-400 uppercase block mb-1"
+                      >
+                        Linked document type
+                      </label>
+                      <select
+                        id={`${editorId}-referenceType`}
+                        value={noteForm.referenceType}
+                        onChange={e =>
+                          setNoteForm({
+                            ...noteForm,
+                            referenceType: e.target.value as typeof noteForm.referenceType,
+                          })
+                        }
+                        className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
+                      >
+                        <option value="">None</option>
+                        <option value="invoice">Standalone invoice</option>
+                        <option value="distribution">Distribution batch</option>
+                        <option value="quotation">Quotation</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`${editorId}-referenceId`}
+                        className="text-xs font-bold text-gray-400 uppercase block mb-1"
+                      >
+                        Linked document id
+                      </label>
+                      <input
+                        id={`${editorId}-referenceId`}
+                        value={noteForm.referenceId}
+                        onChange={e => setNoteForm({ ...noteForm, referenceId: e.target.value })}
+                        className="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm"
+                        placeholder="Internal id (INV-… / batch / QT-…)"
+                        disabled={!noteForm.referenceType}
+                      />
+                    </div>
+                  </div>
+                </>
               }
-              className="text-sm font-bold text-brand"
-            >
-              + Add Item
-            </button>
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setCreating(false)}
-              className="flex-1 py-2 border rounded-xl font-medium"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleCreate}
-              disabled={submitting}
-              className={cn(
-                'flex-1 py-2 text-white rounded-xl font-bold disabled:opacity-60',
-                noteForm.noteType === 'credit' ? 'bg-emerald-600' : 'bg-rose-600',
-              )}
-            >
-              {submitting ? 'Saving...' : `Create ${noteForm.noteType === 'credit' ? 'Credit' : 'Debit'} Note`}
-            </button>
-          </div>
-        </div>
+              items={
+                <>
+                  {' '}
+                  <div>
+                    <h3 className="business-eyebrow">Note items</h3>
+                    {noteForm.items.map((item, i) => (
+                      <div key={i} className="note-editor-line">
+                        <input
+                          aria-label={`Description for item ${i + 1}`}
+                          value={item.description}
+                          onChange={e =>
+                            setNoteForm({
+                              ...noteForm,
+                              items: noteForm.items.map((x, j) =>
+                                j === i ? { ...x, description: e.target.value } : x,
+                              ),
+                            })
+                          }
+                          className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                          placeholder="Description"
+                        />
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label={`Quantity for item ${i + 1}`}
+                          value={item.quantity || ''}
+                          onChange={e => {
+                            const v = e.target.value.replace(/[^0-9.]/g, '');
+                            setNoteForm({
+                              ...noteForm,
+                              items: noteForm.items.map((x, j) =>
+                                j === i ? { ...x, quantity: v ? parseBillQty(v, 0) : 0 } : x,
+                              ),
+                            });
+                          }}
+                          className="w-16 px-2 py-2 border border-gray-200 rounded-lg text-sm text-center"
+                          placeholder="Qty"
+                        />
+                        <BillLineUnitLabel unit={normalizeLineUnit(item.unit, defaultBillUnit(billUnits))} />
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label={`Unit price for item ${i + 1}`}
+                          value={item.price || ''}
+                          onChange={e => {
+                            const v = e.target.value.replace(/[^0-9.]/g, '');
+                            setNoteForm({
+                              ...noteForm,
+                              items: noteForm.items.map((x, j) =>
+                                j === i ? { ...x, price: v ? parseFloat(v) : 0 } : x,
+                              ),
+                            });
+                          }}
+                          className="w-24 px-2 py-2 border border-gray-200 rounded-lg text-sm text-center"
+                          placeholder="₹ Price"
+                        />
+                        {noteForm.items.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label={`Remove item ${i + 1}`}
+                            onClick={() =>
+                              setNoteForm({ ...noteForm, items: noteForm.items.filter((_, j) => j !== i) })
+                            }
+                            className="text-rose-400 hover:text-rose-600 px-1"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNoteForm({
+                          ...noteForm,
+                          items: [
+                            ...noteForm.items,
+                            { description: '', quantity: 1, unit: defaultBillUnit(billUnits), price: 0, withGst: true },
+                          ],
+                        })
+                      }
+                      className="text-sm font-bold text-brand"
+                    >
+                      + Add Item
+                    </button>
+                  </div>
+                </>
+              }
+              review={
+                <>
+                  <h3 className="business-eyebrow">Note details</h3>
+                  <dl className="record-summary note-editor-summary">
+                    <div>
+                      <dt>Type</dt>
+                      <dd>{noteForm.noteType === 'credit' ? 'Credit note' : 'Debit note'}</dd>
+                    </div>
+                    <div>
+                      <dt>Party</dt>
+                      <dd>{noteForm.vendorName || 'Not entered'}</dd>
+                    </div>
+                    <div>
+                      <dt>Items ready to save</dt>
+                      <dd>{noteForm.items.filter(item => item.description && item.price > 0).length}</dd>
+                    </div>
+                    <div>
+                      <dt>Unit</dt>
+                      <dd>{defaultBillUnit(billUnits)}</dd>
+                    </div>
+                  </dl>
+                  <p className="record-field-hint">
+                    Items need a description and a price greater than zero to be included.
+                  </p>
+                </>
+              }
+            />
+          </fieldset>
+        </AppModal>
       )}
     </div>
   );
