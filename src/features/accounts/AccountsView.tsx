@@ -22,7 +22,6 @@ import {
   Package,
   Receipt,
   FileCheck,
-  Upload,
   Landmark,
   FileUp,
   Wallet,
@@ -2014,10 +2013,17 @@ function Gstr2bReconciliation() {
   const [filter, setFilter] = React.useState('all');
   const [uploading, setUploading] = React.useState(false);
   const [savingKey, setSavingKey] = React.useState<string | null>(null);
+  const [hasImported, setHasImported] = React.useState(false);
+  // Serialize imports and review writes so a response cannot update a different result set.
+  const requestPending = React.useRef(false);
+  const busy = uploading || savingKey !== null;
+  const uploadId = React.useId();
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    if (!file || requestPending.current) return;
+    requestPending.current = true;
     setUploading(true);
     try {
       const text = await file.text();
@@ -2033,21 +2039,26 @@ function Gstr2bReconciliation() {
       setRows(res.rows);
       setStats(res.stats);
       setRtnprd(res.rtnprd || null);
+      setHasImported(true);
+      setFilter('all');
       toast(`Reconciled ${res.stats.total} invoices`, 'success');
     } catch (err) {
       toast((err as Error).message, 'error');
     } finally {
+      requestPending.current = false;
       setUploading(false);
-      e.target.value = '';
+      input.value = '';
     }
   };
 
   const setImsAction = async (row: ReconRow, action: '' | 'accept' | 'hold' | 'reject') => {
+    if (requestPending.current) return;
     if (!rtnprd) {
       toast('Upload a 2B JSON that includes rtnprd/fp so IMS actions can be saved for that period', 'error');
       return;
     }
     const key = `${row.ctin}::${row.invoiceNumber}`;
+    requestPending.current = true;
     setSavingKey(key);
     try {
       await fetchApi('/gstr2b/ims-actions', {
@@ -2067,21 +2078,18 @@ function Gstr2bReconciliation() {
     } catch (err) {
       toast((err as Error).message, 'error');
     } finally {
+      requestPending.current = false;
       setSavingKey(null);
     }
   };
 
   const filtered = filter === 'all' ? rows : rows.filter(r => r.status === filter);
 
-  const statusBadge = (s: string) => {
-    const m: Record<string, { cls: string; label: string }> = {
-      matched: { cls: 'bg-emerald-100 text-emerald-700', label: 'Matched' },
-      amount_mismatch: { cls: 'bg-amber-100 text-amber-700', label: 'Mismatch' },
-      book_only: { cls: 'bg-rose-100 text-rose-700', label: 'Books Only' },
-      twob_only: { cls: 'bg-purple-100 text-purple-700', label: '2B Only' },
-    };
-    const b = m[s] || { cls: 'bg-gray-100 text-gray-600', label: s };
-    return <span className={cn('text-[10px] font-bold px-2 py-0.5 rounded-full', b.cls)}>{b.label}</span>;
+  const statusLabels: Record<string, string> = {
+    matched: 'Matched',
+    amount_mismatch: 'Mismatch',
+    book_only: 'Books only',
+    twob_only: '2B only',
   };
 
   const sourceLabel = (s: ReconRow['source']) => {
@@ -2118,180 +2126,157 @@ function Gstr2bReconciliation() {
     );
   };
 
-  const pills = [
-    { key: 'all', label: 'All', count: stats.total || 0, cls: 'bg-gray-100 text-gray-700' },
-    { key: 'matched', label: 'Matched', count: stats.matched || 0, cls: 'bg-emerald-100 text-emerald-700' },
-    {
-      key: 'amount_mismatch',
-      label: 'Mismatch',
-      count: stats.amount_mismatch || 0,
-      cls: 'bg-amber-100 text-amber-700',
-    },
-    { key: 'book_only', label: 'Books Only', count: stats.book_only || 0, cls: 'bg-rose-100 text-rose-700' },
-    { key: 'twob_only', label: '2B Only', count: stats.twob_only || 0, cls: 'bg-purple-100 text-purple-700' },
+  const filters = [
+    { key: 'all', label: 'All', count: stats.total || 0 },
+    ...Object.entries(statusLabels).map(([key, label]) => ({ key, label, count: stats[key] || 0 })),
   ];
 
   return (
-    <div className="space-y-4">
-      {/* Upload bar */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2 px-4 py-2.5 bg-brand text-white rounded-xl text-sm font-bold cursor-pointer hover:bg-brand-dark transition-colors">
-            <Upload size={16} />
-            {uploading ? 'Processing...' : 'Upload 2B JSON'}
-            <input type="file" accept=".json" onChange={handleUpload} className="hidden" disabled={uploading} />
-          </label>
-          <div>
-            <p className="text-xs text-gray-400">
-              Download GSTR-2B JSON from gst.gov.in → match Ops + Books, then triage locally (IMS-lite)
-            </p>
-            {rtnprd ? (
-              <p className="text-[11px] text-gray-500 mt-0.5">
-                Period <span className="font-mono font-semibold">{rtnprd}</span> — Accept / Hold / Reject stay on this
-                device (not pushed to GST portal)
-              </p>
-            ) : null}
-          </div>
-        </div>
-        {rows.length > 0 && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={exportCsv}
-              className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold"
-            >
-              <Download size={16} /> CSV
+    <div className="report-body">
+      <header className="business-sheet accounts-register-controls">
+        <h3>GSTR-2B reconciliation</h3>
+        <p className="record-field-hint">
+          Match your GSTR-2B JSON with Ops purchases and Books purchase vouchers. Download the JSON from the GST portal
+          to begin.
+        </p>
+        <p className="record-field-hint" id={`${uploadId}-scope`}>
+          Accept, Hold and Reject are saved in this application only. They are not submitted to the GST portal.
+          {rtnprd && (
+            <>
+              {' '}
+              Return period: <strong>{rtnprd}</strong>.
+            </>
+          )}
+        </p>
+        <label className="gstr2b-upload" htmlFor={uploadId}>
+          <span>Upload GSTR-2B JSON</span>
+          <input
+            id={uploadId}
+            type="file"
+            accept=".json"
+            onChange={handleUpload}
+            disabled={busy}
+            aria-describedby={`${uploadId}-scope`}
+          />
+        </label>
+        <p className="record-field-hint" role="status">
+          {uploading
+            ? 'Processing reconciliation…'
+            : savingKey
+              ? 'Saving review decision…'
+              : hasImported
+                ? `${rows.length} invoices loaded.`
+                : 'No file imported yet.'}
+        </p>
+        {hasImported && (
+          <div className="business-actions">
+            <button type="button" onClick={exportCsv} disabled={busy || filtered.length === 0}>
+              <Download size={16} aria-hidden="true" /> Export CSV
             </button>
             <button
               type="button"
+              disabled={busy}
               onClick={() => {
+                if (requestPending.current) return;
                 setRows([]);
                 setStats({});
                 setRtnprd(null);
                 setFilter('all');
+                setHasImported(false);
               }}
-              className="px-4 py-2 border border-gray-200 rounded-xl text-sm font-medium hover:bg-gray-50"
             >
-              Clear
+              Clear results
             </button>
           </div>
         )}
-      </div>
-
-      {/* Status pills */}
-      {rows.length > 0 && (
-        <div className="flex gap-2 flex-wrap">
-          {pills.map(p => (
-            <button
-              type="button"
-              key={p.key}
-              onClick={() => setFilter(p.key)}
-              className={cn(
-                'px-3 py-1.5 rounded-full text-xs font-bold transition-all border',
-                filter === p.key
-                  ? `${p.cls} border-current`
-                  : 'bg-white border-gray-200 text-gray-500 hover:border-gray-300',
-              )}
-            >
-              {p.label}: {p.count}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Results table */}
-      {rows.length > 0 && (
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-gray-50/80 border-b-2 border-gray-200">
-                  <th className="px-4 py-3 text-xs font-bold text-gray-400 uppercase">Status</th>
-                  <th className="px-4 py-3 text-xs font-bold text-gray-400 uppercase text-left">Supplier</th>
-                  <th className="px-4 py-3 text-xs font-bold text-gray-400 uppercase">Invoice</th>
-                  <th className="px-4 py-3 text-xs font-bold text-gray-400 uppercase">Date</th>
-                  <th className="px-4 py-3 text-xs font-bold text-gray-400 uppercase">Source</th>
-                  <th className="px-4 py-3 text-xs font-bold text-gray-400 uppercase text-right">2B Value</th>
-                  <th className="px-4 py-3 text-xs font-bold text-gray-400 uppercase text-right">Book Value</th>
-                  <th className="px-4 py-3 text-xs font-bold text-gray-400 uppercase text-right">Diff</th>
-                  <th className="px-4 py-3 text-xs font-bold text-gray-400 uppercase text-center">ITC</th>
-                  <th className="px-4 py-3 text-xs font-bold text-gray-400 uppercase">IMS</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {filtered.map((r, i) => {
-                  const rowKey = `${r.ctin}::${r.invoiceNumber}`;
-                  const busy = savingKey === rowKey;
-                  return (
-                    <tr key={i} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-4 py-3">{statusBadge(r.status)}</td>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-gray-900 text-sm">{r.supplier}</p>
-                        <p className="text-[10px] text-gray-400 font-mono">{r.ctin}</p>
-                      </td>
-                      <td className="px-4 py-3 text-sm font-mono text-gray-700">{r.invoiceNumber}</td>
-                      <td className="px-4 py-3 text-sm text-gray-600">{r.date ? formatDate(r.date) : '—'}</td>
-                      <td className="px-4 py-3 text-xs text-gray-500">{sourceLabel(r.source)}</td>
-                      <td className="px-4 py-3 text-sm text-right">{r.twoBVal ? fmtCurrency(r.twoBVal) : '—'}</td>
-                      <td className="px-4 py-3 text-sm text-right">{r.bookVal ? fmtCurrency(r.bookVal) : '—'}</td>
-                      <td
-                        className={cn(
-                          'px-4 py-3 text-sm text-right font-medium',
-                          Math.abs(r.diff) > 1 ? 'text-rose-600' : 'text-gray-400',
-                        )}
-                      >
-                        {r.diff ? `₹${r.diff.toLocaleString('en-IN')}` : '—'}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        {r.itcAvailable ? (
-                          <span className="text-emerald-600 font-bold">✓</span>
-                        ) : (
-                          <span className="text-gray-300">✗</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <select
-                          value={r.imsAction || ''}
-                          disabled={busy || !rtnprd}
-                          onChange={e => setImsAction(r, e.target.value as '' | 'accept' | 'hold' | 'reject')}
-                          className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white disabled:opacity-50"
-                          title={!rtnprd ? 'JSON must include rtnprd/fp' : 'Local IMS decision'}
-                        >
-                          <option value="">—</option>
-                          <option value="accept">Accept</option>
-                          <option value="hold">Hold</option>
-                          <option value="reject">Reject</option>
-                        </select>
-                      </td>
-                    </tr>
-                  );
-                })}
-                {filtered.length === 0 && (
-                  <tr>
-                    <td colSpan={10} className="py-8 text-center text-gray-400">
-                      No entries{filter !== 'all' ? ` with status "${filter}"` : ''}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* Empty state */}
-      {rows.length === 0 && (
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-12 text-center">
-          <FileCheck size={48} className="mx-auto mb-3 text-gray-300" />
-          <p className="text-gray-500 font-medium text-lg">GSTR-2B Reconciliation</p>
-          <p className="text-gray-400 text-sm mt-1">
-            Upload your GSTR-2B JSON from the GST portal to reconcile with Ops purchases and Books purchase vouchers
+      </header>
+      {hasImported ? (
+        <>
+          {!rtnprd && (
+            <p className="record-field-hint">
+              Review decisions are unavailable because this JSON has no return period (rtnprd/fp). You can still inspect
+              and export the reconciliation.
+            </p>
+          )}
+          <section className="business-sheet accounts-register-controls" aria-label="Reconciliation status filters">
+            <div className="business-actions">
+              {filters.map(item => (
+                <button
+                  type="button"
+                  key={item.key}
+                  aria-pressed={filter === item.key}
+                  onClick={() => setFilter(item.key)}
+                >
+                  {item.label}: {item.count}
+                </button>
+              ))}
+            </div>
+          </section>
+          <ReportLedger
+            title="Reconciled invoices"
+            summary={`${filtered.length} of ${rows.length} invoices`}
+            empty={
+              rows.length === 0
+                ? 'No invoices returned by this reconciliation.'
+                : `No invoices with status “${statusLabels[filter] || filter}”.`
+            }
+            columns={[
+              { key: 'invoice', label: 'Invoice' },
+              { key: 'supplier', label: 'Supplier' },
+              { key: 'gstin', label: 'GSTIN' },
+              { key: 'status', label: 'Match status' },
+              { key: 'date', label: 'Date' },
+              { key: 'source', label: 'Source' },
+              { key: 'twoBVal', label: '2B value', numeric: true },
+              { key: 'bookVal', label: 'Book value', numeric: true },
+              { key: 'diff', label: 'Difference', numeric: true },
+              { key: 'itc', label: 'ITC available' },
+              { key: 'ims', label: 'Local IMS decision' },
+            ]}
+            rows={filtered.map((row, index) => ({
+              id: `${row.ctin}::${row.invoiceNumber}::${index}`,
+              cells: {
+                invoice: row.invoiceNumber,
+                supplier: row.supplier,
+                gstin: row.ctin,
+                status: <ReportChip>{statusLabels[row.status] || row.status}</ReportChip>,
+                date: row.date ? formatDate(row.date) : '—',
+                source: sourceLabel(row.source),
+                twoBVal: row.twoBVal ? fmtCurrency(row.twoBVal) : '—',
+                bookVal: row.bookVal ? fmtCurrency(row.bookVal) : '—',
+                diff: row.diff ? `₹${row.diff.toLocaleString('en-IN')}` : '—',
+                itc: row.itcAvailable ? 'Yes' : 'No',
+                ims: (
+                  <div className="business-filter">
+                    <select
+                      value={row.imsAction || ''}
+                      disabled={busy || !rtnprd}
+                      aria-label={`Local IMS decision for ${row.supplier}, invoice ${row.invoiceNumber}`}
+                      aria-describedby={`${uploadId}-scope`}
+                      onChange={event =>
+                        void setImsAction(row, event.target.value as '' | 'accept' | 'hold' | 'reject')
+                      }
+                    >
+                      <option value="">Not reviewed</option>
+                      <option value="accept">Accept</option>
+                      <option value="hold">Hold</option>
+                      <option value="reject">Reject</option>
+                    </select>
+                  </div>
+                ),
+              },
+              tones: { diff: Math.abs(row.diff) > 1 ? 'negative' : undefined },
+            }))}
+          />
+        </>
+      ) : (
+        <section className="business-sheet accounts-register-controls" aria-label="Import instructions">
+          <h4>Start with your GSTR-2B file</h4>
+          <p className="record-field-hint">
+            In the GST portal, open Returns → GSTR-2B → Download JSON. Upload that file here to compare invoices and
+            review differences.
           </p>
-          <p className="text-gray-400 text-xs mt-3">
-            Go to gst.gov.in → Returns → GSTR-2B → Download JSON. Mark Accept / Hold / Reject locally (IMS-lite — not
-            portal sync).
-          </p>
-        </div>
+        </section>
       )}
     </div>
   );
