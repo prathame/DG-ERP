@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-Main includes credit/debit note redesign through PR #561 (`9eac8367`). The current branch is `codex/gst-summary-itc-layouts`, based on that commit. It adapts GSTR-3B summaries, the ITC ledger and the claim editor to platform report layouts. Do not resume older merged branches.
+Main includes the GSTR-3B and ITC redesign through PR #562 (`8b6737ae`). The current branch is `codex/gstr2b-reconciliation-layouts`, based on that commit. It adapts GSTR-2B reconciliation to platform report layouts and guards overlapping imports/review saves. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/gst-summary-itc-layouts` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Notes merged through #561. GSTR-3B and ITC now use ReportLedger and a guarded claim editor, including service-mobile layout selection. Next: GSTR-2B reconciliation and Books presentation, then product verification and remaining operations. GSTR-1 retains Gstr1Sections. Preserve existing tax arithmetic, claim payloads, local IMS semantics and print/export/controller paths. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/gstr2b-reconciliation-layouts` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. GSTR-3B/ITC merged through #562. GSTR-2B now uses ReportLedger with accessible import and local review controls. Next: Books presentation, then product verification and remaining operations. GSTR-1 retains Gstr1Sections. Preserve existing tax arithmetic, claim/reconciliation payloads, application-only IMS semantics and print/export/controller paths. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -302,3 +302,14 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - Standalone GST report bodies now receive the report layout context, including service-mobile shells. GSTR-2B presentation itself remains unchanged for the next batch; GSTR-1 retains its existing component.
 - Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace checks passed. Browser/build/native suites not repeated per prior user direction. No actual claims, portal submissions, clipboard operations or financial writes executed. Native cards, ITC save/error/retry and source/tax/total parity still require interactive verification.
 - Next: GSTR-2B reconciliation, Books, product verification and remaining operational modules. Overall redesign and production verification remain incomplete.
+
+
+## GSTR-2B reconciliation checkpoint
+
+- Baseline #562 (`8b6737ae`); branch `codex/gstr2b-reconciliation-layouts`.
+- GSTR-2B uses ReportLedger tables for web/desktop and invoice-led native mobile cards (including service-mobile). Supplier/GSTIN, date, source, status, amounts, difference, ITC eligibility and IMS decision remain available. CSV fields/filtering and API matching logic are unchanged.
+- Keyboard-accessible labelled file input replaces the hidden upload input. Status filters expose pressed state; ITC eligibility uses Yes/No text; selects have invoice-specific accessible names. Initial, imported-empty and filtered-empty states are distinct; successful imports reset the status filter.
+- Imports and review saves share a synchronous request guard. Pending requests disable upload, review decisions, export and clear, preventing a stale response from modifying a replacement result set. Failure keeps previous results/decision; completion releases the guard. Clearing only resets visible results, not persisted decisions.
+- Copy correctly states application-only decisions, not device-only storage. Existing endpoints and action/null payloads are unchanged; no GST portal sync added. Missing return period explains why review controls are disabled.
+- Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace checks passed. Browser/build/native suites not repeated. No real JSON imports, financial writes, CSV exports or portal operations performed. Interactive keyboard/mobile layout, import failure/retry, pending-request guards and IMS save/error/retry still need verification with disposable data.
+- Next: Books presentation, product verification and remaining operational modules. Overall redesign and production verification remain incomplete.

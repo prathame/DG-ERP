@@ -2842,3 +2842,33 @@ html.dark .web-invoice-ledger thead th {
     grid-column: 1 / -1;
   }
 }
+
+.gstr2b-upload {
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.gstr2b-upload input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  color: var(--workspace-ink);
+}
+.gstr2b-upload input::file-selector-button {
+  min-height: 44px;
+  margin-inline-end: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 0.6rem;
+  background: var(--workspace-sheet);
+  color: var(--workspace-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.gstr2b-upload input:disabled {
+  opacity: 0.6;
+}
+.gstr2b-upload input:disabled::file-selector-button {
+  cursor: wait;
+}
