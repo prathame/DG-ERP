@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchApi } from '../../api';
 import { AppModal } from '../../components/ui';
-import { SearchSelect } from '../../components/ui/SearchSelect';
+import { BooksVoucherEditor, VoucherSelect } from './BooksVoucherEditor';
 import { isCashBankLedger } from './bookLedgerUtils';
 
 type FundKind = 'cash' | 'bank';
@@ -47,16 +47,22 @@ export function QuickFundEntryModal({
   const [error, setError] = useState<string | null>(null);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
+  const pending = useRef(false);
+  const posted = useRef<{ andClose: boolean } | null>(null);
+  const [refreshPending, setRefreshPending] = useState(false);
+  const [ledgerError, setLedgerError] = useState<string | null>(null);
+  const [ledgerRetry, setLedgerRetry] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       setLoadingLedgers(true);
+      setLedgerError(null);
       try {
         const rows = await fetchApi<LedgerOption[]>('/books/ledgers');
         if (!cancelled) setLedgers(rows);
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load ledgers');
+        if (!cancelled) setLedgerError(e instanceof Error ? e.message : 'Failed to load ledgers');
       } finally {
         if (!cancelled) setLoadingLedgers(false);
       }
@@ -64,11 +70,11 @@ export function QuickFundEntryModal({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [ledgerRetry]);
 
   useEffect(() => {
-    if (!loadingLedgers) amountRef.current?.focus();
-  }, [loadingLedgers, side, lastSaved]);
+    if (!loadingLedgers && !saving && !refreshPending) amountRef.current?.focus();
+  }, [loadingLedgers, side, lastSaved, saving, refreshPending]);
 
   const partyOptions = useMemo(() => {
     const parties = ledgers.filter(l => {
@@ -88,180 +94,185 @@ export function QuickFundEntryModal({
   const title = kind === 'cash' ? 'Quick cash entry' : 'Quick bank entry';
 
   async function handleSave(andClose: boolean) {
+    if (pending.current || loadingLedgers || ledgerError) return;
     setError(null);
-    setLastSaved(null);
     const amt = Number(amount);
-    if (!partyLedgerId) {
-      setError('Select a party / ledger');
-      return;
+    if (!posted.current) {
+      setLastSaved(null);
+      if (!partyLedgerId) {
+        setError('Select a party / ledger');
+        return;
+      }
+      if (!(amt > 0)) {
+        setError('Enter an amount greater than zero');
+        return;
+      }
     }
-    if (!(amt > 0)) {
-      setError('Enter an amount greater than zero');
-      return;
-    }
+    pending.current = true;
     setSaving(true);
     try {
-      await fetchApi('/books/vouchers', {
-        method: 'POST',
-        body: JSON.stringify({
-          voucherType: side,
-          voucherDate,
-          voucherNumber: voucherNumber.trim() || null,
-          narration: narration.trim() || null,
-          partyLedgerId,
-          contraLedgerId: fundLedgerId,
-          amount: amt,
-        }),
-      });
+      if (!posted.current) {
+        await fetchApi('/books/vouchers', {
+          method: 'POST',
+          body: JSON.stringify({
+            voucherType: side,
+            voucherDate,
+            voucherNumber: voucherNumber.trim() || null,
+            narration: narration.trim() || null,
+            partyLedgerId,
+            contraLedgerId: fundLedgerId,
+            amount: amt,
+          }),
+        });
+        posted.current = { andClose };
+        setLastSaved(`${side === 'receipt' ? 'Receipt' : 'Payment'} ₹${amt.toLocaleString('en-IN')} saved`);
+        setAmount('');
+        setNarration('');
+        setVoucherNumber('');
+      }
       await onSaved();
-      setLastSaved(`${side === 'receipt' ? 'Receipt' : 'Payment'} ₹${amt.toLocaleString('en-IN')} saved`);
-      setAmount('');
-      setNarration('');
-      setVoucherNumber('');
-      // keep party for repeated entries to same party; user can change
-      if (andClose) onClose();
-      else amountRef.current?.focus();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to save entry');
+      const closeAfterRefresh = posted.current.andClose;
+      posted.current = null;
+      setRefreshPending(false);
+      if (closeAfterRefresh) onClose();
+    } catch (error) {
+      setRefreshPending(!!posted.current);
+      setError(
+        posted.current
+          ? 'Entry saved, but the book could not refresh. Retry refresh before posting another entry.'
+          : error instanceof Error
+            ? error.message
+            : 'Failed to save entry',
+      );
     } finally {
+      pending.current = false;
       setSaving(false);
     }
   }
 
+  const close = () => {
+    if (!pending.current) onClose();
+  };
+  const blocked = saving || loadingLedgers || !!ledgerError;
   return (
     <AppModal
       title={title}
       subtitle={`${fundLabel} — receipt (in) or payment (out). Save & next for rapid posting.`}
-      onClose={onClose}
-      size="md"
+      onClose={close}
+      closeDisabled={saving}
+      size="lg"
+      className="voucher-editor"
       footer={
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
-          >
+        <div className="business-actions">
+          <button type="button" disabled={saving} onClick={close}>
             Close
           </button>
-          <button
-            type="button"
-            disabled={saving || loadingLedgers}
-            onClick={() => void handleSave(true)}
-            className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            Save & close
-          </button>
-          <button
-            type="button"
-            disabled={saving || loadingLedgers}
-            onClick={() => void handleSave(false)}
-            className="rounded-lg bg-slate-800 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
-          >
-            {saving ? 'Saving…' : 'Save & next'}
-          </button>
+          {refreshPending ? (
+            <button type="button" disabled={blocked} onClick={() => void handleSave(false)}>
+              {saving ? 'Refreshing…' : 'Retry refresh'}
+            </button>
+          ) : (
+            <>
+              <button type="button" disabled={blocked} onClick={() => void handleSave(true)}>
+                Save & close
+              </button>
+              <button type="button" disabled={blocked} onClick={() => void handleSave(false)}>
+                {saving ? 'Saving…' : 'Save & next'}
+              </button>
+            </>
+          )}
         </div>
       }
     >
-      <div className="space-y-3">
-        {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
-        {lastSaved && !error && (
-          <div className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{lastSaved}</div>
+      <div className="report-body">
+        {error && (
+          <p role="alert" className="record-field-error">
+            {error}
+          </p>
         )}
-
-        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm">
-          <button
-            type="button"
-            onClick={() => setSide('receipt')}
-            className={`rounded-md px-3 py-1.5 ${
-              side === 'receipt' ? 'bg-white font-medium text-slate-900 shadow-sm' : 'text-slate-600'
-            }`}
-          >
-            Receipt (in)
-          </button>
-          <button
-            type="button"
-            onClick={() => setSide('payment')}
-            className={`rounded-md px-3 py-1.5 ${
-              side === 'payment' ? 'bg-white font-medium text-slate-900 shadow-sm' : 'text-slate-600'
-            }`}
-          >
-            Payment (out)
-          </button>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-sm">
-            <span className="text-xs text-slate-500">Date</span>
-            <input
-              type="date"
-              value={voucherDate}
-              onChange={e => setVoucherDate(e.target.value)}
-              className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1.5"
-            />
-          </label>
-          <label className="block text-sm">
-            <span className="text-xs text-slate-500">Voucher no.</span>
-            <input
-              type="text"
-              value={voucherNumber}
-              onChange={e => setVoucherNumber(e.target.value)}
-              className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1.5"
-              placeholder="Optional"
-            />
-          </label>
-        </div>
-
-        <div className="text-sm">
-          <span className="text-xs text-slate-500">{side === 'receipt' ? 'Received from' : 'Paid to'}</span>
-          <SearchSelect
-            options={partyOptions}
-            value={partyLedgerId}
-            onChange={setPartyLedgerId}
-            placeholder="Select party / ledger"
+        {ledgerError && (
+          <div role="alert" className="record-field-error">
+            {ledgerError}
+            <div className="business-actions">
+              <button type="button" onClick={() => setLedgerRetry(value => value + 1)}>
+                Retry ledgers
+              </button>
+            </div>
+          </div>
+        )}
+        {lastSaved && !error && <p role="status">{lastSaved}</p>}
+        {loadingLedgers && <p role="status">Loading ledgers…</p>}
+        <fieldset disabled={saving || refreshPending} className="voucher-editor-fields">
+          <div className="business-actions">
+            <button type="button" aria-pressed={side === 'receipt'} onClick={() => setSide('receipt')}>
+              Receipt (in)
+            </button>
+            <button type="button" aria-pressed={side === 'payment'} onClick={() => setSide('payment')}>
+              Payment (out)
+            </button>
+          </div>
+          <BooksVoucherEditor
+            details={
+              <div className="record-editor-grid">
+                <label className="business-field">
+                  <span>Date</span>
+                  <input type="date" value={voucherDate} onChange={event => setVoucherDate(event.target.value)} />
+                </label>
+                <label className="business-field">
+                  <span>Voucher no.</span>
+                  <input
+                    value={voucherNumber}
+                    onChange={event => setVoucherNumber(event.target.value)}
+                    placeholder="Optional"
+                  />
+                </label>
+              </div>
+            }
+            items={
+              <div className="record-editor-grid">
+                <div className="business-field">
+                  <span>{side === 'receipt' ? 'Received from' : 'Paid to'}</span>
+                  <VoucherSelect
+                    label={side === 'receipt' ? 'Received from' : 'Paid to'}
+                    options={partyOptions}
+                    value={partyLedgerId}
+                    onChange={setPartyLedgerId}
+                    disabled={blocked || refreshPending}
+                    placeholder="Select party / ledger"
+                  />
+                </div>
+                <label className="business-field">
+                  <span>Amount</span>
+                  <input
+                    ref={amountRef}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={amount}
+                    onChange={event => setAmount(event.target.value)}
+                    onKeyDown={event => {
+                      if (event.key === 'Enter' && !saving) {
+                        event.preventDefault();
+                        void handleSave(false);
+                      }
+                    }}
+                    placeholder="0.00"
+                  />
+                </label>
+                <label className="business-field">
+                  <span>{kind === 'cash' ? 'Cash account' : 'Bank account'}</span>
+                  <input value={fundLabel} disabled />
+                </label>
+              </div>
+            }
+            review={
+              <label className="business-field">
+                <span>Narration</span>
+                <input value={narration} onChange={event => setNarration(event.target.value)} placeholder="Optional" />
+              </label>
+            }
           />
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-sm">
-            <span className="text-xs text-slate-500">Amount</span>
-            <input
-              ref={amountRef}
-              type="number"
-              min="0"
-              step="0.01"
-              value={amount}
-              onChange={e => setAmount(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && !saving) {
-                  e.preventDefault();
-                  void handleSave(false);
-                }
-              }}
-              className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1.5 tabular-nums"
-              placeholder="0.00"
-            />
-          </label>
-          <label className="block text-sm">
-            <span className="text-xs text-slate-500">{kind === 'cash' ? 'Cash account' : 'Bank account'}</span>
-            <input
-              type="text"
-              value={fundLabel}
-              disabled
-              className="mt-0.5 w-full rounded-lg border border-slate-100 bg-slate-50 px-2 py-1.5 text-slate-600"
-            />
-          </label>
-        </div>
-
-        <label className="block text-sm">
-          <span className="text-xs text-slate-500">Narration</span>
-          <input
-            type="text"
-            value={narration}
-            onChange={e => setNarration(e.target.value)}
-            className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1.5"
-            placeholder="Optional"
-          />
-        </label>
+        </fieldset>
       </div>
     </AppModal>
   );

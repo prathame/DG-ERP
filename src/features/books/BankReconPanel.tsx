@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import { BooksReportSurface } from './BooksReportSurface';
+import { ReportLedger, ReportMetrics, ReportOutcome } from '../../../packages/design/reports';
+import React, { useCallback, useEffect, useState } from 'react';
 import { fetchApi } from '../../api';
 import { LoadingSpinner } from '../../components/ui';
 
@@ -51,55 +53,46 @@ export function BankReconPanel({ onOpenVoucher }: { onOpenVoucher: (voucherId: s
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const requestVersion = React.useRef(0);
+  const pending = React.useRef(false);
   const [filter, setFilter] = useState<'all' | 'uncleared' | 'cleared'>('all');
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
+  const load = useCallback(
+    async (updateStatement = true) => {
+      const version = ++requestVersion.current;
       setLoading(true);
       setError(null);
       try {
-        const qs = new URLSearchParams();
-        qs.set('asOf', asOf);
+        const qs = new URLSearchParams({ asOf });
         if (ledgerId) qs.set('ledgerId', ledgerId);
         const res = await fetchApi<ReconResponse>(`/books/bank-reconciliation?${qs}`);
-        if (!cancelled) {
-          setData(res);
-          if (!ledgerId && res.ledger?.id) setLedgerId(res.ledger.id);
-          setStatementInput(String(res.statementBalance ?? 0));
-        }
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load bank reconciliation');
+        if (version !== requestVersion.current) return;
+        setData(res);
+        if (!ledgerId && res.ledger?.id) setLedgerId(res.ledger.id);
+        if (updateStatement) setStatementInput(String(res.statementBalance ?? 0));
+      } catch (error) {
+        if (version === requestVersion.current)
+          setError(error instanceof Error ? error.message : 'Failed to load bank reconciliation');
       } finally {
-        if (!cancelled) setLoading(false);
+        if (version === requestVersion.current) setLoading(false);
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [asOf, ledgerId]);
+    },
+    [asOf, ledgerId],
+  );
 
-  const reload = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const qs = new URLSearchParams();
-      qs.set('asOf', asOf);
-      if (ledgerId) qs.set('ledgerId', ledgerId);
-      const res = await fetchApi<ReconResponse>(`/books/bank-reconciliation?${qs}`);
-      setData(res);
-      if (!ledgerId && res.ledger?.id) setLedgerId(res.ledger.id);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load bank reconciliation');
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    void load();
+    return () => {
+      requestVersion.current += 1;
+    };
+  }, [load]);
 
   const toggleCleared = async (line: ReconLine) => {
-    if (!data?.ledger?.id || saving) return;
+    if (!data?.ledger?.id || pending.current || loading || error) return;
+    pending.current = true;
     setSaving(true);
-    setError(null);
+    setMutationError(null);
     try {
       await fetchApi('/books/bank-reconciliation/mark', {
         method: 'POST',
@@ -110,23 +103,25 @@ export function BankReconPanel({ onOpenVoucher }: { onOpenVoucher: (voucherId: s
           reconciled: !line.cleared,
         }),
       });
-      await reload();
+      await load(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to update mark');
+      setMutationError(e instanceof Error ? e.message : 'Failed to update mark');
     } finally {
+      pending.current = false;
       setSaving(false);
     }
   };
 
   const saveStatement = async () => {
-    if (!data?.ledger?.id || saving) return;
+    if (!data?.ledger?.id || pending.current || loading || error) return;
     const bal = Number(statementInput);
     if (!Number.isFinite(bal)) {
-      setError('Enter a valid statement balance');
+      setMutationError('Enter a valid statement balance');
       return;
     }
+    pending.current = true;
     setSaving(true);
-    setError(null);
+    setMutationError(null);
     try {
       const res = await fetchApi<ReconResponse>('/books/bank-reconciliation/statement', {
         method: 'PUT',
@@ -139,8 +134,9 @@ export function BankReconPanel({ onOpenVoucher }: { onOpenVoucher: (voucherId: s
       setData(res);
       setStatementInput(String(res.statementBalance ?? 0));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to save statement balance');
+      setMutationError(e instanceof Error ? e.message : 'Failed to save statement balance');
     } finally {
+      pending.current = false;
       setSaving(false);
     }
   };
@@ -151,179 +147,155 @@ export function BankReconPanel({ onOpenVoucher }: { onOpenVoucher: (voucherId: s
     return true;
   });
 
+  const busy = saving || loading || !!error;
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <p className="text-sm text-slate-500">
-          Bank reconciliation — tick cleared bank-book lines, enter the bank statement balance, and clear the
-          difference.
+    <BooksReportSurface>
+      <header className="business-sheet accounts-register-controls">
+        <h3>Bank reconciliation</h3>
+        <p className="record-field-hint">
+          Mark cleared bank-book lines and enter the bank statement balance to compare the difference.
         </p>
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="catalog-toolbar">
           {(data?.accounts?.length || 0) > 1 && (
-            <label className="text-xs text-slate-500">
-              Bank
+            <label className="business-field">
+              <span>Bank</span>
               <select
                 value={ledgerId || data?.ledger?.id || ''}
-                onChange={e => setLedgerId(e.target.value)}
-                className="mt-0.5 block rounded-lg border border-slate-200 px-2 py-1.5 text-sm min-w-[10rem]"
+                disabled={saving}
+                onChange={event => setLedgerId(event.target.value)}
               >
-                {(data?.accounts || []).map(a => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
+                {data?.accounts.map(account => (
+                  <option key={account.id} value={account.id}>
+                    {account.name}
                   </option>
                 ))}
               </select>
             </label>
           )}
-          <label className="text-xs text-slate-500">
-            As of
-            <input
-              type="date"
-              value={asOf}
-              onChange={e => setAsOf(e.target.value)}
-              className="mt-0.5 block rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
-            />
+          <label className="business-field">
+            <span>As of</span>
+            <input type="date" value={asOf} disabled={saving} onChange={event => setAsOf(event.target.value)} />
           </label>
-          <label className="text-xs text-slate-500">
-            Show
-            <select
-              value={filter}
-              onChange={e => setFilter(e.target.value as typeof filter)}
-              className="mt-0.5 block rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
-            >
+          <label className="business-field">
+            <span>Show</span>
+            <select value={filter} onChange={event => setFilter(event.target.value as typeof filter)}>
               <option value="all">All</option>
               <option value="uncleared">Uncleared</option>
               <option value="cleared">Cleared</option>
             </select>
           </label>
         </div>
-      </div>
-
+      </header>
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
-      )}
-
-      {loading ? (
-        <div className="flex justify-center py-16">
-          <LoadingSpinner />
+        <div className="business-sheet accounts-register-controls" role="alert">
+          <p className="record-field-error">{error}</p>
+          <div className="business-actions">
+            <button type="button" disabled={saving || loading} onClick={() => void load()}>
+              Retry loading
+            </button>
+          </div>
         </div>
-      ) : !data?.ledger ? (
-        <p className="text-sm text-slate-500 py-10 text-center">
+      )}
+      {mutationError && (
+        <p className="record-field-error" role="alert">
+          {mutationError}
+        </p>
+      )}
+      {loading ? (
+        <div className="business-empty" role="status">
+          <LoadingSpinner />
+          <span>Loading bank reconciliation…</span>
+        </div>
+      ) : error ? null : !data?.ledger ? (
+        <p className="business-empty">
           No bank ledger yet. Post a bank receipt/payment or open Ledgers after Books COA seeds.
         </p>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 rounded-xl border border-slate-200 bg-white p-3 text-sm">
-            <div>
-              <div className="text-xs text-slate-500">Books balance</div>
-              <div className="font-medium tabular-nums text-slate-800">{data.booksBalanceLabel}</div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500">Uncleared deposits (Dr)</div>
-              <div className="tabular-nums text-slate-800">{money(data.unclearedDeposits)}</div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500">Uncleared cheques (Cr)</div>
-              <div className="tabular-nums text-slate-800">{money(data.unclearedCheques)}</div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500">Adjusted (books − Dr + Cr)</div>
-              <div className="font-medium tabular-nums text-slate-800">{money(data.adjustedBalance)}</div>
-            </div>
-            <div className="sm:col-span-2 lg:col-span-2 flex flex-wrap items-end gap-2">
-              <label className="text-xs text-slate-500">
-                Statement balance
+          <ReportMetrics
+            items={[
+              { label: 'Books balance', value: data.booksBalanceLabel },
+              { label: 'Uncleared deposits (Dr)', value: money(data.unclearedDeposits) },
+              { label: 'Uncleared cheques (Cr)', value: money(data.unclearedCheques) },
+              { label: 'Adjusted (books − Dr + Cr)', value: money(data.adjustedBalance) },
+            ]}
+          />
+          <section className="business-sheet accounts-register-controls" aria-label="Statement balance">
+            <div className="catalog-toolbar">
+              <label className="business-field">
+                <span>Statement balance</span>
                 <input
                   type="number"
                   step="0.01"
                   value={statementInput}
-                  onChange={e => setStatementInput(e.target.value)}
-                  className="mt-0.5 block w-40 rounded-lg border border-slate-200 px-2 py-1.5 text-sm tabular-nums"
+                  disabled={busy}
+                  onChange={event => setStatementInput(event.target.value)}
                 />
               </label>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void saveStatement()}
-                className="rounded-lg bg-slate-800 px-3 py-1.5 text-sm text-white disabled:opacity-50"
-              >
-                Save
-              </button>
-            </div>
-            <div className="sm:col-span-2 lg:col-span-2">
-              <div className="text-xs text-slate-500">Difference (statement − adjusted)</div>
-              <div className={`font-semibold tabular-nums ${data.balanced ? 'text-emerald-700' : 'text-amber-700'}`}>
-                {money(data.difference)}
-                {data.balanced ? ' · balanced' : ' · not balanced'}
+              <div className="business-actions">
+                <button type="button" disabled={busy} onClick={() => void saveStatement()}>
+                  {saving ? 'Saving…' : 'Save statement balance'}
+                </button>
               </div>
             </div>
-          </div>
-
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-sm">
-              <span className="font-medium text-slate-800">{data.ledger.name}</span>
-              <span className="text-slate-500">{lines.length} line(s)</span>
-            </div>
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="px-3 py-2 w-10">✓</th>
-                  <th className="px-3 py-2">Date</th>
-                  <th className="px-3 py-2">Voucher</th>
-                  <th className="px-3 py-2">Type</th>
-                  <th className="px-3 py-2">Particulars</th>
-                  <th className="px-3 py-2 text-right">Debit</th>
-                  <th className="px-3 py-2 text-right">Credit</th>
-                  <th className="px-3 py-2 text-right">Balance</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lines.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="px-3 py-8 text-center text-slate-500">
-                      No bank entries up to {asOf}.
-                    </td>
-                  </tr>
-                ) : (
-                  lines.map(line => (
-                    <tr
-                      key={line.entryId}
-                      className={`border-t border-slate-100 ${line.cleared ? 'bg-emerald-50/40' : ''}`}
+          </section>
+          <ReportOutcome
+            label="Difference (statement − adjusted)"
+            value={`${money(data.difference)} · ${data.balanced ? 'balanced' : 'not balanced'}`}
+            tone={data.balanced ? 'positive' : 'negative'}
+          />
+          <ReportLedger
+            title={data.ledger.name}
+            summary={`${lines.length} line(s)`}
+            empty={filter === 'all' ? `No bank entries up to ${asOf}.` : `No ${filter} entries up to ${asOf}.`}
+            columns={[
+              { key: 'voucher', label: 'Voucher' },
+              { key: 'cleared', label: 'Cleared' },
+              { key: 'date', label: 'Date' },
+              { key: 'type', label: 'Type' },
+              { key: 'particulars', label: 'Particulars' },
+              { key: 'debit', label: 'Debit', numeric: true },
+              { key: 'credit', label: 'Credit', numeric: true },
+              { key: 'balance', label: 'Balance', numeric: true },
+            ]}
+            rows={lines.map(line => ({
+              id: line.entryId,
+              cells: {
+                voucher: (
+                  <div className="business-actions">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => onOpenVoucher(line.voucherId)}
+                      aria-label={`Open voucher ${line.voucherNumber || line.voucherType}`}
                     >
-                      <td className="px-3 py-2">
-                        <input
-                          type="checkbox"
-                          checked={line.cleared}
-                          disabled={saving}
-                          onChange={() => void toggleCleared(line)}
-                          aria-label={line.cleared ? 'Mark uncleared' : 'Mark cleared'}
-                        />
-                      </td>
-                      <td className="px-3 py-2 whitespace-nowrap tabular-nums">{String(line.date).slice(0, 10)}</td>
-                      <td className="px-3 py-2">
-                        <button
-                          type="button"
-                          className="text-sky-700 hover:underline"
-                          onClick={() => onOpenVoucher(line.voucherId)}
-                        >
-                          {line.voucherNumber || '—'}
-                        </button>
-                      </td>
-                      <td className="px-3 py-2 uppercase text-xs text-slate-500">{line.voucherType}</td>
-                      <td className="px-3 py-2 max-w-[14rem] truncate" title={line.particulars}>
-                        {line.particulars}
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums">{line.debit ? money(line.debit) : ''}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{line.credit ? money(line.credit) : ''}</td>
-                      <td className="px-3 py-2 text-right tabular-nums text-slate-600">{line.balanceLabel}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                      {line.voucherNumber || 'View voucher'}
+                    </button>
+                  </div>
+                ),
+                cleared: (
+                  <label className="business-filter">
+                    <input
+                      type="checkbox"
+                      checked={line.cleared}
+                      disabled={busy}
+                      onChange={() => void toggleCleared(line)}
+                      aria-label={`${line.cleared ? 'Mark uncleared' : 'Mark cleared'} ${line.voucherNumber || line.voucherType}, ${line.particulars}`}
+                    />
+                    <span>{line.cleared ? 'Cleared' : 'Uncleared'}</span>
+                  </label>
+                ),
+                date: String(line.date).slice(0, 10),
+                type: line.voucherType.toUpperCase(),
+                particulars: line.particulars,
+                debit: line.debit ? money(line.debit) : '',
+                credit: line.credit ? money(line.credit) : '',
+                balance: line.balanceLabel,
+              },
+            }))}
+          />
         </>
       )}
-    </div>
+    </BooksReportSurface>
   );
 }

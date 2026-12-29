@@ -1063,3 +1063,138 @@ test('books operational registers keep daily counts and navigation', async ({ pa
   await page.getByRole('button', { name: /1 open PDC cheque/ }).click();
   await expect(page.getByLabel('Last action')).toHaveText('pdc');
 });
+
+test('books funds retain empty balances and reset account when switching kind', async ({ page }) => {
+  const bankQueries: string[] = [];
+  await page.route('**/api/books/*-book?*', route => {
+    const bank = route.request().url().includes('/bank-book');
+    const id = bank ? 'bank' : 'cash';
+    if (bank) bankQueries.push(route.request().url());
+    return route.fulfill({
+      json: {
+        kind: id,
+        accounts: [{ id, name: `Test ${id}` }],
+        ledger: { id, name: `Test ${id}` },
+        opening: { balance: 100, balanceLabel: '100 Dr' },
+        closing: { balance: 100, balanceLabel: '100 Dr' },
+        lines: [],
+        totals: { debit: 0, credit: 0 },
+      },
+    });
+  });
+  await page.goto('/tests/e2e/fixtures/book-funds.html?fund');
+  await expect(page.getByRole('row').filter({ hasText: 'Opening balance' })).toContainText('100 Dr');
+  await expect(page.getByRole('row').filter({ hasText: 'Period total' })).toContainText('100 Dr');
+  await page.getByRole('button', { name: 'Switch to bank' }).click();
+  await expect(page.getByRole('heading', { name: 'Test bank' })).toBeVisible();
+  expect(bankQueries.length).toBeGreaterThan(0);
+  expect(bankQueries.every(url => !url.includes('ledgerId=cash'))).toBe(true);
+});
+
+test('books funds quick entry freezes posting and retries only refresh', async ({ page }) => {
+  let posts = 0;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/books/ledgers', route =>
+    route.fulfill({
+      json: [
+        { id: 'cash', name: 'Test cash', ledgerType: 'CS' },
+        { id: 'party', name: 'Test party', ledgerType: 'PR' },
+      ],
+    }),
+  );
+  await page.route('**/api/books/vouchers', async route => {
+    posts++;
+    expect(route.request().postDataJSON()).toMatchObject({
+      voucherType: 'receipt',
+      partyLedgerId: 'party',
+      contraLedgerId: 'cash',
+      amount: 125,
+    });
+    await held;
+    await route.fulfill({ json: { id: 'test-voucher' } });
+  });
+  await page.goto('/tests/e2e/fixtures/book-funds.html?quick');
+  await page.getByLabel('Received from').click();
+  await page.getByText('Test party', { exact: true }).click();
+  await page.getByLabel('Amount', { exact: true }).fill('125');
+  await page.getByRole('button', { name: 'Save & next' }).click();
+  await expect(page.getByLabel('Amount', { exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Quick cash entry' })).toBeVisible();
+  release();
+  await expect(page.getByRole('alert')).toContainText('Entry saved');
+  await page.getByRole('button', { name: 'Retry refresh' }).click();
+  await expect(page.getByLabel('Amount', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Amount', { exact: true })).toBeFocused();
+  await expect(page.getByLabel('Received from')).toContainText('Test party');
+  expect(posts).toBe(1);
+});
+
+test('books funds reconciliation preserves drafts and locks account during marks', async ({ page }) => {
+  let cleared = false;
+  let statement = 0;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  const response = () => ({
+    accounts: [
+      { id: 'bank', name: 'Test bank' },
+      { id: 'other', name: 'Other bank' },
+    ],
+    ledger: { id: 'bank', name: 'Test bank' },
+    asOf: '2026-04-01',
+    statementBalance: statement,
+    booksBalance: 100,
+    booksBalanceLabel: '100 Dr',
+    unclearedDeposits: cleared ? 0 : 100,
+    unclearedCheques: 0,
+    adjustedBalance: cleared ? 100 : 0,
+    difference: statement - (cleared ? 100 : 0),
+    balanced: statement === (cleared ? 100 : 0),
+    lines: [
+      {
+        entryId: 'entry',
+        voucherId: 'voucher',
+        date: '2026-04-01',
+        voucherNumber: 'BANK-1',
+        voucherType: 'receipt',
+        particulars: 'Test party',
+        debit: 100,
+        credit: 0,
+        balance: 100,
+        balanceLabel: '100 Dr',
+        cleared,
+      },
+    ],
+  });
+  await page.route('**/api/books/bank-reconciliation?*', route => route.fulfill({ json: response() }));
+  await page.route('**/api/books/bank-reconciliation/mark', async route => {
+    expect(route.request().postDataJSON()).toMatchObject({ ledgerId: 'bank', entryIds: ['entry'], reconciled: true });
+    await held;
+    cleared = true;
+    await route.fulfill({ json: { ok: true } });
+  });
+  await page.route('**/api/books/bank-reconciliation/statement', route => {
+    expect(route.request().method()).toBe('PUT');
+    expect(route.request().postDataJSON()).toMatchObject({ ledgerId: 'bank', statementBalance: -20 });
+    statement = -20;
+    return route.fulfill({ json: response() });
+  });
+  await page.goto('/tests/e2e/fixtures/book-funds.html');
+  await page.getByRole('spinbutton', { name: 'Statement balance', exact: true }).fill('999');
+  await page.getByRole('checkbox', { name: 'Mark cleared BANK-1, Test party' }).click();
+  await expect(page.getByRole('combobox', { name: 'Bank', exact: true })).toBeDisabled();
+  await expect(page.getByLabel('As of')).toBeDisabled();
+  release();
+  await expect(page.getByRole('checkbox', { name: 'Mark uncleared BANK-1, Test party' })).toBeChecked();
+  await expect(page.getByRole('spinbutton', { name: 'Statement balance', exact: true })).toHaveValue('999');
+  await page.getByRole('spinbutton', { name: 'Statement balance', exact: true }).fill('-20');
+  await page.getByRole('button', { name: 'Save statement balance' }).click();
+  await expect(page.getByText('-120.00 · not balanced')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Show', exact: true }).selectOption('uncleared');
+  await expect(page.getByText(/No uncleared entries up to/)).toBeVisible();
+});
