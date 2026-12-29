@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-Main includes the Books workspace redesign through PR #564 (`e6ea4d02`). The current branch is `codex/books-ledgers-statements`, based on that commit. It redesigns ledger/group directories and editors, delete confirmations, account statements and product stock statements. Do not resume older merged branches.
+Main includes Books ledgers and statements through PR #565 (`0bb7e494`). The current branch is `codex/books-daybook-reports`, based on that commit. It redesigns Books day book, trial balance, trading account, profit and loss, and balance sheet. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/books-ledgers-statements` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Books workspace merged through #564. Ledger/group directories, editors, confirmations and account/product statements now use platform report/dialog layouts. Next: Books day book and reports, then voucher forms/details, period-lock/financial-year controls, imports and remaining Books panels. Product verification and remaining operations also remain. Preserve accounting, authorization, tax and stock rules and API payloads. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/books-daybook-reports` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Books ledger work merged through #565. Day book and core financial reports now use the report design, including direct Accounts entry points. Next: Books voucher forms/details, period-lock/financial-year controls, imports and other Books panels (outstanding, funds, bank reconciliation, daily status, trade register, PDC and notes). Product verification and remaining operations also remain. Preserve accounting, authorization, tax and stock rules, API payloads and CSV endpoints. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -335,3 +335,14 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - Statements clear old data on reload and hide it after errors; retry and existing cancelled-request handling are preserved. No new exports or accounting/stock rules introduced.
 - Validation: TypeScript, scoped ESLint, Prettier and whitespace checks passed. Browser/build/native suites not repeated. No real ledger/group mutations, deletes, accounting entries or exports performed. Interactive search ordering, save/delete failure/retry, focus restoration, date changes, empty statements, native cards and source balance/quantity parity still require disposable-data verification.
 - Next: Books day book/reports, voucher forms/details, period-lock/financial-year controls, import and remaining Books panels, then product verification and other operations. Overall redesign and production verification remain incomplete.
+
+
+## Books day book and financial reports checkpoint
+
+- Baseline #565 (`0bb7e494`); branch `codex/books-daybook-reports`.
+- Day book and trial balance use ReportLedger tables on web/desktop and cards on native mobile. Day book retains all voucher-line fields, original date/amount formatting, debit/credit totals and voucher links; narration is no longer truncated. Trial balance preserves group labels, all six monetary columns, zero-display semantics and supplied totals. Empty trial balances still show totals separately.
+- Trading, P&L and balance sheet use ReportStatements and ReportOutcome. Existing source totals, signed/absolute display choices, gross/net labels, balance flags/difference and last-FY net comparison remain unchanged. Empty sections retain messages and totals. Date/FY/preset controls and balance-sheet as-of behavior remain.
+- BooksReportsPanel provides its own report layout context for direct Accounts entry points, including service-mobile. lockedKind drives the active report immediately while still hiding its internal switcher. No backend or financial arithmetic changes.
+- Failed reloads hide previous report data and provide retry. Existing cancellation guards remain. CSV endpoints, query parameters and filenames are unchanged; exports are disabled while loading/error/missing data or already exporting, with a duplicate-request guard and existing error feedback.
+- Validation: TypeScript, scoped ESLint, Prettier and whitespace checks passed. Browser/build/native suites not repeated. No actual report queries against financial data, downloads, entries or portal operations performed. Interactive platform layouts, date/locked-report switching, empty totals, source parity, last-FY comparison and CSV failure/retry remain to verify with disposable data.
+- Next: Books voucher forms/details, period locks/financial years, import and remaining operational Books panels. Product verification and other app operations remain; overall redesign and production verification are incomplete.
