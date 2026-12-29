@@ -1511,3 +1511,141 @@ test('verification layouts preserve staff totals and clear staff when searching 
   await page.getByLabel('Search or enter barcode').fill('another');
   await expect(detail.getByRole('heading', { name: 'Test staff — Payment history' })).toHaveCount(0);
 });
+
+test('rewards layouts protect pending redemption and recover a failed balance refresh without reposting', async ({
+  page,
+}) => {
+  let posts = 0;
+  let failBalance = false;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/redemption-settings', route => route.fulfill({ json: { minBalance: 100, minPoints: 50 } }));
+  await page.route('**/api/dashboard/rewards-summary', route => route.fulfill({ json: { vendors: [] } }));
+  await page.route('**/api/rewards/balance', route =>
+    failBalance
+      ? route.fulfill({ status: 500, json: { error: 'Synthetic balance failure' } })
+      : route.fulfill({ json: { balance: posts ? 150 : 200 } }),
+  );
+  await page.route('**/api/rewards', async route => {
+    if (route.request().method() === 'POST') {
+      posts += 1;
+      expect(route.request().postDataJSON()).toEqual({
+        userId: 'D1',
+        points: 50,
+        type: 'Redeemed',
+        description: 'Points redeemed',
+      });
+      await held;
+      failBalance = true;
+      await route.fulfill({ json: { id: 'redemption' } });
+    } else await route.fulfill({ json: [] });
+  });
+  await page.goto('/tests/e2e/fixtures/rewards.html');
+  await page.getByRole('button', { name: 'Redeem points', exact: true }).click();
+  await page.getByLabel('Points to redeem').fill('50');
+  await page.getByRole('button', { name: 'Redeem', exact: true }).click();
+  await expect(page.getByLabel('Points to redeem')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Redeem points' })).toBeVisible();
+  release();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Synthetic balance failure');
+  await expect(page.getByRole('button', { name: 'Redeem points', exact: true })).toBeDisabled();
+  failBalance = false;
+  await page.getByRole('button', { name: 'Retry loading' }).click();
+  await expect(page.getByRole('region', { name: 'Points balance' })).toContainText('150 pts');
+  expect(posts).toBe(1);
+});
+
+test('rewards layouts block redemption until settings load and enforce the configured balance minimum', async ({
+  page,
+}) => {
+  let settingsFail = true;
+  let posts = 0;
+  await page.route('**/api/redemption-settings', route =>
+    settingsFail
+      ? route.fulfill({ status: 500, json: { error: 'Synthetic settings failure' } })
+      : route.fulfill({ json: { minBalance: 300, minPoints: 50 } }),
+  );
+  await page.route('**/api/dashboard/rewards-summary', route => route.fulfill({ json: { vendors: [] } }));
+  await page.route('**/api/rewards/balance', route => route.fulfill({ json: { balance: 200 } }));
+  await page.route('**/api/rewards', route => {
+    if (route.request().method() === 'POST') posts++;
+    return route.fulfill({ json: [] });
+  });
+  await page.goto('/tests/e2e/fixtures/rewards.html');
+  await expect(page.getByRole('alert')).toContainText('Synthetic settings failure');
+  await expect(page.getByRole('button', { name: 'Redeem points', exact: true })).toBeDisabled();
+  settingsFail = false;
+  await page.getByRole('button', { name: 'Retry settings' }).click();
+  await page.getByRole('button', { name: 'Redeem points', exact: true }).click();
+  await page.getByLabel('Points to redeem').fill('50');
+  await page.getByRole('button', { name: 'Redeem', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Minimum balance of 300 pts');
+  expect(posts).toBe(0);
+});
+
+test('rewards layouts discard late filtered history', async ({ page }) => {
+  let release!: () => void;
+  let started!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  const requested = new Promise<void>(resolve => {
+    started = resolve;
+  });
+  await page.route('**/api/redemption-settings', route => route.fulfill({ json: { minBalance: 100, minPoints: 50 } }));
+  await page.route('**/api/dashboard/rewards-summary', route => route.fulfill({ json: { vendors: [] } }));
+  await page.route('**/api/rewards/balance', route => route.fulfill({ json: { balance: 200 } }));
+  await page.route('**/api/rewards', route => route.fulfill({ json: [] }));
+  await page.route('**/api/rewards?*', async route => {
+    const type = new URL(route.request().url()).searchParams.get('type');
+    if (type === 'Earned') {
+      started();
+      await held;
+    }
+    await route.fulfill({ json: [{ id: type, description: `${type} fixture`, date: '2026-04-01', points: 50, type }] });
+  });
+  await page.goto('/tests/e2e/fixtures/rewards.html');
+  await page.getByRole('button', { name: 'Earned', exact: true }).click();
+  await requested;
+  await page.getByRole('button', { name: 'Redeemed', exact: true }).click();
+  await expect(page.getByText('Redeemed fixture', { exact: true })).toBeVisible();
+  release();
+  await expect(page.getByText('Earned fixture', { exact: true })).toHaveCount(0);
+});
+
+test('rewards layouts mobile preserves vendor scoping and redemption payload', async ({ page }, testInfo) => {
+  await page.addInitScript(() => Object.assign(window, { Capacitor: { isNativePlatform: () => true } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  let posts = 0;
+  await page.route('**/api/redemption-settings', route => route.fulfill({ json: { minBalance: 100, minPoints: 50 } }));
+  await page.route('**/api/dashboard/vendor/vendor-1', route =>
+    route.fulfill({ json: { vendor: { name: 'Test vendor', totalSales: 2, totalRewardPoints: posts ? 150 : 200 } } }),
+  );
+  await page.route('**/api/rewards?*', route => {
+    expect(new URL(route.request().url()).searchParams.get('vendorId')).toBe('vendor-1');
+    return route.fulfill({
+      json: [{ id: 'r', description: 'Sale reward', date: '2026-04-01', points: 200, type: 'Earned' }],
+    });
+  });
+  await page.route('**/api/rewards', route => {
+    posts++;
+    expect(route.request().postDataJSON()).toMatchObject({ vendorId: 'vendor-1', points: 50, type: 'Redeemed' });
+    return route.fulfill({ json: { id: 'redeemed' } });
+  });
+  await page.goto('/tests/e2e/fixtures/rewards.html?vendor');
+  await expect(page.locator('.care-mobile')).toBeVisible();
+  await expect(page.getByText('Sale reward', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('rewards-mobile.png'), fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Redeem points', exact: true }).click();
+  await page.getByLabel('Points to redeem').fill('50');
+  await page.getByRole('button', { name: 'Redeem', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Points balance' })).toContainText('150 pts');
+  expect(posts).toBe(1);
+});

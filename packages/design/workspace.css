@@ -3079,3 +3079,63 @@ html.dark .web-invoice-ledger thead th {
     flex-basis: 100%;
   }
 }
+
+/* Customer care layouts share presentation slots, not platform composition. */
+.care-workspace,
+.care-records,
+.care-mobile-overview {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  color: var(--workspace-ink);
+}
+.care-heading h2 {
+  font-size: 1.5rem;
+  font-weight: 650;
+}
+.care-heading p,
+.care-balance > p {
+  color: var(--workspace-muted);
+}
+.care-web-overview {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.2fr);
+  gap: 24px;
+  align-items: start;
+}
+.care-balance {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+.care-balance > strong {
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.care-desktop-columns {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.care-desktop-columns > aside {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.care-mobile .business-actions button {
+  min-height: 44px;
+}
+.care-mobile .care-balance {
+  padding: 20px;
+}
+.care-mobile .business-actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 900px) {
+  .care-web-overview,
+  .care-desktop-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
