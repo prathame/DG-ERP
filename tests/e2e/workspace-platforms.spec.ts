@@ -1374,3 +1374,140 @@ test('books PDC import cancellation keeps confirmation open while saving', async
   await expect(page.getByText('No PDC vouchers in this filter')).toBeVisible();
   expect(posts).toBe(1);
 });
+
+test('verification layouts discard stale search results', async ({ page }) => {
+  let release!: () => void;
+  let received!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  const started = new Promise<void>(resolve => {
+    received = resolve;
+  });
+  await page.route('**/api/search?*', async route => {
+    const old = new URL(route.request().url()).searchParams.get('q') === 'old';
+    if (old) {
+      received();
+      await held;
+    }
+    await route.fulfill({
+      json: {
+        products: [{ id: 'p', name: old ? 'Old product' : 'New product', price: 10, stock: 1 }],
+        customers: [],
+        vendors: [],
+        barcodes: [],
+      },
+    });
+  });
+  await page.goto('/tests/e2e/fixtures/verification.html');
+  const query = page.getByLabel('Search or enter barcode');
+  await query.fill('old');
+  await started;
+  await query.fill('new');
+  await expect(page.getByText('New product', { exact: true })).toBeVisible();
+  release();
+  await expect(page.getByText('Old product', { exact: true })).toHaveCount(0);
+});
+
+test('verification layouts separate request failure from not found and support Enter retry', async ({ page }) => {
+  let attempts = 0;
+  await page.route('**/api/search?*', route =>
+    route.fulfill({ json: { products: [], customers: [], vendors: [], barcodes: [] } }),
+  );
+  await page.route('**/api/products/verify/TEST-1', route => {
+    attempts += 1;
+    return attempts === 1
+      ? route.fulfill({ status: 500, json: { error: 'Synthetic verification failure' } })
+      : route.fulfill({ json: { found: false } });
+  });
+  await page.goto('/tests/e2e/fixtures/verification.html');
+  await page.getByLabel('Search or enter barcode').fill('TEST-1');
+  await page.getByLabel('Search or enter barcode').press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Synthetic verification failure');
+  await expect(page.getByRole('heading', { name: 'Product not found' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Product not found' })).toBeVisible();
+  expect(attempts).toBe(2);
+});
+
+test('verification layouts invalidate a late verification when query changes', async ({ page }) => {
+  let release!: () => void;
+  let received!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  const started = new Promise<void>(resolve => {
+    received = resolve;
+  });
+  await page.route('**/api/search?*', route =>
+    route.fulfill({ json: { products: [], customers: [], vendors: [], barcodes: [] } }),
+  );
+  await page.route('**/api/products/verify/OLD', async route => {
+    received();
+    await held;
+    await route.fulfill({ json: { found: false } });
+  });
+  await page.goto('/tests/e2e/fixtures/verification.html');
+  const query = page.getByLabel('Search or enter barcode');
+  await query.fill('OLD');
+  await query.press('Enter');
+  await started;
+  await query.fill('NEW');
+  release();
+  await expect(page.getByText('No search matches. Enter a full barcode to verify it.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Product not found' })).toHaveCount(0);
+  await expect(query).toHaveValue('NEW');
+});
+
+test('verification layouts mobile drill-down retains feature gates, zero values and scan action', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/tests/e2e/fixtures/verification.html?mobile');
+  await expect(page.getByRole('heading', { name: 'Fixture product' })).toBeVisible();
+  await expect(page.getByText('0%', { exact: true })).toBeVisible();
+  await expect(page.getByText('Sale price: ₹0', { exact: true })).toBeVisible();
+  await expect(page.getByText('Hidden customer')).toHaveCount(0);
+  await expect(page.getByText('Hidden phone')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Warranty', exact: true })).toBeVisible();
+  await expect(page.getByText('Fixture replacement', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Scan another barcode' }).click();
+  await expect(page.getByLabel('Last action')).toHaveText('scan');
+  await page.getByRole('button', { name: 'Back to search', exact: true }).click();
+  await expect(page.getByLabel('Search or enter barcode')).toHaveValue('TEST-1');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('verification layouts preserve staff totals and clear staff when searching again', async ({ page }, testInfo) => {
+  await page.route('**/api/search?*', route =>
+    route.fulfill({
+      json: {
+        products: [],
+        customers: [],
+        vendors: [],
+        barcodes: [],
+        staff: [{ name: 'Test staff', totalPaid: 120, payments: 4, lastPayment: '2026-04-01' }],
+      },
+    }),
+  );
+  await page.route('**/api/payroll?*', route => {
+    expect(new URL(route.request().url()).searchParams.get('staffName')).toBe('Test staff');
+    return route.fulfill({
+      json: [
+        { id: 'salary', amount: 100, paymentDate: '2026-04-01', paymentType: 'salary', paymentMethod: 'Cash' },
+        { id: 'bonus', amount: 20, paymentDate: '2026-04-01', paymentType: 'bonus', paymentMethod: 'Cash' },
+        { id: 'advance', amount: 50, paymentDate: '2026-04-01', paymentType: 'advance', paymentMethod: 'Cash' },
+        { id: 'repay', amount: 10, paymentDate: '2026-04-01', paymentType: 'advance_repay', paymentMethod: 'Cash' },
+      ],
+    });
+  });
+  await page.goto('/tests/e2e/fixtures/verification.html');
+  await page.getByLabel('Search or enter barcode').fill('Test staff');
+  await page.getByRole('button', { name: 'Test staff', exact: true }).click();
+  const detail = page.getByRole('region', { name: 'Selected record', exact: true });
+  await expect(detail.getByRole('heading', { name: 'Test staff — Payment history' })).toBeVisible();
+  await expect(detail.locator('.report-metrics')).toContainText('Total paid₹120');
+  await expect(detail.locator('.report-metrics')).toContainText('Advance due₹40');
+  await page.screenshot({ path: testInfo.outputPath('verification-web.png'), fullPage: true });
+  await page.getByLabel('Search or enter barcode').fill('another');
+  await expect(detail.getByRole('heading', { name: 'Test staff — Payment history' })).toHaveCount(0);
+});

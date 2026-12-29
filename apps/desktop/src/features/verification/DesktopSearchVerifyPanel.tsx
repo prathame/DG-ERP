@@ -1,6 +1,6 @@
 /**
  * Desktop-only glass Search & Verify (product barcode + party ledger).
- * Cap / service-phone UX stays in ProductVerificationView.
+ * Web and phone have app-owned presentation panels; the controller stays shared.
  */
 import React from 'react';
 import {
@@ -27,102 +27,11 @@ import {
 } from 'lucide-react';
 import { cn, formatDate } from '../../../../../src/lib/utils';
 
-export type DesktopVerificationResult = {
-  found: boolean;
-  barcode: string;
-  currentStatus: string;
-  features: {
-    warranty: boolean;
-    replacement: boolean;
-    rewards: boolean;
-    vendorPortal: boolean;
-    barcodeSystem: boolean;
-  };
-  product: {
-    name: string;
-    price: number;
-    description?: string;
-    hsnCode?: string;
-    gstRate?: number;
-    warrantyMonths?: number;
-    warrantyApplicable?: boolean;
-  };
-  timeline: { addedToInventory?: string; distributed?: string; sold?: string };
-  distribution?: {
-    date: string;
-    status: string;
-    discountPercent?: number;
-    netPrice?: number;
-    gstApplied?: boolean;
-    billedPrice?: number;
-    vendorName?: string;
-    vendorPhone?: string;
-    contactPerson?: string;
-  };
-  sale?: {
-    date: string;
-    salePrice?: number;
-    soldByVendor?: string;
-    customerName?: string;
-    customerPhone?: string;
-    customerEmail?: string;
-    rewardPointsEarned?: number;
-  };
-  warranty?: { status: string; activationDate: string; expiryDate: string };
-  replacements?: { oldBarcode: string; newBarcode: string; reason?: string; status: string; date: string }[];
-};
-
-export type DesktopSearchResults = {
-  products: { id: string; name: string; price: number; stock: number }[];
-  customers: { id: string; name: string; phone: string; email: string }[];
-  vendors: { id: string; name: string; contact: string; phone: string }[];
-  barcodes: { barcode: string; productName: string; productId: string; status: string }[];
-  challans?: { batchId: string; vendorName: string; date: string; units: number }[];
-  staff?: { name: string; totalPaid: number; payments: number; lastPayment: string }[];
-};
-
-export type DesktopPartyDetail = {
-  vendor?: { name: string; phone?: string; email?: string; address?: string };
-  totalDistributedValue: number;
-  totalPaid: number;
-  balance: number;
-  payments?: { id: string; amount: number; paymentDate: string; paymentMethod: string }[];
-  distributions?: { date: string; productName: string; quantity: number; total: number }[];
-};
-
-export type DesktopStaffDetail = {
-  name: string;
-  payments: {
-    id: string;
-    amount: number;
-    paymentDate: string;
-    paymentType: string;
-    paymentMethod: string;
-    notes?: string;
-  }[];
-};
-
-type Props = {
-  partyPlural: string;
-  partySingular: string;
-  distributionLabel: string;
-  query: string;
-  onQueryChange: (v: string) => void;
-  loading: boolean;
-  showScan: boolean;
-  onScan: () => void;
-  searchResults: DesktopSearchResults | null;
-  result: DesktopVerificationResult | null;
-  notFound: boolean;
-  partyDetail: DesktopPartyDetail | null;
-  staffDetail: DesktopStaffDetail | null;
-  onVerifyBarcode: (code: string) => void;
-  onSelectVendor: (id: string) => void;
-  onSelectStaff: (name: string) => void;
-  onClearParty: () => void;
-  onClearStaff: () => void;
-  onPrintParty: () => void;
-};
+import type { VerificationPanelProps as Props } from '../../../../../packages/design/verification';
+export type {
+  VerificationResult as DesktopVerificationResult,
+  VerificationPartyDetail as DesktopPartyDetail,
+} from '../../../../../packages/design/verification';
 
 const statusConfig: Record<string, { color: string; bg: string; icon: typeof CheckCircle2 }> = {
   InStock: { color: 'text-blue-600', bg: 'bg-blue-50', icon: Package },
@@ -213,6 +122,13 @@ export function DesktopSearchVerifyPanel({
             />
             <input
               type="text"
+              aria-label="Search or enter barcode"
+              onKeyDown={event => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  onVerifyBarcode(query);
+                }
+              }}
               value={query}
               onChange={e => onQueryChange(e.target.value)}
               placeholder="Type to search..."
