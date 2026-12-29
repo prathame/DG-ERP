@@ -195,7 +195,7 @@ export function BooksView({
           onBack={() => setSelectedProduct(null)}
           onOpenVoucher={setVoucherDetailId}
         />
-      ) : loading ? (
+      ) : loading && panel !== 'vouchers' ? (
         <div className="flex justify-center py-16">
           <LoadingSpinner />
         </div>
@@ -347,43 +347,50 @@ export function BooksView({
               New voucher
             </button>
           </div>
-          <ReportLedger
-            title="Vouchers"
-            summary={`${vouchers.length} vouchers`}
-            empty="No vouchers yet — use the desk above or New voucher."
-            columns={[
-              { key: 'number', label: 'Voucher' },
-              { key: 'date', label: 'Date' },
-              { key: 'type', label: 'Type' },
-              { key: 'party', label: 'Party' },
-              { key: 'narration', label: 'Narration' },
-              { key: 'amount', label: 'Amount', numeric: true },
-            ]}
-            rows={vouchers.map(voucher => ({
-              id: voucher.id,
-              cells: {
-                number: (
-                  <div className="business-actions">
-                    <button
-                      type="button"
-                      onClick={() => setVoucherDetailId(voucher.id)}
-                      aria-label={`Open voucher ${voucher.voucherNumber || voucher.voucherType} for ${voucher.partyName || voucher.contraName || 'party'}`}
-                    >
-                      {voucher.voucherNumber || 'View voucher'}
-                    </button>
-                  </div>
-                ),
-                date:
-                  typeof voucher.voucherDate === 'string'
-                    ? voucher.voucherDate.slice(0, 10)
-                    : String(voucher.voucherDate),
-                type: voucher.voucherType.toUpperCase(),
-                party: voucher.partyName || voucher.contraName || '—',
-                narration: voucher.narration || '—',
-                amount: money(voucher.amount),
-              },
-            }))}
-          />
+          {loading ? (
+            <div className="business-empty" role="status">
+              <LoadingSpinner />
+              <span>Loading vouchers…</span>
+            </div>
+          ) : (
+            <ReportLedger
+              title="Vouchers"
+              summary={`${vouchers.length} vouchers`}
+              empty="No vouchers yet — use the desk above or New voucher."
+              columns={[
+                { key: 'number', label: 'Voucher' },
+                { key: 'date', label: 'Date' },
+                { key: 'type', label: 'Type' },
+                { key: 'party', label: 'Party' },
+                { key: 'narration', label: 'Narration' },
+                { key: 'amount', label: 'Amount', numeric: true },
+              ]}
+              rows={vouchers.map(voucher => ({
+                id: voucher.id,
+                cells: {
+                  number: (
+                    <div className="business-actions">
+                      <button
+                        type="button"
+                        onClick={() => setVoucherDetailId(voucher.id)}
+                        aria-label={`Open voucher ${voucher.voucherNumber || voucher.voucherType} for ${voucher.partyName || voucher.contraName || 'party'}`}
+                      >
+                        {voucher.voucherNumber || 'View voucher'}
+                      </button>
+                    </div>
+                  ),
+                  date:
+                    typeof voucher.voucherDate === 'string'
+                      ? voucher.voucherDate.slice(0, 10)
+                      : String(voucher.voucherDate),
+                  type: voucher.voucherType.toUpperCase(),
+                  party: voucher.partyName || voucher.contraName || '—',
+                  narration: voucher.narration || '—',
+                  amount: money(voucher.amount),
+                },
+              }))}
+            />
+          )}
           {showCreateVoucher && (
             <CreateVoucherModal
               onClose={() => setShowCreateVoucher(false)}
