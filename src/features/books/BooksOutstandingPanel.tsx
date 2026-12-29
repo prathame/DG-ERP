@@ -1,7 +1,10 @@
+import { BooksReportSurface } from './BooksReportSurface';
+import { ReportLedger, ReportMetrics } from '../../../packages/design/reports';
+import { RecordEditorDialog } from '../masters/components/RecordEditorDialog';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, IndianRupee } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { api } from '../../api';
-import { AppModal, LoadingSpinner, useToast } from '../../components/ui';
+import { LoadingSpinner, useToast } from '../../components/ui';
 import {
   billsForParty,
   daysPastDue,
@@ -46,9 +49,14 @@ export function BooksOutstandingPanel() {
   const [payMethod, setPayMethod] = useState('Cash');
   const [payRef, setPayRef] = useState('');
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const requestVersion = React.useRef(0);
+  const paymentPending = React.useRef(false);
 
   const load = useCallback(async (opts?: { soft?: boolean }) => {
+    const version = ++requestVersion.current;
     if (!opts?.soft) setLoading(true);
+    setRefreshing(true);
     setError(null);
     try {
       const [summary, openBills] = await Promise.all([api.invoiceFinance.summary(), api.invoiceFinance.openBills()]);
@@ -71,6 +79,7 @@ export function BooksOutstandingPanel() {
         grandTotal: Number(r.grandTotal) || 0,
         paid: Number(r.paid) || 0,
       }));
+      if (version !== requestVersion.current) return;
       setParties(nextParties);
       setBills(nextBills);
       setSelectedParty(prev => {
@@ -78,14 +87,20 @@ export function BooksOutstandingPanel() {
         return nextParties.find(p => p.partyKey === prev.partyKey) || null;
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load outstanding');
+      if (version === requestVersion.current) setError(e instanceof Error ? e.message : 'Failed to load outstanding');
     } finally {
-      if (!opts?.soft) setLoading(false);
+      if (version === requestVersion.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     void load();
+    return () => {
+      requestVersion.current += 1;
+    };
   }, [load]);
 
   const openParties = useMemo(() => partiesWithOpenDues(parties), [parties]);
@@ -110,6 +125,7 @@ export function BooksOutstandingPanel() {
   const totalNet = useMemo(() => openParties.reduce((s, p) => s + (Number(p.balance) || 0), 0), [openParties]);
 
   function openPay(target: PayTarget) {
+    if (saving || refreshing || error || paymentPending.current) return;
     setPayTarget(target);
     setPayAmount(String(target.balance));
     setPayDate(todayIso());
@@ -118,7 +134,7 @@ export function BooksOutstandingPanel() {
   }
 
   async function handlePay() {
-    if (!payTarget) return;
+    if (!payTarget || paymentPending.current || refreshing || error) return;
     const amount = Number(payAmount);
     if (!(amount > 0)) {
       toast('Enter an amount greater than zero', 'error');
@@ -128,6 +144,7 @@ export function BooksOutstandingPanel() {
       toast(`Amount exceeds due (₹${money(payTarget.balance)})`, 'error');
       return;
     }
+    paymentPending.current = true;
     setSaving(true);
     try {
       await api.invoiceFinance.recordPayment({
@@ -149,356 +166,238 @@ export function BooksOutstandingPanel() {
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Payment failed', 'error');
     } finally {
+      paymentPending.current = false;
       setSaving(false);
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex justify-center py-16">
-        <LoadingSpinner />
-      </div>
-    );
-  }
-
-  if (selectedParty) {
-    return (
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setSelectedParty(null)}
-            className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-900"
-          >
-            <ArrowLeft size={16} /> Parties
-          </button>
-          <button
-            type="button"
-            disabled={selectedParty.balance <= 0}
-            onClick={() =>
-              openPay({
-                mode: 'collective',
-                partyKey: selectedParty.partyKey,
-                label: selectedParty.clientName,
-                balance: selectedParty.balance,
-              })
-            }
-            className="inline-flex items-center gap-1 rounded-lg bg-orange-500 px-3 py-1.5 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-50"
-          >
-            <IndianRupee size={14} /> Collect (FIFO)
-          </button>
-        </div>
-        <div>
-          <h3 className="text-lg font-semibold text-slate-900">{selectedParty.clientName}</h3>
-          <p className="text-sm text-slate-500">
-            Bill due ₹{money(selectedParty.billDue)}
-            {(selectedParty.advanceBalance || 0) > 0.005
-              ? ` · Advance ₹${money(selectedParty.advanceBalance || 0)}`
-              : ''}
-            {' · Net ₹'}
-            {money(selectedParty.balance)}
-            {' · '}
-            {partyBills.length} open bill{partyBills.length === 1 ? '' : 's'}
-          </p>
-        </div>
-        {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
-        {!partyBills.length ? (
-          <p className="text-sm text-slate-500">No open bills for this party.</p>
-        ) : (
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">Bill</th>
-                  <th className="px-3 py-2">Date</th>
-                  <th className="px-3 py-2">Due</th>
-                  <th className="px-3 py-2 text-right">Total</th>
-                  <th className="px-3 py-2 text-right">Paid</th>
-                  <th className="px-3 py-2 text-right">Balance</th>
-                  <th className="px-3 py-2" />
-                </tr>
-              </thead>
-              <tbody>
-                {partyBills.map(b => (
-                  <tr key={b.invoiceId} className="border-t border-slate-100">
-                    <td className="px-3 py-2 font-medium">{b.invoiceNumber}</td>
-                    <td className="px-3 py-2 text-slate-600">{b.invoiceDate}</td>
-                    <td className="px-3 py-2 text-slate-600">{b.dueDate || '—'}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{money(b.grandTotal)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{money(b.paid)}</td>
-                    <td className="px-3 py-2 text-right font-medium tabular-nums text-orange-800">
-                      {money(b.balance)}
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openPay({
-                            mode: 'invoice',
-                            invoiceId: b.invoiceId,
-                            label: b.invoiceNumber,
-                            balance: b.balance,
-                          })
-                        }
-                        className="rounded-md px-2 py-1 text-xs font-semibold text-orange-700 hover:bg-orange-50"
-                      >
-                        Collect
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {payModal()}
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900">Outstanding</h3>
-          <p className="text-xs text-slate-500">
-            Bill-wise dues from open invoices. Net balance subtracts unallocated advances (vendor receipts not yet
-            applied to a bill).
-          </p>
-        </div>
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-sm">
-          {(
-            [
-              { id: 'parties' as const, label: 'Parties' },
-              { id: 'bills' as const, label: 'Bills' },
-            ] as const
-          ).map(t => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setView(t.id)}
-              className={`rounded-md px-2.5 py-1.5 ${
-                view === t.id ? 'bg-slate-800 font-medium text-white' : 'text-slate-600'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <input
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder={view === 'parties' ? 'Search parties…' : 'Search bills / parties…'}
-          className="w-full max-w-md rounded-lg border border-slate-200 px-3 py-2 text-sm"
-        />
-        <div className="text-sm text-slate-600">
-          <span className="font-semibold text-slate-900">{openParties.length}</span> parties · bill due{' '}
-          <span className="font-semibold tabular-nums text-orange-800">₹{money(totalBillDue)}</span>
-          {totalAdvance > 0.005 ? (
-            <>
-              {' '}
-              · advances <span className="font-semibold tabular-nums text-slate-700">₹{money(totalAdvance)}</span>
-            </>
-          ) : null}{' '}
-          · net <span className="font-semibold tabular-nums text-orange-800">₹{money(totalNet)}</span>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {(
-          [
-            { label: '0–30d', value: aging.d0_30 },
-            { label: '31–60d', value: aging.d31_60 },
-            { label: '61–90d', value: aging.d61_90 },
-            { label: '90d+', value: aging.d90plus },
-          ] as const
-        ).map(b => (
-          <div key={b.label} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{b.label}</div>
-            <div className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">₹{money(b.value)}</div>
-          </div>
-        ))}
-      </div>
-
-      {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
-
-      {view === 'parties' ? (
-        !filteredParties.length ? (
-          <p className="text-sm text-slate-500">No party outstanding.</p>
-        ) : (
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">Party</th>
-                  <th className="px-3 py-2 text-right">Bills</th>
-                  <th className="px-3 py-2 text-right">Bill due</th>
-                  <th className="px-3 py-2 text-right">Advance</th>
-                  <th className="px-3 py-2 text-right">Net</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredParties.map(p => (
-                  <tr
-                    key={p.partyKey}
-                    className="cursor-pointer border-t border-slate-100 hover:bg-orange-50/50"
-                    onClick={() => setSelectedParty(p)}
-                  >
-                    <td className="px-3 py-2 font-medium">{p.clientName}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{p.invoiceCount}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-slate-700">{money(p.billDue)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-slate-500">
-                      {(p.advanceBalance || 0) > 0.005 ? money(p.advanceBalance || 0) : '—'}
-                    </td>
-                    <td className="px-3 py-2 text-right font-semibold tabular-nums text-orange-800">
-                      {money(p.balance)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )
-      ) : !filteredBills.length ? (
-        <p className="text-sm text-slate-500">No open bills.</p>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-3 py-2">Party</th>
-                <th className="px-3 py-2">Bill</th>
-                <th className="px-3 py-2">Date</th>
-                <th className="px-3 py-2">Due</th>
-                <th className="px-3 py-2">Age</th>
-                <th className="px-3 py-2 text-right">Balance</th>
-                <th className="px-3 py-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {filteredBills.map(b => {
-                const days = daysPastDue(b.invoiceDate, new Date(), b.dueDate);
-                return (
-                  <tr key={b.invoiceId} className="border-t border-slate-100">
-                    <td className="px-3 py-2">{b.clientName}</td>
-                    <td className="px-3 py-2 font-medium">{b.invoiceNumber}</td>
-                    <td className="px-3 py-2 text-slate-600">{b.invoiceDate}</td>
-                    <td className="px-3 py-2 text-slate-600">{b.dueDate || '—'}</td>
-                    <td className="px-3 py-2 text-slate-600">{outstandingAgeBucket(days)}</td>
-                    <td className="px-3 py-2 text-right font-semibold tabular-nums text-orange-800">
-                      {money(b.balance)}
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openPay({
-                            mode: 'invoice',
-                            invoiceId: b.invoiceId,
-                            label: b.invoiceNumber,
-                            balance: b.balance,
-                          })
-                        }
-                        className="rounded-md px-2 py-1 text-xs font-semibold text-orange-700 hover:bg-orange-50"
-                      >
-                        Collect
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {payModal()}
-    </div>
-  );
-
-  function payModal() {
-    if (!payTarget) return null;
-    return (
-      <AppModal
-        onClose={() => {
-          if (!saving) setPayTarget(null);
-        }}
-        title={`Collect — ${payTarget.label}`}
-        size="sm"
-        footer={
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => setPayTarget(null)}
-              className="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handlePay()}
-              className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-50"
-            >
-              {saving ? 'Saving…' : 'Save payment'}
-            </button>
-          </div>
+  const busy = saving || refreshing || !!error;
+  const collectBill = (bill: OutstandingBillRow) => (
+    <div className="business-actions">
+      <button
+        type="button"
+        disabled={busy}
+        aria-label={`Collect payment for ${bill.invoiceNumber}`}
+        onClick={() =>
+          openPay({ mode: 'invoice', invoiceId: bill.invoiceId, label: bill.invoiceNumber, balance: bill.balance })
         }
       >
-        <div className="space-y-3 text-sm">
-          <p className="text-slate-500">
-            Due ₹{money(payTarget.balance)}
-            {payTarget.mode === 'collective' ? ' · applied FIFO across open bills' : ' · this bill only'}
-          </p>
-          <label className="block">
-            <span className="mb-1 block text-slate-600">Amount</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={payAmount}
-              onChange={e => setPayAmount(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 tabular-nums"
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-slate-600">Date</span>
-            <input
-              type="date"
-              value={payDate}
-              onChange={e => setPayDate(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2"
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-slate-600">Method</span>
-            <select
-              value={payMethod}
-              onChange={e => setPayMethod(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2"
-            >
-              {['Cash', 'Bank Transfer', 'UPI', 'Cheque'].map(m => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-slate-600">Reference</span>
-            <input
-              value={payRef}
-              onChange={e => setPayRef(e.target.value)}
-              placeholder="Optional cheque / UTR"
-              className="w-full rounded-lg border border-slate-200 px-3 py-2"
-            />
-          </label>
+        Collect
+      </button>
+    </div>
+  );
+  const billRows = selectedParty ? partyBills : filteredBills;
+
+  return (
+    <BooksReportSurface>
+      <header className="business-sheet accounts-register-controls">
+        {selectedParty ? (
+          <>
+            <div className="business-actions">
+              <button type="button" onClick={() => setSelectedParty(null)}>
+                <ArrowLeft size={16} aria-hidden="true" />
+                Parties
+              </button>
+              <button
+                type="button"
+                disabled={busy || selectedParty.balance <= 0}
+                onClick={() =>
+                  openPay({
+                    mode: 'collective',
+                    partyKey: selectedParty.partyKey,
+                    label: selectedParty.clientName,
+                    balance: selectedParty.balance,
+                  })
+                }
+              >
+                Collect (FIFO)
+              </button>
+            </div>
+            <h3>{selectedParty.clientName}</h3>
+          </>
+        ) : (
+          <>
+            <h3>Outstanding</h3>
+            <p className="record-field-hint">
+              Bill-wise dues from open invoices. Net balance subtracts unallocated advances (vendor receipts not yet
+              applied to a bill).
+            </p>
+            <div className="business-actions">
+              <button type="button" aria-pressed={view === 'parties'} onClick={() => setView('parties')}>
+                Parties
+              </button>
+              <button type="button" aria-pressed={view === 'bills'} onClick={() => setView('bills')}>
+                Bills
+              </button>
+            </div>
+            <label className="business-field">
+              <span>{view === 'parties' ? 'Search parties' : 'Search bills / parties'}</span>
+              <input type="search" value={search} onChange={event => setSearch(event.target.value)} />
+            </label>
+          </>
+        )}
+      </header>
+      {error && (
+        <div className="business-sheet accounts-register-controls" role="alert">
+          <p className="record-field-error">{error}</p>
+          <div className="business-actions">
+            <button type="button" disabled={refreshing} onClick={() => void load()}>
+              Retry loading
+            </button>
+          </div>
         </div>
-      </AppModal>
-    );
-  }
+      )}
+      {loading ? (
+        <div className="business-empty" role="status">
+          <LoadingSpinner />
+          <span>Loading outstanding…</span>
+        </div>
+      ) : (
+        !error && (
+          <>
+            {refreshing && (
+              <p className="record-field-hint" role="status">
+                Refreshing balances…
+              </p>
+            )}
+            {selectedParty ? (
+              <ReportMetrics
+                items={[
+                  { label: 'Bill due', value: `₹${money(selectedParty.billDue)}` },
+                  { label: 'Advance', value: `₹${money(selectedParty.advanceBalance || 0)}` },
+                  { label: 'Net', value: `₹${money(selectedParty.balance)}` },
+                  { label: 'Open bills', value: partyBills.length },
+                ]}
+              />
+            ) : (
+              <>
+                <ReportMetrics
+                  items={[
+                    { label: 'Parties', value: openParties.length },
+                    { label: 'Bill due', value: `₹${money(totalBillDue)}` },
+                    { label: 'Advances', value: `₹${money(totalAdvance)}` },
+                    { label: 'Net', value: `₹${money(totalNet)}` },
+                  ]}
+                />
+                <section aria-label="Outstanding age">
+                  <ReportMetrics
+                    items={[
+                      { label: '0–30d', value: `₹${money(aging.d0_30)}` },
+                      { label: '31–60d', value: `₹${money(aging.d31_60)}` },
+                      { label: '61–90d', value: `₹${money(aging.d61_90)}` },
+                      { label: '90d+', value: `₹${money(aging.d90plus)}` },
+                    ]}
+                  />
+                </section>
+              </>
+            )}
+            {!selectedParty && view === 'parties' ? (
+              <ReportLedger
+                title="Party outstanding"
+                empty={search ? 'No parties match your search.' : 'No party outstanding.'}
+                columns={[
+                  { key: 'party', label: 'Party' },
+                  { key: 'bills', label: 'Bills', numeric: true },
+                  { key: 'due', label: 'Bill due', numeric: true },
+                  { key: 'advance', label: 'Advance', numeric: true },
+                  { key: 'net', label: 'Net', numeric: true },
+                ]}
+                rows={filteredParties.map(party => ({
+                  id: party.partyKey,
+                  cells: {
+                    party: (
+                      <div className="business-actions">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedParty(party)}
+                          aria-label={`Open bills for ${party.clientName}`}
+                        >
+                          {party.clientName}
+                        </button>
+                      </div>
+                    ),
+                    bills: party.invoiceCount,
+                    due: money(party.billDue),
+                    advance: (party.advanceBalance || 0) > 0.005 ? money(party.advanceBalance || 0) : '—',
+                    net: money(party.balance),
+                  },
+                }))}
+              />
+            ) : (
+              <ReportLedger
+                title={selectedParty ? 'Party open bills' : 'Open bills'}
+                empty={
+                  selectedParty
+                    ? 'No open bills for this party.'
+                    : search
+                      ? 'No bills match your search.'
+                      : 'No open bills.'
+                }
+                columns={[
+                  { key: 'bill', label: 'Bill' },
+                  ...(!selectedParty ? [{ key: 'party', label: 'Party' }] : []),
+                  { key: 'date', label: 'Date' },
+                  { key: 'due', label: 'Due date' },
+                  ...(selectedParty
+                    ? [
+                        { key: 'total', label: 'Total', numeric: true },
+                        { key: 'paid', label: 'Paid', numeric: true },
+                      ]
+                    : [{ key: 'age', label: 'Age' }]),
+                  { key: 'balance', label: 'Balance', numeric: true },
+                  { key: 'actions', label: 'Actions' },
+                ]}
+                rows={billRows.map(bill => ({
+                  id: bill.invoiceId,
+                  cells: {
+                    bill: bill.invoiceNumber,
+                    party: bill.clientName,
+                    date: bill.invoiceDate,
+                    due: bill.dueDate || '—',
+                    total: money(bill.grandTotal),
+                    paid: money(bill.paid),
+                    age: outstandingAgeBucket(daysPastDue(bill.invoiceDate, new Date(), bill.dueDate)),
+                    balance: money(bill.balance),
+                    actions: collectBill(bill),
+                  },
+                }))}
+              />
+            )}
+          </>
+        )
+      )}
+      {payTarget && (
+        <RecordEditorDialog
+          title={`Collect — ${payTarget.label}`}
+          subtitle={`Due ₹${money(payTarget.balance)}${payTarget.mode === 'collective' ? ' · applied FIFO across open bills' : ' · this bill only'}`}
+          values={{ amount: payAmount, date: payDate, method: payMethod, reference: payRef }}
+          saving={saving}
+          submitLabel="Save payment"
+          fields={[
+            { key: 'amount', label: 'Amount', type: 'number', min: 0, step: 'any' },
+            { key: 'date', label: 'Date', type: 'date' },
+            {
+              key: 'method',
+              label: 'Method',
+              options: ['Cash', 'Bank Transfer', 'UPI', 'Cheque'].map(method => ({ value: method, label: method })),
+            },
+            { key: 'reference', label: 'Reference' },
+          ]}
+          onChange={(key, value) => {
+            if (key === 'amount') setPayAmount(value);
+            else if (key === 'date') setPayDate(value);
+            else if (key === 'method') setPayMethod(value);
+            else setPayRef(value);
+          }}
+          onClose={() => {
+            if (!paymentPending.current) setPayTarget(null);
+          }}
+          onSubmit={event => {
+            event.preventDefault();
+            void handlePay();
+          }}
+        />
+      )}
+    </BooksReportSurface>
+  );
 }
