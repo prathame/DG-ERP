@@ -205,7 +205,7 @@ export function BooksView({
             lockDate={summary?.lockDate}
             onChanged={d => setSummary(prev => (prev ? { ...prev, lockDate: d } : prev))}
           />
-          <BooksFinancialYearsPanel />
+          <BooksFinancialYearsPanel onChanged={loadSummary} />
           <ReportMetrics
             items={[
               { label: 'Ledgers', value: summary?.ledgers ?? 0 },

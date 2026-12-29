@@ -795,3 +795,106 @@ test('books voucher workspace keeps the desk mounted during refresh', async ({ p
   await expect(page.getByLabel('Amount', { exact: true })).toHaveValue('');
   await expect(page.getByRole('status').filter({ hasText: 'Contra ₹125' })).toBeVisible();
 });
+
+const testFinancialYear = {
+  id: 'test-year',
+  code: 'YR25',
+  label: 'FY 2025-26',
+  startDate: '2025-04-01',
+  endDate: '2026-03-31',
+  isActive: true,
+  createdAt: '',
+};
+
+test('books year controls recover from close refresh failure without closing twice', async ({ page }) => {
+  let closes = 0;
+  let releaseClose!: () => void;
+  const held = new Promise<void>(resolve => {
+    releaseClose = resolve;
+  });
+  await page.route('**/api/books/financial-years', route =>
+    route.fulfill({ json: [{ ...testFinancialYear, isActive: closes === 0 }] }),
+  );
+  await page.route('**/api/books/financial-years/test-year/close', async route => {
+    expect(route.request().method()).toBe('POST');
+    closes++;
+    await held;
+    await route.fulfill({ json: { closed: true, netProfit: 50, ledgersUpdated: 2 } });
+  });
+  await page.goto('/tests/e2e/fixtures/book-years.html?failrefresh');
+  await page.getByRole('button', { name: 'Close year FY 2025-26' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Close FY 2025-26' });
+  await expect(dialog).toContainText('This cannot be undone');
+  await dialog.getByRole('button', { name: 'Close financial year' }).click();
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  releaseClose();
+  await expect(page.getByRole('alert')).toContainText('The change was saved');
+  await expect(page.getByRole('button', { name: 'Add financial year' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Retry refresh' }).click();
+  await expect(page.getByText('Currently locked through 2026-03-31')).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Closed', exact: true })).toBeVisible();
+  expect(closes).toBe(1);
+});
+
+test('books year controls preserve read-only access with mobile year cards', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/books/financial-years', route => route.fulfill({ json: [testFinancialYear] }));
+  await page.goto('/tests/e2e/fixtures/book-years.html?readonly&mobile');
+  await expect(page.getByText('FY 2025-26', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Books closed through 2025-03-31' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Add financial year|Close year|Save lock|Unlock/ })).toHaveCount(0);
+  await expect(page.locator('.report-ledger-cards')).toBeVisible();
+});
+
+test('books year controls lock date stays fixed while saving and unlock sends null', async ({ page }) => {
+  let releaseSave!: () => void;
+  const held = new Promise<void>(resolve => {
+    releaseSave = resolve;
+  });
+  const payloads: unknown[] = [];
+  await page.route('**/api/books/financial-years', route => route.fulfill({ json: [] }));
+  await page.route('**/api/books/period-lock', async route => {
+    const body = route.request().postDataJSON();
+    payloads.push(body);
+    if (payloads.length === 1) await held;
+    await route.fulfill({ json: body });
+  });
+  await page.goto('/tests/e2e/fixtures/book-years.html');
+  const date = page.getByLabel('Locked through');
+  await date.fill('2026-03-31');
+  await expect(page.getByText('Currently locked through 2025-03-31')).toBeVisible();
+  await page.getByRole('button', { name: 'Save lock' }).click();
+  await expect(date).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Unlock' })).toBeDisabled();
+  releaseSave();
+  await expect(page.getByText('Currently locked through 2026-03-31')).toBeVisible();
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.getByText('No period lock is applied.')).toBeVisible();
+  expect(payloads).toEqual([{ lockDate: '2026-03-31' }, { lockDate: null }]);
+});
+
+test('books year controls validate dates and preserve create payload', async ({ page }) => {
+  let creates = 0;
+  await page.route('**/api/books/financial-years', route => {
+    if (route.request().method() === 'POST') {
+      creates++;
+      expect(route.request().postDataJSON()).toEqual({ startDate: '2026-04-01', endDate: '2027-03-31' });
+      return route.fulfill({ json: { id: 'new-year' } });
+    }
+    return route.fulfill({ json: [] });
+  });
+  await page.goto('/tests/e2e/fixtures/book-years.html');
+  await page.getByRole('button', { name: 'Add financial year' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add financial year' });
+  await dialog.getByLabel('Start date').fill('2026-04-01');
+  await dialog.getByLabel('End date').fill('2026-04-01');
+  await dialog.getByRole('button', { name: 'Create year' }).click();
+  await expect(page.getByText('End date must be after start date')).toBeVisible();
+  expect(creates).toBe(0);
+  await dialog.getByLabel('End date').fill('2027-03-31');
+  await dialog.getByRole('button', { name: 'Create year' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(creates).toBe(1);
+});

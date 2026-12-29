@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { Calendar, Lock, Plus, CheckCircle2 } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { fetchApi } from '../../api';
 import { session } from '../../lib/session';
-import { useToast } from '../../components/ui';
+import { AppModal, LoadingSpinner, useToast } from '../../components/ui';
+import { RecordEditorDialog } from '../masters/components/RecordEditorDialog';
+import { ReportChip, ReportLedger } from '../../../packages/design/reports';
 
 const ADMIN_ROLES = ['Admin', 'Super Admin'];
 
@@ -16,170 +18,240 @@ interface FinancialYear {
   createdAt: string;
 }
 
-export function BooksFinancialYearsPanel() {
+export function BooksFinancialYearsPanel({ onChanged }: { onChanged?: () => void | Promise<void> } = {}) {
   const { toast } = useToast();
   const user = session.getUser() as { role?: string } | null;
   const isAdmin = !!(user && ADMIN_ROLES.includes(user.role ?? ''));
   const [years, setYears] = useState<FinancialYear[]>([]);
   const [loading, setLoading] = useState(true);
-  const [closing, setClosing] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [dates, setDates] = useState({ startDate: '', endDate: '' });
+  const [closeTarget, setCloseTarget] = useState<FinancialYear | null>(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const requestVersion = React.useRef(0);
+  const mutationPending = React.useRef(false);
+  // Remains set after an acknowledged write until both year list and parent summary refresh.
+  const refreshRequired = React.useRef(false);
 
-  async function load() {
+  const load = useCallback(async () => {
+    const version = ++requestVersion.current;
+    setLoading(true);
+    setError(null);
     try {
       const data = await fetchApi<FinancialYear[]>('/books/financial-years');
+      if (version !== requestVersion.current) return;
+      if (refreshRequired.current) await onChanged?.();
+      if (version !== requestVersion.current) return;
       setYears(data);
-    } catch {
-      /* empty */
+      refreshRequired.current = false;
+      setNeedsRefresh(false);
+    } catch (error) {
+      if (version === requestVersion.current) {
+        setError(
+          refreshRequired.current
+            ? 'The change was saved, but the updated financial years and period lock could not be loaded. Retry refresh before making another change.'
+            : error instanceof Error
+              ? error.message
+              : 'Failed to load financial years',
+        );
+      }
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
-  }
+  }, [onChanged]);
 
   useEffect(() => {
-    load();
-  }, []);
+    void load();
+    return () => {
+      requestVersion.current += 1;
+    };
+  }, [load]);
 
-  async function handleClose(fy: FinancialYear) {
+  async function handleClose() {
     if (
-      !confirm(
-        `Close ${fy.label}?\n\nThis will:\n• Carry forward balance sheet balances\n• Reset income/expense to zero\n• Lock the period through ${fy.endDate}\n• Create next FY\n\nThis cannot be undone.`,
-      )
+      !isAdmin ||
+      !closeTarget ||
+      !closeTarget.isActive ||
+      !closeTarget.startDate ||
+      !closeTarget.endDate ||
+      mutationPending.current ||
+      refreshRequired.current
     )
       return;
-    setClosing(fy.id);
+    mutationPending.current = true;
+    setSaving(true);
+    setMutationError(null);
     try {
       const res = await fetchApi<{ closed: boolean; netProfit: number; ledgersUpdated: number }>(
-        `/books/financial-years/${fy.id}/close`,
+        `/books/financial-years/${closeTarget.id}/close`,
         { method: 'POST' },
       );
-      toast(`${fy.label} closed. Net profit: ₹${res.netProfit.toLocaleString('en-IN')}`, 'success');
-      load();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Failed to close year', 'error');
+      refreshRequired.current = true;
+      setNeedsRefresh(true);
+      toast(`${closeTarget.label} closed. Net profit: ₹${res.netProfit.toLocaleString('en-IN')}`, 'success');
+      setCloseTarget(null);
+      await load();
+    } catch (error) {
+      setMutationError(error instanceof Error ? error.message : 'Failed to close year');
     } finally {
-      setClosing(null);
+      mutationPending.current = false;
+      setSaving(false);
     }
   }
 
   async function handleCreate() {
-    if (!startDate || !endDate) return;
-    setCreating(true);
+    if (!isAdmin || !dates.startDate || !dates.endDate || mutationPending.current || refreshRequired.current) return;
+    if (dates.endDate <= dates.startDate) {
+      toast('End date must be after start date', 'error');
+      return;
+    }
+    mutationPending.current = true;
+    setSaving(true);
     try {
-      await fetchApi('/books/financial-years', {
-        method: 'POST',
-        body: JSON.stringify({ startDate, endDate }),
-      });
+      await fetchApi('/books/financial-years', { method: 'POST', body: JSON.stringify(dates) });
+      refreshRequired.current = true;
+      setNeedsRefresh(true);
       toast('Financial year created', 'success');
       setShowCreate(false);
-      setStartDate('');
-      setEndDate('');
-      load();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Failed to create', 'error');
+      setDates({ startDate: '', endDate: '' });
+      await load();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Failed to create financial year', 'error');
     } finally {
-      setCreating(false);
+      mutationPending.current = false;
+      setSaving(false);
     }
   }
 
-  if (loading) return null;
-  if (!years.length && !isAdmin) return null;
-
+  if (!loading && !error && !years.length && !isAdmin) return null;
+  const busy = saving || loading || needsRefresh;
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4 space-y-3">
-      <div className="flex items-start gap-2">
-        <Calendar size={16} className="mt-0.5 text-slate-500 shrink-0" />
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-bold text-slate-900">Financial years</h3>
-          <p className="text-xs text-slate-500 mt-0.5">Close a year to carry forward balances and lock the period.</p>
-        </div>
+    <section className="report-body" aria-label="Financial years">
+      <header className="business-sheet accounts-register-controls">
+        <h3>Financial years</h3>
+        <p className="record-field-hint">Close a year to carry forward balances and lock the period.</p>
         {isAdmin && (
-          <button
-            type="button"
-            onClick={() => setShowCreate(!showCreate)}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <Plus size={12} /> Add
-          </button>
+          <div className="business-actions">
+            <button type="button" disabled={busy} onClick={() => setShowCreate(true)}>
+              <Plus size={16} aria-hidden="true" />
+              Add financial year
+            </button>
+          </div>
         )}
-      </div>
-
-      {showCreate && isAdmin && (
-        <div className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-100 bg-slate-50 p-2">
-          <label className="text-xs text-slate-500">
-            Start
-            <input
-              type="date"
-              value={startDate}
-              onChange={e => setStartDate(e.target.value)}
-              className="mt-0.5 block rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
-            />
-          </label>
-          <label className="text-xs text-slate-500">
-            End
-            <input
-              type="date"
-              value={endDate}
-              onChange={e => setEndDate(e.target.value)}
-              className="mt-0.5 block rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
-            />
-          </label>
-          <button
-            type="button"
-            disabled={creating || !startDate || !endDate}
-            onClick={handleCreate}
-            className="h-9 rounded-lg bg-orange-500 px-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-50"
-          >
-            {creating ? 'Creating…' : 'Create'}
-          </button>
+      </header>
+      {error && (
+        <div className="business-sheet accounts-register-controls" role="alert">
+          <p className="record-field-error">{error}</p>
+          <div className="business-actions">
+            <button type="button" disabled={saving || loading} onClick={() => void load()}>
+              Retry refresh
+            </button>
+          </div>
         </div>
       )}
-
-      <div className="space-y-1.5">
-        {years.map(fy => (
-          <div
-            key={fy.id}
-            className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm ${fy.isActive ? 'bg-emerald-50 border border-emerald-200' : 'bg-slate-50 border border-slate-100'}`}
-          >
-            <div className="flex items-center gap-2">
-              {fy.isActive ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700">
-                  Active
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-600">
-                  <Lock size={10} /> Closed
-                </span>
-              )}
-              <span className="font-medium text-slate-900">{fy.label || fy.code}</span>
-              {fy.startDate && fy.endDate && (
-                <span className="text-xs text-slate-400">
-                  {fy.startDate} → {fy.endDate}
-                </span>
-              )}
-            </div>
-            {fy.isActive && isAdmin && fy.startDate && fy.endDate && (
-              <button
-                type="button"
-                disabled={closing === fy.id}
-                onClick={() => handleClose(fy)}
-                className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
-              >
-                <CheckCircle2 size={12} />
-                {closing === fy.id ? 'Closing…' : 'Close year'}
+      {loading ? (
+        <div className="business-empty" role="status">
+          <LoadingSpinner />
+          <span>Loading financial years…</span>
+        </div>
+      ) : (
+        !error && (
+          <ReportLedger
+            title="Year register"
+            columns={[
+              { key: 'year', label: 'Year' },
+              { key: 'status', label: 'Status' },
+              { key: 'start', label: 'Start date' },
+              { key: 'end', label: 'End date' },
+              ...(isAdmin ? [{ key: 'actions', label: 'Actions' }] : []),
+            ]}
+            empty="No financial years yet. They are created automatically when vouchers are posted."
+            rows={years.map(year => ({
+              id: year.id,
+              cells: {
+                year: year.label || year.code,
+                status: <ReportChip>{year.isActive ? 'Active' : 'Closed'}</ReportChip>,
+                start: year.startDate || '—',
+                end: year.endDate || '—',
+                actions:
+                  year.isActive && isAdmin && year.startDate && year.endDate ? (
+                    <div className="business-actions">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label={`Close year ${year.label || year.code}`}
+                        onClick={() => {
+                          setMutationError(null);
+                          setCloseTarget(year);
+                        }}
+                      >
+                        Close year
+                      </button>
+                    </div>
+                  ) : null,
+              },
+            }))}
+          />
+        )
+      )}
+      {showCreate && isAdmin && (
+        <RecordEditorDialog
+          title="Add financial year"
+          subtitle="Set the start and end dates for the accounting year."
+          values={dates}
+          fields={[
+            { key: 'startDate', label: 'Start date', type: 'date', required: true },
+            { key: 'endDate', label: 'End date', type: 'date', required: true },
+          ]}
+          saving={saving}
+          submitLabel="Create year"
+          onChange={(key, value) => setDates(previous => ({ ...previous, [key]: value }))}
+          onClose={() => setShowCreate(false)}
+          onSubmit={event => {
+            event.preventDefault();
+            void handleCreate();
+          }}
+        />
+      )}
+      {closeTarget && isAdmin && (
+        <AppModal
+          title={`Close ${closeTarget.label || closeTarget.code}`}
+          size="sm"
+          closeDisabled={saving}
+          onClose={() => {
+            if (!mutationPending.current) setCloseTarget(null);
+          }}
+          footer={
+            <div className="business-actions">
+              <button type="button" disabled={saving} onClick={() => setCloseTarget(null)}>
+                Cancel
               </button>
+              <button type="button" disabled={saving} onClick={() => void handleClose()}>
+                {saving ? 'Closing…' : 'Close financial year'}
+              </button>
+            </div>
+          }
+        >
+          <div className="report-body">
+            <p>Closing this financial year will:</p>
+            <ul className="list-disc pl-5 space-y-2">
+              <li>Carry forward balance sheet balances.</li>
+              <li>Reset income and expense balances to zero.</li>
+              <li>Lock the period through {closeTarget.endDate}.</li>
+              <li>Create the next financial year.</li>
+            </ul>
+            <p>This cannot be undone.</p>
+            {mutationError && (
+              <p className="record-field-error" role="alert">
+                {mutationError}
+              </p>
             )}
           </div>
-        ))}
-        {!years.length && (
-          <p className="text-xs text-slate-400 py-1">
-            No financial years yet. They are created automatically when vouchers are posted.
-          </p>
-        )}
-      </div>
-    </div>
+        </AppModal>
+      )}
+    </section>
   );
 }
