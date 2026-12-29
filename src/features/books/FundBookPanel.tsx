@@ -1,3 +1,5 @@
+import { BooksReportSurface } from './BooksReportSurface';
+import { ReportLedger } from '../../../packages/design/reports';
 import React, { useEffect, useState } from 'react';
 import { fetchApi } from '../../api';
 import { LoadingSpinner } from '../../components/ui';
@@ -41,7 +43,18 @@ interface FundBookResponse {
   closing: { balance: number; balanceLabel: string };
 }
 
-export function FundBookPanel({ kind, onOpenVoucher }: { kind: FundKind; onOpenVoucher: (voucherId: string) => void }) {
+export function FundBookPanel(props: { kind: FundKind; onOpenVoucher: (voucherId: string) => void }) {
+  return <FundBookContent key={props.kind} {...props} />;
+}
+
+function FundBookContent({
+  kind,
+  onOpenVoucher,
+}: {
+  key?: FundKind;
+  kind: FundKind;
+  onOpenVoucher: (voucherId: string) => void;
+}) {
   const seeded = defaultDateRangeFromReportingPeriod();
   const [from, setFrom] = useState(seeded.from);
   const [to, setTo] = useState(seeded.to);
@@ -50,7 +63,7 @@ export function FundBookPanel({ kind, onOpenVoucher }: { kind: FundKind; onOpenV
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
-  const [showQuick, setShowQuick] = useState(false);
+  const [quickTarget, setQuickTarget] = useState<{ id: string; name?: string } | null>(null);
 
   const title = kind === 'cash' ? 'Cash book' : 'Bank book';
   const endpoint = kind === 'cash' ? '/books/cash-book' : '/books/bank-book';
@@ -85,154 +98,123 @@ export function FundBookPanel({ kind, onOpenVoucher }: { kind: FundKind; onOpenV
   const activeLedgerName = data?.ledger?.name;
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <p className="text-sm text-slate-500">
+    <BooksReportSurface>
+      <header className="business-sheet accounts-register-controls">
+        <h3>{title}</h3>
+        <p className="record-field-hint">
           {kind === 'cash'
-            ? 'Cash book — receipts (Dr) and payments (Cr) on the cash ledger, with running balance.'
-            : 'Bank book — deposits (Dr) and withdrawals (Cr) on the bank ledger, with running balance.'}
+            ? 'Receipts (Dr) and payments (Cr) on the cash ledger, with running balance.'
+            : 'Deposits (Dr) and withdrawals (Cr) on the bank ledger, with running balance.'}
         </p>
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="catalog-toolbar">
           {(data?.accounts?.length || 0) > 1 && (
-            <label className="text-xs text-slate-500">
-              Account
-              <select
-                value={ledgerId || data?.ledger?.id || ''}
-                onChange={e => setLedgerId(e.target.value)}
-                className="mt-0.5 block rounded-lg border border-slate-200 px-2 py-1.5 text-sm min-w-[10rem]"
-              >
-                {(data?.accounts || []).map(a => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
+            <label className="business-field">
+              <span>Account</span>
+              <select value={activeLedgerId} onChange={event => setLedgerId(event.target.value)}>
+                {data?.accounts.map(account => (
+                  <option key={account.id} value={account.id}>
+                    {account.name}
                   </option>
                 ))}
               </select>
             </label>
           )}
-          <label className="text-xs text-slate-500">
-            From
-            <input
-              type="date"
-              value={from}
-              onChange={e => setFrom(e.target.value)}
-              className="mt-0.5 block rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
-            />
+          <label className="business-field">
+            <span>From date</span>
+            <input type="date" value={from} onChange={event => setFrom(event.target.value)} />
           </label>
-          <label className="text-xs text-slate-500">
-            To
-            <input
-              type="date"
-              value={to}
-              onChange={e => setTo(e.target.value)}
-              className="mt-0.5 block rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
-            />
+          <label className="business-field">
+            <span>To date</span>
+            <input type="date" value={to} onChange={event => setTo(event.target.value)} />
           </label>
           {activeLedgerId && (
-            <button
-              type="button"
-              onClick={() => setShowQuick(true)}
-              className="rounded-lg bg-slate-800 px-3 py-1.5 text-sm text-white"
-            >
-              Quick entry
-            </button>
+            <div className="business-actions">
+              <button
+                type="button"
+                disabled={loading || !!error || data?.ledger?.id !== activeLedgerId}
+                onClick={() => setQuickTarget({ id: activeLedgerId, name: activeLedgerName })}
+              >
+                Quick entry
+              </button>
+            </div>
           )}
         </div>
-      </div>
-
+      </header>
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
-      )}
-
-      {loading ? (
-        <div className="flex justify-center py-16">
-          <LoadingSpinner />
-        </div>
-      ) : !data?.ledger ? (
-        <p className="text-sm text-slate-500 py-10 text-center">
-          No {kind === 'cash' ? 'cash' : 'bank'} ledger yet. Create a voucher or open Ledgers after Books COA seeds.
-        </p>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-sm">
-            <span className="font-medium text-slate-800">{data.ledger.name}</span>
-            <span className="tabular-nums text-slate-600">
-              Opening {data.opening.balanceLabel} → Closing {data.closing.balanceLabel}
-            </span>
+        <div className="business-sheet accounts-register-controls" role="alert">
+          <p className="record-field-error">{error}</p>
+          <div className="business-actions">
+            <button type="button" onClick={() => setReloadTick(value => value + 1)}>
+              Retry loading
+            </button>
           </div>
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-3 py-2">Date</th>
-                <th className="px-3 py-2">Voucher</th>
-                <th className="px-3 py-2">Type</th>
-                <th className="px-3 py-2">Particulars</th>
-                <th className="px-3 py-2 text-right">Debit</th>
-                <th className="px-3 py-2 text-right">Credit</th>
-                <th className="px-3 py-2 text-right">Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="border-t border-slate-100 bg-slate-50/80 text-slate-600">
-                <td className="px-3 py-2" colSpan={4}>
-                  Opening balance
-                </td>
-                <td className="px-3 py-2 text-right tabular-nums">—</td>
-                <td className="px-3 py-2 text-right tabular-nums">—</td>
-                <td className="px-3 py-2 text-right tabular-nums font-medium">{data.opening.balanceLabel}</td>
-              </tr>
-              {data.lines.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-3 py-8 text-center text-slate-400">
-                    No movements in this period
-                  </td>
-                </tr>
-              ) : (
-                data.lines.map((row, i) => (
-                  <tr
-                    key={`${row.voucherId}-${i}`}
-                    className="border-t border-slate-100 hover:bg-slate-50 cursor-pointer"
-                    onClick={() => onOpenVoucher(row.voucherId)}
-                  >
-                    <td className="px-3 py-2 whitespace-nowrap">
-                      {typeof row.date === 'string' ? row.date.slice(0, 10) : row.date}
-                    </td>
-                    <td className="px-3 py-2">{row.voucherNumber || '—'}</td>
-                    <td className="px-3 py-2 capitalize">{row.voucherType}</td>
-                    <td className="px-3 py-2 max-w-[16rem] truncate" title={row.particulars}>
-                      {row.particulars || '—'}
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{row.debit ? money(row.debit) : '—'}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{row.credit ? money(row.credit) : '—'}</td>
-                    <td className="px-3 py-2 text-right tabular-nums font-medium">{row.balanceLabel}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-            <tfoot>
-              <tr className="border-t border-slate-200 bg-slate-50 font-medium">
-                <td className="px-3 py-2" colSpan={4}>
-                  Period total
-                </td>
-                <td className="px-3 py-2 text-right tabular-nums">{money(data.totals.debit)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{money(data.totals.credit)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{data.closing.balanceLabel}</td>
-              </tr>
-            </tfoot>
-          </table>
         </div>
       )}
-
-      {showQuick && activeLedgerId && (
-        <QuickFundEntryModal
-          kind={kind}
-          fundLedgerId={activeLedgerId}
-          fundLedgerName={activeLedgerName}
-          onClose={() => setShowQuick(false)}
-          onSaved={async () => {
-            setReloadTick(t => t + 1);
+      {loading ? (
+        <div className="business-empty" role="status">
+          <LoadingSpinner />
+          <span>Loading {title.toLowerCase()}…</span>
+        </div>
+      ) : error ? null : !data?.ledger ? (
+        <p className="business-empty">No {kind} ledger yet. Create a voucher or open Ledgers after Books COA seeds.</p>
+      ) : (
+        <ReportLedger
+          title={data.ledger.name}
+          summary={`Opening ${data.opening.balanceLabel} → Closing ${data.closing.balanceLabel}${data.lines.length ? '' : ' · No movements in this period'}`}
+          columns={[
+            { key: 'voucher', label: 'Voucher' },
+            { key: 'date', label: 'Date' },
+            { key: 'type', label: 'Type' },
+            { key: 'particulars', label: 'Particulars' },
+            { key: 'debit', label: 'Debit', numeric: true },
+            { key: 'credit', label: 'Credit', numeric: true },
+            { key: 'balance', label: 'Balance', numeric: true },
+          ]}
+          rows={[
+            {
+              id: 'opening',
+              cells: { voucher: 'Opening balance', debit: '—', credit: '—', balance: data.opening.balanceLabel },
+            },
+            ...data.lines.map((row, index) => ({
+              id: `${row.voucherId}-${index}`,
+              cells: {
+                voucher: (
+                  <div className="business-actions">
+                    <button
+                      type="button"
+                      onClick={() => onOpenVoucher(row.voucherId)}
+                      aria-label={`Open voucher ${row.voucherNumber || row.voucherType}`}
+                    >
+                      {row.voucherNumber || 'View voucher'}
+                    </button>
+                  </div>
+                ),
+                date: typeof row.date === 'string' ? row.date.slice(0, 10) : row.date,
+                type: row.voucherType,
+                particulars: row.particulars || '—',
+                debit: row.debit ? money(row.debit) : '—',
+                credit: row.credit ? money(row.credit) : '—',
+                balance: row.balanceLabel,
+              },
+            })),
+          ]}
+          footer={{
+            voucher: 'Period total',
+            debit: money(data.totals.debit),
+            credit: money(data.totals.credit),
+            balance: data.closing.balanceLabel,
           }}
         />
       )}
-    </div>
+      {quickTarget && (
+        <QuickFundEntryModal
+          kind={kind}
+          fundLedgerId={quickTarget.id}
+          fundLedgerName={quickTarget.name}
+          onClose={() => setQuickTarget(null)}
+          onSaved={() => setReloadTick(value => value + 1)}
+        />
+      )}
+    </BooksReportSurface>
   );
 }
