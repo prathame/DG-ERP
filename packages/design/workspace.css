@@ -3004,3 +3004,78 @@ html.dark .web-invoice-ledger thead th {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Search and verification: browser research workspace and phone drill-down. */
+.verification-workspace {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  color: var(--workspace-ink);
+}
+.verification-workspace h2 {
+  font-size: 1.45rem;
+  font-weight: 650;
+}
+.verification-search {
+  padding: 20px;
+  display: flex;
+  align-items: end;
+  gap: 16px;
+}
+.verification-search .business-field {
+  flex: 1;
+  min-width: 0;
+}
+.verification-browser-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 24px;
+  align-items: start;
+}
+.verification-browser-columns > section,
+.verification-hits {
+  min-width: 0;
+}
+.verification-hits {
+  display: grid;
+  gap: 16px;
+}
+.verification-status {
+  color: var(--workspace-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.verification-journey {
+  list-style: decimal;
+  padding-left: 24px;
+  display: grid;
+  gap: 20px;
+}
+.verification-journey h4 {
+  font-weight: 650;
+}
+.verification-journey p {
+  color: var(--workspace-muted);
+  overflow-wrap: anywhere;
+}
+.verification-mobile .verification-search {
+  display: grid;
+  padding: 16px;
+}
+.verification-mobile .business-actions button {
+  min-height: 44px;
+}
+.verification-mobile .verification-workspace {
+  gap: 16px;
+}
+@media (max-width: 900px) {
+  .verification-browser-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .verification-search {
+    flex-wrap: wrap;
+  }
+  .verification-search .business-field {
+    flex-basis: 100%;
+  }
+}
