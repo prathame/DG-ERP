@@ -1,15 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { fetchApi } from '../../api';
-import {
-  AppModal,
-  FormField,
-  FormGrid,
-  LoadingSpinner,
-  ModalActionButton,
-  ModalActions,
-  useToast,
-} from '../../components/ui';
+import { AppModal, LoadingSpinner, useToast } from '../../components/ui';
+import { RecordEditorDialog } from '../masters/components/RecordEditorDialog';
+import { ReportLedger } from '../../../packages/design/reports';
 
 type Tab = 'ledgers' | 'groups';
 
@@ -121,8 +115,12 @@ export function BooksLedgerMasterPanel({
   const [editingGroup, setEditingGroup] = useState<GroupRow | null>(null);
   const [groupForm, setGroupForm] = useState(emptyGroupForm);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{ kind: 'ledger' | 'group'; id: string; name: string } | null>(null);
+  const requestVersion = React.useRef(0);
+  const mutationPending = React.useRef(false);
 
   const load = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
     setError(null);
     try {
@@ -131,17 +129,22 @@ export function BooksLedgerMasterPanel({
         fetchApi<LedgerRow[]>(`/books/ledgers${q}`),
         fetchApi<GroupRow[]>('/books/groups'),
       ]);
+      if (version !== requestVersion.current) return;
       setLedgers(Array.isArray(lRows) ? lRows : []);
       setGroups(Array.isArray(gRows) ? gRows : []);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load chart of accounts');
+      if (version === requestVersion.current)
+        setError(e instanceof Error ? e.message : 'Failed to load chart of accounts');
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
   }, [search]);
 
   useEffect(() => {
     void load();
+    return () => {
+      requestVersion.current += 1;
+    };
   }, [load]);
 
   function openCreateLedger() {
@@ -170,10 +173,12 @@ export function BooksLedgerMasterPanel({
   }
 
   async function saveLedger() {
+    if (mutationPending.current) return;
     if (!ledgerForm.name.trim()) {
       toast('Ledger name is required', 'error');
       return;
     }
+    mutationPending.current = true;
     setSaving(true);
     try {
       const body = {
@@ -202,24 +207,8 @@ export function BooksLedgerMasterPanel({
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Failed to save ledger', 'error');
     } finally {
+      mutationPending.current = false;
       setSaving(false);
-    }
-  }
-
-  async function removeLedger(l: LedgerRow, e: React.MouseEvent) {
-    e.stopPropagation();
-    if (l.isSystem) {
-      toast('System ledgers cannot be deleted', 'error');
-      return;
-    }
-    if (!window.confirm(`Delete ledger "${l.name}"?`)) return;
-    try {
-      await fetchApi(`/books/ledgers/${l.id}`, { method: 'DELETE' });
-      toast('Ledger deleted', 'success');
-      await load();
-      onChanged?.();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to delete ledger', 'error');
     }
   }
 
@@ -241,10 +230,12 @@ export function BooksLedgerMasterPanel({
   }
 
   async function saveGroup() {
+    if (mutationPending.current) return;
     if (!groupForm.name.trim()) {
       toast('Group name is required', 'error');
       return;
     }
+    mutationPending.current = true;
     setSaving(true);
     try {
       const body = {
@@ -266,372 +257,279 @@ export function BooksLedgerMasterPanel({
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Failed to save group', 'error');
     } finally {
+      mutationPending.current = false;
       setSaving(false);
     }
   }
 
-  async function removeGroup(g: GroupRow) {
-    if (!window.confirm(`Delete group "${g.name}"?`)) return;
+  async function confirmDelete() {
+    if (!deleteTarget || mutationPending.current) return;
+    if (deleteTarget.kind === 'ledger' && ledgers.some(ledger => ledger.id === deleteTarget.id && ledger.isSystem)) {
+      toast('System ledgers cannot be deleted', 'error');
+      return;
+    }
+    mutationPending.current = true;
+    setSaving(true);
     try {
-      await fetchApi(`/books/groups/${g.id}`, { method: 'DELETE' });
-      toast('Group deleted', 'success');
+      await fetchApi(`/books/${deleteTarget.kind === 'ledger' ? 'ledgers' : 'groups'}/${deleteTarget.id}`, {
+        method: 'DELETE',
+      });
+      toast(`${deleteTarget.kind === 'ledger' ? 'Ledger' : 'Group'} deleted`, 'success');
+      setDeleteTarget(null);
       await load();
       onChanged?.();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to delete group', 'error');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Failed to delete record', 'error');
+    } finally {
+      mutationPending.current = false;
+      setSaving(false);
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex justify-center py-16">
-        <LoadingSpinner />
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-sm">
-          {(
-            [
-              { id: 'ledgers' as const, label: 'Ledgers' },
-              { id: 'groups' as const, label: 'Groups' },
-            ] as const
-          ).map(t => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className={`rounded-md px-2.5 py-1.5 ${
-                tab === t.id ? 'bg-slate-800 font-medium text-white' : 'text-slate-600'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+    <div className="report-body">
+      <header className="business-sheet accounts-register-controls">
+        <h3>Chart of accounts</h3>
+        <p className="record-field-hint">
+          Organise ledgers and groups, maintain opening balances, and open account statements.
+        </p>
+        <div className="business-actions">
+          <button type="button" aria-pressed={tab === 'ledgers'} onClick={() => setTab('ledgers')}>
+            Ledgers
+          </button>
+          <button type="button" aria-pressed={tab === 'groups'} onClick={() => setTab('groups')}>
+            Groups
+          </button>
+          <button
+            type="button"
+            disabled={saving || loading}
+            className="business-primary"
+            onClick={tab === 'ledgers' ? openCreateLedger : openCreateGroup}
+          >
+            <Plus size={16} aria-hidden="true" />
+            New {tab === 'ledgers' ? 'ledger' : 'group'}
+          </button>
         </div>
-        {tab === 'ledgers' ? (
-          <button
-            type="button"
-            onClick={openCreateLedger}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-orange-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-600"
-          >
-            <Plus size={16} /> New ledger
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={openCreateGroup}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-orange-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-600"
-          >
-            <Plus size={16} /> New group
-          </button>
+        {tab === 'ledgers' && (
+          <label className="business-field">
+            <span>Search ledgers</span>
+            <input
+              type="search"
+              value={search}
+              onChange={event => onSearchChange(event.target.value)}
+              placeholder="Search ledgers…"
+            />
+          </label>
         )}
-      </div>
-
+      </header>
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
-      )}
-
-      {tab === 'ledgers' ? (
-        <>
-          <input
-            value={search}
-            onChange={e => onSearchChange(e.target.value)}
-            placeholder="Search ledgers…"
-            className="w-full max-w-md rounded-lg border border-slate-200 px-3 py-2 text-sm"
-          />
-          <p className="text-sm text-slate-500">
-            Click a row for statement. Use edit to set opening balance, group, and contact details.
-          </p>
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">Name</th>
-                  <th className="px-3 py-2">Type</th>
-                  <th className="px-3 py-2">Group</th>
-                  <th className="px-3 py-2">Contact</th>
-                  <th className="px-3 py-2 text-right">Opening</th>
-                  <th className="px-3 py-2 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ledgers.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-3 py-8 text-center text-slate-500">
-                      No ledgers yet — create one or import from Miracle.
-                    </td>
-                  </tr>
-                ) : (
-                  ledgers.map(l => (
-                    <tr
-                      key={l.id}
-                      className="border-t border-slate-100 cursor-pointer hover:bg-orange-50/50"
-                      onClick={() => onOpenStatement({ id: l.id, name: l.name })}
-                    >
-                      <td className="px-3 py-2 font-medium text-orange-800">{l.name}</td>
-                      <td className="px-3 py-2 text-slate-600">{l.ledgerType || l.nature || '—'}</td>
-                      <td className="px-3 py-2 text-slate-600">{l.groupName || '—'}</td>
-                      <td className="px-3 py-2 text-slate-600">
-                        {[l.contactPerson, l.city, l.state].filter(Boolean).join(', ') || '—'}
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums">{openingLabel(l)}</td>
-                      <td className="px-3 py-2 text-right">
-                        <button
-                          type="button"
-                          title="Edit"
-                          onClick={e => openEditLedger(l, e)}
-                          className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-                        >
-                          <Pencil size={14} />
-                        </button>
-                        {!l.isSystem && (
-                          <button
-                            type="button"
-                            title="Delete"
-                            onClick={e => void removeLedger(l, e)}
-                            className="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-700"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+        <div className="business-sheet accounts-register-controls" role="alert">
+          <p className="record-field-error">{error}</p>
+          <div className="business-actions">
+            <button type="button" onClick={() => void load()}>
+              Retry loading
+            </button>
           </div>
-        </>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-3 py-2">Name</th>
-                <th className="px-3 py-2">Nature</th>
-                <th className="px-3 py-2">Parent</th>
-                <th className="px-3 py-2 text-right">Ledgers</th>
-                <th className="px-3 py-2 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {groups.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-3 py-8 text-center text-slate-500">
-                    No groups yet — create one to organise the chart of accounts.
-                  </td>
-                </tr>
-              ) : (
-                groups.map(g => (
-                  <tr key={g.id} className="border-t border-slate-100">
-                    <td className="px-3 py-2 font-medium">{g.name}</td>
-                    <td className="px-3 py-2 text-slate-600">{g.nature || '—'}</td>
-                    <td className="px-3 py-2 text-slate-600">{g.parentName || '—'}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{g.ledgerCount}</td>
-                    <td className="px-3 py-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openEditGroup(g)}
-                        className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100"
-                      >
-                        <Pencil size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void removeGroup(g)}
-                        className="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-700"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
         </div>
       )}
-
-      {ledgerModal != null && (
-        <AppModal
-          onClose={() => setLedgerModal(null)}
-          title={ledgerModal === 'edit' ? 'Edit ledger' : 'New ledger'}
-          size="lg"
-        >
-          <FormGrid>
-            <FormField label="Name" required className="sm:col-span-2">
-              <input
-                value={ledgerForm.name}
-                onChange={e => setLedgerForm(f => ({ ...f, name: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              />
-            </FormField>
-            <FormField label="Group">
-              <select
-                value={ledgerForm.groupId}
-                onChange={e => setLedgerForm(f => ({ ...f, groupId: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              >
-                <option value="">— None —</option>
-                {groups.map(g => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-            <FormField label="Nature">
-              <select
-                value={ledgerForm.nature}
-                onChange={e => setLedgerForm(f => ({ ...f, nature: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              >
-                {NATURES.map(n => (
-                  <option key={n.value} value={n.value}>
-                    {n.label}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-            <FormField label="Ledger type">
-              <select
-                value={ledgerForm.ledgerType}
-                onChange={e => setLedgerForm(f => ({ ...f, ledgerType: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              >
-                {LEDGER_TYPES.map(t => (
-                  <option key={t.value || 'none'} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-            <FormField label="GSTIN">
-              <input
-                value={ledgerForm.gstin}
-                onChange={e => setLedgerForm(f => ({ ...f, gstin: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              />
-            </FormField>
-            <FormField label="Opening balance">
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                value={ledgerForm.openingBalance}
-                onChange={e => setLedgerForm(f => ({ ...f, openingBalance: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              />
-            </FormField>
-            <FormField label="Opening side">
-              <select
-                value={ledgerForm.openingSide}
-                onChange={e => setLedgerForm(f => ({ ...f, openingSide: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              >
-                <option value="D">Debit (Dr)</option>
-                <option value="C">Credit (Cr)</option>
-              </select>
-            </FormField>
-            <FormField label="Contact person">
-              <input
-                value={ledgerForm.contactPerson}
-                onChange={e => setLedgerForm(f => ({ ...f, contactPerson: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              />
-            </FormField>
-            <FormField label="Mobile">
-              <input
-                value={ledgerForm.mobile}
-                onChange={e => setLedgerForm(f => ({ ...f, mobile: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              />
-            </FormField>
-            <FormField label="City">
-              <input
-                value={ledgerForm.city}
-                onChange={e => setLedgerForm(f => ({ ...f, city: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              />
-            </FormField>
-            <FormField label="State">
-              <input
-                value={ledgerForm.state}
-                onChange={e => setLedgerForm(f => ({ ...f, state: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              />
-            </FormField>
-          </FormGrid>
-          <ModalActions>
-            <ModalActionButton variant="secondary" onClick={() => setLedgerModal(null)}>
-              Cancel
-            </ModalActionButton>
-            <ModalActionButton variant="primary" disabled={saving} onClick={() => void saveLedger()}>
-              {saving ? 'Saving…' : 'Save'}
-            </ModalActionButton>
-          </ModalActions>
-        </AppModal>
+      {loading ? (
+        <div className="business-empty" role="status">
+          <LoadingSpinner />
+          <span>Loading chart of accounts…</span>
+        </div>
+      ) : (
+        !error &&
+        (tab === 'ledgers' ? (
+          <ReportLedger
+            title="Ledgers"
+            summary={`${ledgers.length} ledgers`}
+            empty={search ? 'No ledgers match your search.' : 'No ledgers yet — create one or import from Miracle.'}
+            columns={[
+              { key: 'name', label: 'Name' },
+              { key: 'type', label: 'Type' },
+              { key: 'group', label: 'Group' },
+              { key: 'contact', label: 'Contact' },
+              { key: 'opening', label: 'Opening', numeric: true },
+              { key: 'actions', label: 'Actions' },
+            ]}
+            rows={ledgers.map(ledger => ({
+              id: ledger.id,
+              cells: {
+                name: (
+                  <div className="business-actions">
+                    <button
+                      type="button"
+                      onClick={() => onOpenStatement({ id: ledger.id, name: ledger.name })}
+                      aria-label={`Open statement for ${ledger.name}`}
+                    >
+                      {ledger.name}
+                    </button>
+                  </div>
+                ),
+                type: ledger.ledgerType || ledger.nature || '—',
+                group: ledger.groupName || '—',
+                contact: [ledger.contactPerson, ledger.city, ledger.state].filter(Boolean).join(', ') || '—',
+                opening: openingLabel(ledger),
+                actions: (
+                  <div className="business-actions">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={event => openEditLedger(ledger, event)}
+                      aria-label={`Edit ledger ${ledger.name}`}
+                    >
+                      <Pencil size={16} aria-hidden="true" />
+                      Edit
+                    </button>
+                    {!ledger.isSystem && (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => setDeleteTarget({ kind: 'ledger', id: ledger.id, name: ledger.name })}
+                        aria-label={`Delete ledger ${ledger.name}`}
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                ),
+              },
+            }))}
+          />
+        ) : (
+          <ReportLedger
+            title="Ledger groups"
+            summary={`${groups.length} groups`}
+            empty="No groups yet — create one to organise the chart of accounts."
+            columns={[
+              { key: 'name', label: 'Name' },
+              { key: 'nature', label: 'Nature' },
+              { key: 'parent', label: 'Parent' },
+              { key: 'count', label: 'Ledgers', numeric: true },
+              { key: 'actions', label: 'Actions' },
+            ]}
+            rows={groups.map(group => ({
+              id: group.id,
+              cells: {
+                name: group.name,
+                nature: group.nature || '—',
+                parent: group.parentName || '—',
+                count: group.ledgerCount,
+                actions: (
+                  <div className="business-actions">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => openEditGroup(group)}
+                      aria-label={`Edit group ${group.name}`}
+                    >
+                      <Pencil size={16} aria-hidden="true" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => setDeleteTarget({ kind: 'group', id: group.id, name: group.name })}
+                      aria-label={`Delete group ${group.name}`}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                      Delete
+                    </button>
+                  </div>
+                ),
+              },
+            }))}
+          />
+        ))
       )}
-
-      {groupModal != null && (
-        <AppModal onClose={() => setGroupModal(null)} title={groupModal === 'edit' ? 'Edit group' : 'New group'}>
-          <FormGrid>
-            <FormField label="Name" required className="sm:col-span-2">
-              <input
-                value={groupForm.name}
-                onChange={e => setGroupForm(f => ({ ...f, name: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              />
-            </FormField>
-            <FormField label="Nature">
-              <select
-                value={groupForm.nature}
-                onChange={e => setGroupForm(f => ({ ...f, nature: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              >
-                {NATURES.map(n => (
-                  <option key={n.value} value={n.value}>
-                    {n.label}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-            <FormField label="Parent group">
-              <select
-                value={groupForm.parentId}
-                onChange={e => setGroupForm(f => ({ ...f, parentId: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              >
-                <option value="">— None —</option>
-                {groups
-                  .filter(g => !editingGroup || g.id !== editingGroup.id)
-                  .map(g => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-              </select>
-            </FormField>
-            <FormField label="Group code" className="sm:col-span-2">
-              <input
-                value={groupForm.groupCode}
-                onChange={e => setGroupForm(f => ({ ...f, groupCode: e.target.value }))}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              />
-            </FormField>
-          </FormGrid>
-          <ModalActions>
-            <ModalActionButton variant="secondary" onClick={() => setGroupModal(null)}>
-              Cancel
-            </ModalActionButton>
-            <ModalActionButton variant="primary" disabled={saving} onClick={() => void saveGroup()}>
-              {saving ? 'Saving…' : 'Save'}
-            </ModalActionButton>
-          </ModalActions>
+      {ledgerModal && (
+        <RecordEditorDialog
+          title={ledgerModal === 'edit' ? 'Edit ledger' : 'New ledger'}
+          subtitle="Maintain account classification, opening balance and contact details."
+          values={ledgerForm}
+          saving={saving}
+          onClose={() => setLedgerModal(null)}
+          onChange={(key, value) => setLedgerForm(form => ({ ...form, [key]: value }))}
+          onSubmit={event => {
+            event.preventDefault();
+            void saveLedger();
+          }}
+          fields={[
+            { key: 'name', label: 'Name', required: true },
+            {
+              key: 'groupId',
+              label: 'Group',
+              options: [{ value: '', label: 'None' }, ...groups.map(group => ({ value: group.id, label: group.name }))],
+            },
+            { key: 'nature', label: 'Nature', options: NATURES },
+            { key: 'ledgerType', label: 'Ledger type', options: LEDGER_TYPES },
+            { key: 'gstin', label: 'GSTIN' },
+            { key: 'openingBalance', label: 'Opening balance', type: 'number', step: 'any' },
+            {
+              key: 'openingSide',
+              label: 'Opening side',
+              options: [
+                { value: 'D', label: 'Debit (Dr)' },
+                { value: 'C', label: 'Credit (Cr)' },
+              ],
+            },
+            { key: 'contactPerson', label: 'Contact person' },
+            { key: 'mobile', label: 'Mobile' },
+            { key: 'city', label: 'City' },
+            { key: 'state', label: 'State' },
+          ]}
+        />
+      )}
+      {groupModal && (
+        <RecordEditorDialog
+          title={groupModal === 'edit' ? 'Edit group' : 'New group'}
+          subtitle="Organise the chart of accounts by nature and parent group."
+          values={groupForm}
+          saving={saving}
+          onClose={() => setGroupModal(null)}
+          onChange={(key, value) => setGroupForm(form => ({ ...form, [key]: value }))}
+          onSubmit={event => {
+            event.preventDefault();
+            void saveGroup();
+          }}
+          fields={[
+            { key: 'name', label: 'Name', required: true },
+            { key: 'nature', label: 'Nature', options: NATURES },
+            {
+              key: 'parentId',
+              label: 'Parent group',
+              options: [
+                { value: '', label: 'None' },
+                ...groups
+                  .filter(group => group.id !== editingGroup?.id)
+                  .map(group => ({ value: group.id, label: group.name })),
+              ],
+            },
+            { key: 'groupCode', label: 'Group code' },
+          ]}
+        />
+      )}
+      {deleteTarget && (
+        <AppModal
+          title={`Delete ${deleteTarget.kind}`}
+          size="sm"
+          closeDisabled={saving}
+          onClose={() => {
+            if (!saving) setDeleteTarget(null);
+          }}
+          footer={
+            <div className="business-actions">
+              <button type="button" disabled={saving} onClick={() => setDeleteTarget(null)}>
+                Cancel
+              </button>
+              <button type="button" disabled={saving} onClick={() => void confirmDelete()}>
+                {saving ? 'Deleting…' : 'Delete'}
+              </button>
+            </div>
+          }
+        >
+          <p>Delete “{deleteTarget.name}”? This action cannot be undone.</p>
         </AppModal>
       )}
     </div>

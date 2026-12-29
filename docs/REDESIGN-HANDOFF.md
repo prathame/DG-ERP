@@ -1,12 +1,12 @@
 # Dhandho redesign checkpoint
 
-Main includes the GSTR-2B redesign through PR #563 (`1022f96f`). The current branch is `codex/books-workspace-layouts`, based on that commit. It adds platform-owned Books navigation and redesigns overview summaries, product lists and voucher lists. Do not resume older merged branches.
+Main includes the Books workspace redesign through PR #564 (`e6ea4d02`). The current branch is `codex/books-ledgers-statements`, based on that commit. It redesigns ledger/group directories and editors, delete confirmations, account statements and product stock statements. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/books-workspace-layouts` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. GST report redesign is merged through #563. Books workspace navigation, overview summaries and product/voucher lists now use the design system and platform layouts. Next: Books ledger master and statements, then day book/reports, voucher forms/details, period-lock/financial-year controls, imports and other Books subpanels. Product verification and remaining operational modules also remain. Preserve accounting, authorization, tax and stock rules and existing API payloads. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue the Dhandho redesign from `codex/books-ledgers-statements` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. Books workspace merged through #564. Ledger/group directories, editors, confirmations and account/product statements now use platform report/dialog layouts. Next: Books day book and reports, then voucher forms/details, period-lock/financial-year controls, imports and remaining Books panels. Product verification and remaining operations also remain. Preserve accounting, authorization, tax and stock rules and API payloads. Current verification is code-only per prior user direction. Update notes and commit/push a reviewable checkpoint before stopping.
 
 ## Implemented
 
@@ -324,3 +324,14 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - Load errors have a retry action; errors are cleared when moving to independently loaded child panels. Removed the unused search dependency from the parent loading effect; ledger search still passes to its existing controller.
 - Validation: TypeScript, scoped ESLint, Prettier and whitespace passed. Browser/build/native suites not repeated. No accounting entries, imports, period locks or financial-year operations performed. Interactive standalone/embedded navigation, item/voucher details, refresh/error/retry and mobile card layouts still require verification.
 - Next: Books ledger master and statements, day book/reports, voucher forms/details, period-lock/financial-year controls, import and remaining Books panels; then product verification and other operations. This batch does not complete Books or the overall redesign.
+
+
+## Books ledgers and statements checkpoint
+
+- Baseline #564 (`e6ea4d02`); branch `codex/books-ledgers-statements`.
+- Ledger/group directories use ReportLedger tables for web/desktop and native mobile cards through the Books context. Statement/edit/delete buttons have descriptive accessible names; groups/ledgers selection exposes pressed state. Search remains mounted while loading; request version guards discard late search responses. Load errors expose retry and hide stale rows.
+- Ledger/group editors use RecordEditorDialog with labelled fields, persistent actions and pending-save dismissal/input guards. Original form values, payload conversion, parent-group exclusion and save endpoints remain. Opening balances accept signed decimal values as the previous click-based save did; no new tax/balance arithmetic. Delete uses AppModal instead of window.confirm, preserves system-ledger protection and DELETE endpoints, blocks duplicate mutations, and remains open on failure.
+- Ledger and product statements use ReportLedger with voucher links, date filters, original precision, source-provided balances and totals. Opening rows remain present even without movements so closing totals still render. Account narration and product party names are no longer truncated. Quantities remain quantities, not currency.
+- Statements clear old data on reload and hide it after errors; retry and existing cancelled-request handling are preserved. No new exports or accounting/stock rules introduced.
+- Validation: TypeScript, scoped ESLint, Prettier and whitespace checks passed. Browser/build/native suites not repeated. No real ledger/group mutations, deletes, accounting entries or exports performed. Interactive search ordering, save/delete failure/retry, focus restoration, date changes, empty statements, native cards and source balance/quantity parity still require disposable-data verification.
+- Next: Books day book/reports, voucher forms/details, period-lock/financial-year controls, import and remaining Books panels, then product verification and other operations. Overall redesign and production verification remain incomplete.
