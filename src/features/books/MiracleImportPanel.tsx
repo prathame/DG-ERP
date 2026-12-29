@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FileUp } from 'lucide-react';
 import { session } from '../../lib/session';
 import { resolveApiUrl } from '../../platforms/shared';
@@ -7,6 +7,8 @@ import { appClientHeader } from '../../lib/deviceId';
 import { serviceCloudClientHeader } from '../../platforms/service-cloud/mode';
 import { useTranslation } from '../../i18n';
 import { fetchApi } from '../../api';
+import { BooksReportSurface } from './BooksReportSurface';
+import { ReportLedger } from '../../../packages/design/reports';
 import { BooksPeriodLockPanel } from './BooksPeriodLockPanel';
 
 export interface MiracleImportIssue {
@@ -154,7 +156,7 @@ export function MiracleImportIssues({
   return (
     <>
       {errors.length > 0 && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 text-left">
+        <div className="business-sheet accounts-register-controls record-field-error" role="alert">
           <p className="font-semibold">
             {errors.length} {t('masters.importRowErrors')}
           </p>
@@ -166,7 +168,7 @@ export function MiracleImportIssues({
         </div>
       )}
       {warnings.length > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 text-left">
+        <div className="business-sheet accounts-register-controls" role="status">
           <p className="font-semibold">
             {warnings.length} {t('masters.importWarnings')}
           </p>
@@ -179,18 +181,6 @@ export function MiracleImportIssues({
       )}
     </>
   );
-}
-
-function CoverageCell({ value, tone }: { value: number; tone?: 'ok' | 'skip' | 'muted' }) {
-  const cls =
-    tone === 'ok'
-      ? 'text-emerald-700 font-semibold'
-      : tone === 'skip'
-        ? 'text-slate-500'
-        : tone === 'muted'
-          ? 'text-slate-400'
-          : 'text-slate-800';
-  return <td className={`px-2 py-1.5 text-right tabular-nums ${cls}`}>{value}</td>;
 }
 
 export function MiracleImportCoverageTable({ coverage }: { coverage: MiracleImportCoverage }) {
@@ -266,39 +256,31 @@ export function MiracleImportCoverageTable({ coverage }: { coverage: MiracleImpo
   ];
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm text-left">
-      <p className="font-semibold text-slate-900">{t('masters.importCoverageTitle')}</p>
-      <p className="mt-0.5 text-xs text-slate-500">{t('masters.importCoverageSubtitle')}</p>
-      <div className="mt-2 overflow-x-auto">
-        <table className="w-full min-w-[320px] border-collapse">
-          <thead>
-            <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
-              <th className="px-2 py-1.5 text-left font-medium">{t('masters.importCoverageCol')}</th>
-              <th className="px-2 py-1.5 text-right font-medium">{t('masters.importCoverageSource')}</th>
-              <th className="px-2 py-1.5 text-right font-medium">{t('masters.importCoverageImported')}</th>
-              <th className="px-2 py-1.5 text-right font-medium">{t('masters.importCoverageSkipped')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(row => (
-              <tr key={row.key} className="border-b border-slate-100 last:border-0">
-                <td className="px-2 py-1.5 text-slate-800">
-                  {row.label}
-                  {row.note && row.skipped > 0 ? (
-                    <span className="mt-0.5 block text-xs text-slate-400">{row.note}</span>
-                  ) : null}
-                </td>
-                <CoverageCell value={row.source} />
-                <CoverageCell
-                  value={row.imported}
-                  tone={row.imported === row.source && row.source > 0 ? 'ok' : undefined}
-                />
-                <CoverageCell value={row.skipped} tone={row.skipped > 0 ? 'skip' : 'muted'} />
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <BooksReportSurface>
+      <ReportLedger
+        title={t('masters.importCoverageTitle')}
+        summary={t('masters.importCoverageSubtitle')}
+        columns={[
+          { key: 'category', label: t('masters.importCoverageCol') },
+          { key: 'source', label: t('masters.importCoverageSource'), numeric: true },
+          { key: 'imported', label: t('masters.importCoverageImported'), numeric: true },
+          { key: 'skipped', label: t('masters.importCoverageSkipped'), numeric: true },
+        ]}
+        rows={rows.map(row => ({
+          id: row.key,
+          cells: {
+            category: (
+              <>
+                {row.label}
+                {row.note && row.skipped > 0 ? <p className="record-field-hint">{row.note}</p> : null}
+              </>
+            ),
+            source: row.source,
+            imported: row.imported,
+            skipped: row.skipped,
+          },
+        }))}
+      />
       {(coverage.nonPartyCashSkipped > 0 ||
         coverage.journalsBooksOnly > 0 ||
         coverage.quotations.skipped > 0 ||
@@ -308,19 +290,19 @@ export function MiracleImportCoverageTable({ coverage }: { coverage: MiracleImpo
         coverage.unsupportedVouchersBooksOnly > 0 ||
         coverage.unallocatedAdvances > 0 ||
         coverage.billMatchedPayments > 0) && (
-        <ul className="mt-2 space-y-1 text-xs text-slate-600">
+        <ul className="business-sheet accounts-register-controls record-field-hint">
           {coverage.purchaseReturns.skipped > 0 && (
-            <li className="text-amber-800">
+            <li>
               {coverage.purchaseReturns.skipped} {t('masters.importCoveragePurchaseReturns')}
             </li>
           )}
           {coverage.purchases.skipped > 0 && (
-            <li className="text-amber-800">
+            <li>
               {coverage.purchases.skipped} {t('masters.importCoveragePurchasesBooks')}
             </li>
           )}
           {coverage.quotations.skipped > 0 && (
-            <li className="text-amber-800">
+            <li>
               {coverage.quotations.skipped} {t('masters.importCoverageEstimates')}
             </li>
           )}
@@ -335,7 +317,7 @@ export function MiracleImportCoverageTable({ coverage }: { coverage: MiracleImpo
             </li>
           )}
           {coverage.unsupportedVouchersBooksOnly > 0 && (
-            <li className="text-amber-800">
+            <li>
               {coverage.unsupportedVouchersBooksOnly} {t('masters.importCoverageUnsupported')}
             </li>
           )}
@@ -356,7 +338,7 @@ export function MiracleImportCoverageTable({ coverage }: { coverage: MiracleImpo
           )}
         </ul>
       )}
-    </div>
+    </BooksReportSurface>
   );
 }
 
@@ -412,80 +394,126 @@ export function MiracleImportPanel({
   const [warnings, setWarnings] = useState<MiracleImportIssue[]>([]);
   const [coverage, setCoverage] = useState<MiracleImportCoverage | null>(null);
   const [lockDate, setLockDate] = useState<string | null>(null);
+  const [lockError, setLockError] = useState<string | null>(null);
+  const [lockLoading, setLockLoading] = useState(true);
+  const [lockRetry, setLockRetry] = useState(0);
+  const [refreshPending, setRefreshPending] = useState(false);
+  const pending = useRef(false);
+  const completed = useRef<MiracleImportUploadResult | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    setLockLoading(true);
+    setLockError(null);
     fetchApi<{ lockDate?: string | null }>('/books/summary')
       .then(s => {
         if (!cancelled) setLockDate(s.lockDate || null);
       })
-      .catch(() => {
-        /* ignore — lock panel still usable */
+      .catch(e => {
+        if (!cancelled) setLockError(e instanceof Error ? e.message : 'Failed to load period lock');
+      })
+      .finally(() => {
+        if (!cancelled) setLockLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [lockRetry]);
 
   const onFile = async (file: File | null) => {
-    if (!file) return;
+    if (pending.current || (!file && !completed.current)) return;
+    pending.current = true;
     setImporting(true);
-    setMessage(null);
     setError(null);
-    setErrors([]);
-    setWarnings([]);
-    setCoverage(null);
     try {
-      const result = await uploadMiracleFile(file);
-      setMessage(buildSuccessMessage(result.summary || {}, result.warnings));
-      setErrors(result.errors);
-      setWarnings(result.warnings);
-      setCoverage(parseCoverage(result.summary));
-      await onComplete?.(result);
+      if (!completed.current && file) {
+        setMessage(null);
+        setErrors([]);
+        setWarnings([]);
+        setCoverage(null);
+        const result = await uploadMiracleFile(file);
+        completed.current = result;
+        setMessage(buildSuccessMessage(result.summary || {}, result.warnings));
+        setErrors(result.errors);
+        setWarnings(result.warnings);
+        setCoverage(parseCoverage(result.summary));
+      }
+      await onComplete?.(completed.current!);
+      completed.current = null;
+      setRefreshPending(false);
+      setLockRetry(value => value + 1);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('masters.importFailed'));
+      setRefreshPending(!!completed.current);
+      setError(
+        completed.current
+          ? 'Import completed, but the workspace could not refresh. Retry refresh without uploading the file again.'
+          : e instanceof Error
+            ? e.message
+            : t('masters.importFailed'),
+      );
     } finally {
+      pending.current = false;
       setImporting(false);
     }
   };
 
   return (
-    <div className="space-y-3">
-      <BooksPeriodLockPanel lockDate={lockDate} onChanged={setLockDate} />
-      {message && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 text-left">
-          {message}
+    <BooksReportSurface>
+      {lockLoading ? (
+        <p role="status">Loading period lock…</p>
+      ) : lockError ? (
+        <div className="business-sheet accounts-register-controls" role="alert">
+          <p className="record-field-error">{lockError}</p>
+          <div className="business-actions">
+            <button type="button" onClick={() => setLockRetry(value => value + 1)}>
+              Retry period lock
+            </button>
+          </div>
         </div>
+      ) : (
+        <BooksPeriodLockPanel lockDate={lockDate} onChanged={setLockDate} />
       )}
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 text-left">
-          {error}
-        </div>
-      )}
-      {coverage && <MiracleImportCoverageTable coverage={coverage} />}
-      <MiracleImportIssues errors={errors} warnings={warnings} />
-
-      <div className="rounded-xl border border-dashed border-orange-300 bg-orange-50/40 p-8 text-center">
-        <FileUp className="mx-auto mb-3 text-orange-500" size={36} />
-        <h2 className="text-lg font-semibold text-slate-900">{t('masters.importMiracleTitle')}</h2>
-        <p className="mx-auto mt-1 max-w-lg text-sm text-slate-600">{t('masters.importMiracleBody')}</p>
-        <label
-          className={`mt-6 inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white ${
-            importing
-              ? 'cursor-not-allowed bg-orange-400 opacity-70'
-              : 'cursor-pointer bg-orange-500 hover:bg-orange-600'
-          }`}
-        >
-          {importing ? t('masters.importing') : t('masters.importChooseFile')}
+      <section
+        className="business-sheet accounts-register-controls"
+        aria-label={t('masters.importMiracleTitle')}
+        aria-busy={importing}
+      >
+        <FileUp size={28} aria-hidden="true" />
+        <h2>{t('masters.importMiracleTitle')}</h2>
+        <p className="record-field-hint">{t('masters.importMiracleBody')}</p>
+        <label className="business-field">
+          <span>{importing ? t('masters.importing') : t('masters.importChooseFile')}</span>
           <input
             type="file"
             accept=".rar,.zip,application/zip,application/x-rar-compressed"
-            className="hidden"
-            disabled={importing}
-            onChange={e => onFile(e.target.files?.[0] || null)}
+            disabled={importing || refreshPending}
+            onChange={e => {
+              const file = e.target.files?.[0] || null;
+              e.target.value = '';
+              void onFile(file);
+            }}
           />
         </label>
-      </div>
-    </div>
+        {refreshPending && (
+          <div className="business-actions">
+            <button type="button" disabled={importing} onClick={() => void onFile(null)}>
+              {importing ? 'Refreshing…' : 'Retry refresh'}
+            </button>
+          </div>
+        )}
+      </section>
+      {message && (
+        <p className="business-sheet accounts-register-controls" role="status">
+          {message}
+        </p>
+      )}
+      {error && (
+        <p className="business-sheet accounts-register-controls record-field-error" role="alert">
+          {error}
+        </p>
+      )}
+      {coverage && <MiracleImportCoverageTable coverage={coverage} />}
+      <MiracleImportIssues errors={errors} warnings={warnings} />
+    </BooksReportSurface>
   );
 }

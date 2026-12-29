@@ -1198,3 +1198,179 @@ test('books funds reconciliation preserves drafts and locks account during marks
   await page.getByRole('combobox', { name: 'Show', exact: true }).selectOption('uncleared');
   await expect(page.getByText(/No uncleared entries up to/)).toBeVisible();
 });
+
+test('books PDC import guards realisation and retries failed register refresh without reposting', async ({ page }) => {
+  let posts = 0;
+  let failRefresh = false;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/books/vouchers?*', route =>
+    failRefresh
+      ? route.fulfill({ status: 500, json: { error: 'Synthetic register failure' } })
+      : route.fulfill({
+          json: posts
+            ? []
+            : [
+                {
+                  id: 'pdc',
+                  voucherType: 'pdc_receipt',
+                  voucherDate: '2026-04-01',
+                  maturityDate: '2026-05-01',
+                  partyName: 'Test party',
+                  amount: 125,
+                  instrumentRef: 'CH-1',
+                  memoStatus: 'open',
+                },
+              ],
+        }),
+  );
+  await page.route('**/api/books/vouchers/pdc/realise', async route => {
+    posts += 1;
+    expect(route.request().postDataJSON()).toEqual({});
+    await held;
+    failRefresh = true;
+    await route.fulfill({ json: { realisedId: 'posted' } });
+  });
+  await page.goto('/tests/e2e/fixtures/book-pdc-import.html');
+  await page.getByRole('button', { name: 'Realise', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
+  release();
+  await expect(page.getByRole('alert')).toContainText('Synthetic register failure');
+  await expect(page.getByLabel('Last action')).toHaveText('posted');
+  failRefresh = false;
+  await page.getByRole('button', { name: 'Retry loading' }).click();
+  await expect(page.getByText('No PDC vouchers in this filter')).toBeVisible();
+  expect(posts).toBe(1);
+});
+
+test('books PDC import creates a memorandum with locked pending fields and original payload', async ({ page }) => {
+  let posts = 0;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/books/vouchers?*', route => route.fulfill({ json: [] }));
+  await page.route('**/api/books/ledgers', route =>
+    route.fulfill({
+      json: [
+        { id: 'party', name: 'Test party' },
+        { id: 'bank', name: 'Test bank', ledgerType: 'BK' },
+      ],
+    }),
+  );
+  await page.route('**/api/books/vouchers', async route => {
+    posts += 1;
+    expect(route.request().postDataJSON()).toMatchObject({
+      voucherType: 'pdc_receipt',
+      partyLedgerId: 'party',
+      contraLedgerId: 'bank',
+      amount: 125,
+      instrumentRef: 'CH-2',
+      maturityDate: '2026-05-01',
+      narration: null,
+      voucherNumber: null,
+    });
+    await held;
+    await route.fulfill({ json: { id: 'new-pdc' } });
+  });
+  await page.goto('/tests/e2e/fixtures/book-pdc-import.html');
+  await page.getByRole('button', { name: 'PDC receipt', exact: true }).click();
+  await page.getByLabel('Party', { exact: true }).click();
+  await page.getByText('Test party', { exact: true }).click();
+  await page.getByLabel('Bank / cash', { exact: true }).click();
+  await page.getByText('Test bank', { exact: true }).click();
+  await page.getByLabel('Amount', { exact: true }).fill('125');
+  await page.getByLabel('Maturity date').fill('2026-05-01');
+  await page.getByLabel('Cheque / instrument no.').fill(' CH-2 ');
+  await page.getByRole('button', { name: 'Save PDC' }).click();
+  await expect(page.getByLabel('Amount', { exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'New PDC receipt' })).toBeVisible();
+  release();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(posts).toBe(1);
+});
+
+test('books PDC import retries workspace refresh without reuploading and retains coverage issues', async ({ page }) => {
+  let uploads = 0;
+  await page.route('**/api/books/summary', route => route.fulfill({ json: { lockDate: null } }));
+  await page.route('**/api/books/import/miracle', route => {
+    uploads += 1;
+    expect(route.request().headers()['content-type']).toContain('multipart/form-data');
+    return route.fulfill({
+      json: {
+        jobId: 'job',
+        summary: {
+          companyName: 'Fixture company',
+          coverage: {
+            parties: { source: 3, imported: 2, skipped: 1, skipReason: 'Duplicate party' },
+            estimatesBooksOnly: 2,
+          },
+        },
+        errors: [{ stage: 'party', message: 'Synthetic row issue', row: 4 }],
+        warnings: [{ stage: 'voucher', message: 'Synthetic warning' }],
+      },
+    });
+  });
+  await page.goto('/tests/e2e/fixtures/book-pdc-import.html?upload');
+  await page
+    .getByLabel('Choose file', { exact: true })
+    .setInputFiles({ name: 'fixture.zip', mimeType: 'application/zip', buffer: Buffer.from('mocked archive') });
+  await expect(page.getByText(/Import completed, but the workspace could not refresh/)).toBeVisible();
+  await expect(page.getByLabel('Choose file', { exact: true })).toBeDisabled();
+  await expect(page.getByText('Duplicate party')).toBeVisible();
+  await expect(page.getByText('Synthetic row issue row 4 [party]')).toBeVisible();
+  await expect(page.getByText('Synthetic warning [voucher]')).toBeVisible();
+  await page.getByRole('button', { name: 'Retry refresh' }).click();
+  await expect(page.getByLabel('Last action')).toHaveText('refreshed');
+  await expect(page.getByLabel('Choose file', { exact: true })).toBeEnabled();
+  expect(uploads).toBe(1);
+});
+
+test('books PDC import cancellation keeps confirmation open while saving', async ({ page }) => {
+  let cancelled = false;
+  let posts = 0;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/books/vouchers?*', route =>
+    route.fulfill({
+      json: cancelled
+        ? []
+        : [
+            {
+              id: 'pdc',
+              voucherType: 'pdc_payment',
+              voucherDate: '2026-04-01',
+              partyName: 'Test party',
+              amount: 125,
+              instrumentRef: 'CH-3',
+              memoStatus: 'open',
+            },
+          ],
+    }),
+  );
+  await page.route('**/api/books/vouchers/pdc/cancel-memo', async route => {
+    posts += 1;
+    expect(route.request().postDataJSON()).toEqual({});
+    await held;
+    cancelled = true;
+    await route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/tests/e2e/fixtures/book-pdc-import.html');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cancel post-dated cheque' });
+  await expect(dialog).toContainText('CH-3');
+  await dialog.getByRole('button', { name: 'Cancel cheque', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Keep cheque' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('No PDC vouchers in this filter')).toBeVisible();
+  expect(posts).toBe(1);
+});
