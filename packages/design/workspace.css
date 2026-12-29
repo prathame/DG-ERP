@@ -2946,3 +2946,61 @@ html.dark .web-invoice-ledger thead th {
     display: flex;
   }
 }
+
+.voucher-editor-fields {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.voucher-editor :is(input:not([type='checkbox']), select) {
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  background: var(--workspace-sheet);
+  color: var(--workspace-ink);
+}
+.voucher-editor button {
+  min-height: 44px;
+}
+.voucher-editor .voucher-type-button {
+  padding: 0.65rem 0.8rem;
+  text-align: start;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 0.6rem;
+  background: var(--workspace-sheet);
+  color: var(--workspace-ink);
+}
+.voucher-editor .voucher-type-button[aria-pressed='true'] {
+  background: var(--workspace-ink);
+  color: var(--workspace-sheet);
+}
+.voucher-editor .business-primary {
+  padding: 0.65rem 1rem;
+  border-radius: 0.6rem;
+  background: var(--workspace-ink);
+  color: var(--workspace-sheet);
+}
+.voucher-editor :disabled {
+  opacity: 0.6;
+}
+.voucher-editor .document-editor-desktop .record-editor-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.voucher-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem 7rem;
+  align-items: end;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 0.6rem;
+}
+@media (max-width: 600px) {
+  .voucher-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

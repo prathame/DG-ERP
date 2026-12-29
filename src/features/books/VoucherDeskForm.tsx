@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { api, fetchApi } from '../../api';
-import { SearchSelect } from '../../components/ui/SearchSelect';
+import { BooksVoucherEditor, VoucherSelect } from './BooksVoucherEditor';
 import {
   isCashBankLedger,
   isPurchaseAccountLedger,
@@ -49,9 +49,9 @@ const MODE_TABS: { id: DeskMode; label: string }[] = [
   { id: 'payment', label: 'Payment' },
   { id: 'sales', label: 'Sales' },
   { id: 'purchase', label: 'Purchase' },
-  { id: 'purchase_return', label: 'PR' },
-  { id: 'credit_note', label: 'CN' },
-  { id: 'debit_note', label: 'DN' },
+  { id: 'purchase_return', label: 'Purchase return' },
+  { id: 'credit_note', label: 'Credit note' },
+  { id: 'debit_note', label: 'Debit note' },
   { id: 'contra', label: 'Contra' },
   { id: 'journal', label: 'Journal' },
   { id: 'memorandum', label: 'Memo' },
@@ -80,6 +80,8 @@ export function VoucherDeskForm({ onSaved }: { onSaved: () => void | Promise<voi
   const [amount, setAmount] = useState('');
   const [narration, setNarration] = useState('');
   const [saving, setSaving] = useState(false);
+  const mutationPending = React.useRef(false);
+  const [refreshPending, setRefreshPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [openBills, setOpenBills] = useState<Array<{ invoiceNumber: string; balance: number; clientName: string }>>([]);
@@ -124,8 +126,8 @@ export function VoucherDeskForm({ onSaved }: { onSaved: () => void | Promise<voi
   }, []);
 
   useEffect(() => {
-    if (!loadingLedgers && mode !== 'journal' && mode !== 'memorandum') amountRef.current?.focus();
-  }, [loadingLedgers, mode, lastSaved]);
+    if (!loadingLedgers && !saving && mode !== 'journal' && mode !== 'memorandum') amountRef.current?.focus();
+  }, [loadingLedgers, mode, lastSaved, saving]);
 
   useEffect(() => {
     if (mode !== 'receipt' || !partyLedgerId) {
@@ -245,6 +247,22 @@ export function VoucherDeskForm({ onSaved }: { onSaved: () => void | Promise<voi
   );
 
   async function handleSave() {
+    if (mutationPending.current || loadingLedgers) return;
+    if (refreshPending) {
+      mutationPending.current = true;
+      setSaving(true);
+      try {
+        await onSaved();
+        setRefreshPending(false);
+        setError(null);
+      } catch {
+        setError('Voucher saved, but the list could not refresh. Retry refresh before posting another voucher.');
+      } finally {
+        mutationPending.current = false;
+        setSaving(false);
+      }
+      return;
+    }
     setError(null);
     setLastSaved(null);
 
@@ -392,13 +410,13 @@ export function VoucherDeskForm({ onSaved }: { onSaved: () => void | Promise<voi
       }
     }
 
+    mutationPending.current = true;
     setSaving(true);
     try {
       await fetchApi('/books/vouchers', {
         method: 'POST',
         body: JSON.stringify(body),
       });
-      await onSaved();
       setLastSaved(savedLabel);
       setAmount('');
       setNarration('');
@@ -410,9 +428,16 @@ export function VoucherDeskForm({ onSaved }: { onSaved: () => void | Promise<voi
         if (usesStockLines) setStockLines([newStockLine()]);
         amountRef.current?.focus();
       }
+      try {
+        await onSaved();
+      } catch {
+        setRefreshPending(true);
+        setError('Voucher saved, but the list could not refresh. Retry refresh before posting another voucher.');
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save voucher');
     } finally {
+      mutationPending.current = false;
       setSaving(false);
     }
   }
@@ -437,385 +462,421 @@ export function VoucherDeskForm({ onSaved }: { onSaved: () => void | Promise<voi
                     : 'Cash / bank receipt & payment — Save & next for rapid posting';
 
   return (
-    <div className="rounded-xl border border-orange-200 bg-orange-50/40 p-4 space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900">Voucher desk</h3>
-          <p className="text-xs text-slate-500">{subtitle}</p>
+    <div className="business-sheet accounts-register-controls voucher-editor">
+      <fieldset disabled={saving} className="voucher-editor-fields">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold">Voucher desk</h3>
+            <p className="text-xs">{subtitle}</p>
+          </div>
+          <div className="business-actions">
+            {MODE_TABS.map(t => (
+              <button
+                key={t.id}
+                type="button"
+                title={
+                  t.id === 'credit_note'
+                    ? 'Credit note / sales return'
+                    : t.id === 'debit_note'
+                      ? 'Debit note'
+                      : t.id === 'purchase_return'
+                        ? 'Purchase return'
+                        : t.id === 'memorandum'
+                          ? 'Memorandum (non-posting)'
+                          : undefined
+                }
+                onClick={() => {
+                  setMode(t.id);
+                  setError(null);
+                  setLastSaved(null);
+                }}
+                aria-pressed={mode === t.id}
+                className="voucher-type-button"
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="inline-flex flex-wrap rounded-lg border border-slate-200 bg-white p-0.5 text-sm">
-          {MODE_TABS.map(t => (
-            <button
-              key={t.id}
-              type="button"
-              title={
-                t.id === 'credit_note'
-                  ? 'Credit note / sales return'
-                  : t.id === 'debit_note'
-                    ? 'Debit note'
-                    : t.id === 'purchase_return'
-                      ? 'Purchase return'
-                      : t.id === 'memorandum'
-                        ? 'Memorandum (non-posting)'
-                        : undefined
-              }
-              onClick={() => {
-                setMode(t.id);
-                setError(null);
-                setLastSaved(null);
-              }}
-              className={`rounded-md px-2.5 py-1.5 ${
-                mode === t.id ? 'bg-slate-800 font-medium text-white' : 'text-slate-600'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </div>
 
-      {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
-      {lastSaved && !error && (
-        <div className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{lastSaved}</div>
-      )}
-      {mode === 'memorandum' && (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          Memorandum lines are stored for reference and stay off trial balance, day book, and cash/bank books.
-        </p>
-      )}
+        {error && (
+          <div role="alert" className="record-field-error">
+            {error}
+          </div>
+        )}
+        {lastSaved && !error && (
+          <div role="status" className="rounded-lg px-3 py-2 text-sm">
+            {lastSaved}
+          </div>
+        )}
+        {mode === 'memorandum' && (
+          <p className="rounded-lg border px-3 py-2 text-xs">
+            Memorandum lines are stored for reference and stay off trial balance, day book, and cash/bank books.
+          </p>
+        )}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="block text-sm">
-          <span className="text-xs text-slate-500">Date</span>
-          <input
-            type="date"
-            value={voucherDate}
-            onChange={e => setVoucherDate(e.target.value)}
-            className="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5"
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="text-xs text-slate-500">Voucher no.</span>
-          <input
-            type="text"
-            value={voucherNumber}
-            onChange={e => setVoucherNumber(e.target.value)}
-            className="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5"
-            placeholder="Optional"
-          />
-        </label>
+        <BooksVoucherEditor
+          details={
+            <>
+              <div className="record-editor-grid">
+                <label className="block text-sm">
+                  <span className="text-xs">Date</span>
+                  <input
+                    type="date"
+                    value={voucherDate}
+                    onChange={e => setVoucherDate(e.target.value)}
+                    className="mt-0.5 w-full rounded-lg border px-2 py-1.5"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="text-xs">Voucher no.</span>
+                  <input
+                    type="text"
+                    value={voucherNumber}
+                    onChange={e => setVoucherNumber(e.target.value)}
+                    className="mt-0.5 w-full rounded-lg border px-2 py-1.5"
+                    placeholder="Optional"
+                  />
+                </label>
 
-        {(mode === 'receipt' || mode === 'payment') && (
-          <>
-            <div className="text-sm sm:col-span-2">
-              <span className="text-xs text-slate-500">{mode === 'receipt' ? 'Received from' : 'Paid to'}</span>
-              <SearchSelect
-                options={partyOptions}
-                value={partyLedgerId}
-                onChange={setPartyLedgerId}
-                placeholder={loadingLedgers ? 'Loading…' : 'Select party / ledger'}
-              />
-            </div>
-            <div className="text-sm sm:col-span-2">
-              <span className="text-xs text-slate-500">Cash / bank</span>
-              <SearchSelect
-                options={fundOptions}
-                value={fundLedgerId}
-                onChange={setFundLedgerId}
-                placeholder={loadingLedgers ? 'Loading…' : 'Select cash or bank'}
-              />
-            </div>
-            {mode === 'receipt' && openBills.length > 0 && (
-              <div className="sm:col-span-2 lg:col-span-4 rounded-lg border border-slate-200 bg-white p-3 space-y-2">
-                <div className="text-xs font-semibold text-slate-700">Against bill (optional)</div>
-                <p className="text-[11px] text-slate-500">
-                  Selected bills are settled first; any leftover amount applies FIFO to remaining open bills.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {openBills.map(b => {
-                    const checked = againstBills.includes(b.invoiceNumber);
-                    return (
-                      <label
-                        key={b.invoiceNumber}
-                        className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs cursor-pointer ${
-                          checked
-                            ? 'border-orange-300 bg-orange-50 text-orange-900'
-                            : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() =>
-                            setAgainstBills(prev =>
-                              checked ? prev.filter(n => n !== b.invoiceNumber) : [...prev, b.invoiceNumber],
-                            )
+                {(mode === 'receipt' || mode === 'payment') && (
+                  <>
+                    <div className="text-sm sm:col-span-2">
+                      <span className="text-xs">{mode === 'receipt' ? 'Received from' : 'Paid to'}</span>
+                      <VoucherSelect
+                        disabled={saving || loadingLedgers}
+                        options={partyOptions}
+                        label={'Party ledger'}
+                        value={partyLedgerId}
+                        onChange={setPartyLedgerId}
+                        placeholder={loadingLedgers ? 'Loading…' : 'Select party / ledger'}
+                      />
+                    </div>
+                    <div className="text-sm sm:col-span-2">
+                      <span className="text-xs">Cash / bank</span>
+                      <VoucherSelect
+                        disabled={saving || loadingLedgers}
+                        options={fundOptions}
+                        label={'Cash or bank account'}
+                        value={fundLedgerId}
+                        onChange={setFundLedgerId}
+                        placeholder={loadingLedgers ? 'Loading…' : 'Select cash or bank'}
+                      />
+                    </div>
+                    {mode === 'receipt' && openBills.length > 0 && (
+                      <div className="sm:col-span-2 lg:col-span-4 rounded-lg border p-3 space-y-2">
+                        <div className="text-xs font-semibold">Against bill (optional)</div>
+                        <p className="text-[11px]">
+                          Selected bills are settled first; any leftover amount applies FIFO to remaining open bills.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {openBills.map(b => {
+                            const checked = againstBills.includes(b.invoiceNumber);
+                            return (
+                              <label
+                                key={b.invoiceNumber}
+                                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs cursor-pointer ${
+                                  checked ? '  ' : '  '
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() =>
+                                    setAgainstBills(prev =>
+                                      checked ? prev.filter(n => n !== b.invoiceNumber) : [...prev, b.invoiceNumber],
+                                    )
+                                  }
+                                />
+                                <span className="font-medium">{b.invoiceNumber}</span>
+                                <span className="tabular-nums">
+                                  ₹{b.balance.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {(mode === 'sales' || mode === 'credit_note' || mode === 'debit_note') && (
+                  <>
+                    <div className="text-sm sm:col-span-2">
+                      <span className="text-xs">Customer / party</span>
+                      <VoucherSelect
+                        disabled={saving || loadingLedgers}
+                        options={partyOptions}
+                        label={'Party ledger'}
+                        value={partyLedgerId}
+                        onChange={setPartyLedgerId}
+                        placeholder={loadingLedgers ? 'Loading…' : 'Select customer'}
+                      />
+                    </div>
+                    <div className="text-sm sm:col-span-2">
+                      <span className="text-xs">
+                        {mode === 'credit_note' ? 'Sales / return (debited)' : 'Sales / income'}
+                      </span>
+                      <VoucherSelect
+                        disabled={saving || loadingLedgers}
+                        options={salesIncomeOptions}
+                        label={'Sales or income account'}
+                        value={salesIncomeId}
+                        onChange={setSalesIncomeId}
+                        placeholder={loadingLedgers ? 'Loading…' : 'Select sales account'}
+                      />
+                    </div>
+                  </>
+                )}
+
+                {(mode === 'purchase' || mode === 'purchase_return') && (
+                  <>
+                    <div className="text-sm sm:col-span-2">
+                      <span className="text-xs">Supplier / party</span>
+                      <VoucherSelect
+                        disabled={saving || loadingLedgers}
+                        options={partyOptions}
+                        label={'Party ledger'}
+                        value={partyLedgerId}
+                        onChange={setPartyLedgerId}
+                        placeholder={loadingLedgers ? 'Loading…' : 'Select supplier'}
+                      />
+                    </div>
+                    <div className="text-sm sm:col-span-2">
+                      <span className="text-xs">
+                        {mode === 'purchase_return' ? 'Purchase / return (credited)' : 'Purchase account'}
+                      </span>
+                      <VoucherSelect
+                        disabled={saving || loadingLedgers}
+                        options={purchaseAccountOptions}
+                        label={'Purchase account'}
+                        value={purchaseAccountId}
+                        onChange={setPurchaseAccountId}
+                        placeholder={loadingLedgers ? 'Loading…' : 'Select purchase account'}
+                      />
+                    </div>
+                  </>
+                )}
+
+                {mode === 'contra' && (
+                  <>
+                    <div className="text-sm sm:col-span-2">
+                      <span className="text-xs">From (withdraw)</span>
+                      <VoucherSelect
+                        disabled={saving || loadingLedgers}
+                        options={fundOptions}
+                        label={'From cash or bank account'}
+                        value={fromFundId}
+                        onChange={setFromFundId}
+                        placeholder={loadingLedgers ? 'Loading…' : 'Source cash / bank'}
+                      />
+                    </div>
+                    <div className="text-sm sm:col-span-2">
+                      <span className="text-xs">To (deposit)</span>
+                      <VoucherSelect
+                        disabled={saving || loadingLedgers}
+                        options={fundOptions}
+                        label={'To cash or bank account'}
+                        value={toFundId}
+                        onChange={setToFundId}
+                        placeholder={loadingLedgers ? 'Loading…' : 'Destination cash / bank'}
+                      />
+                    </div>
+                  </>
+                )}
+
+                {mode !== 'journal' && mode !== 'memorandum' && (
+                  <label className="block text-sm">
+                    <span className="text-xs">Amount</span>
+                    <input
+                      ref={amountRef}
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={amount}
+                      onChange={e => setAmount(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' && !saving) {
+                          e.preventDefault();
+                          void handleSave();
+                        }
+                      }}
+                      className="mt-0.5 w-full rounded-lg border px-2 py-1.5 tabular-nums"
+                      placeholder="0.00"
+                    />
+                  </label>
+                )}
+                <label
+                  className={`block text-sm ${mode === 'journal' || mode === 'memorandum' ? 'sm:col-span-2' : ''}`}
+                >
+                  <span className="text-xs">Narration</span>
+                  <input
+                    type="text"
+                    value={narration}
+                    onChange={e => setNarration(e.target.value)}
+                    className="mt-0.5 w-full rounded-lg border px-2 py-1.5"
+                    placeholder="Optional"
+                  />
+                </label>
+              </div>
+            </>
+          }
+          items={
+            <>
+              {usesStockLines && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium">
+                      Stock lines (optional — dual-write ops inventory when products resolve)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setStockLines(prev => [...prev, newStockLine()])}
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium"
+                    >
+                      <Plus size={14} /> Add item
+                    </button>
+                  </div>
+                  {!productOptions.length && (
+                    <p className="text-xs">No Books products yet — import or add products for stock dual-write.</p>
+                  )}
+                  {stockLines.map((line, idx) => (
+                    <div key={line.key} className="grid gap-2 rounded-lg border p-2 sm:grid-cols-12">
+                      <div className="sm:col-span-6">
+                        <VoucherSelect
+                          disabled={saving || loadingLedgers}
+                          options={productOptions}
+                          label={`Product for line ${idx + 1}`}
+                          value={line.productId}
+                          onChange={v =>
+                            setStockLines(prev => prev.map((l, i) => (i === idx ? { ...l, productId: v } : l)))
                           }
+                          placeholder={loadingLedgers ? 'Loading…' : 'Product'}
                         />
-                        <span className="font-medium">{b.invoiceNumber}</span>
-                        <span className="tabular-nums text-slate-500">
-                          ₹{b.balance.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                        </span>
-                      </label>
-                    );
-                  })}
+                      </div>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        aria-label={`Qty for line ${idx + 1}`}
+                        placeholder="Qty"
+                        value={line.qty}
+                        onChange={e =>
+                          setStockLines(prev => prev.map((l, i) => (i === idx ? { ...l, qty: e.target.value } : l)))
+                        }
+                        className="rounded-lg border px-2 py-2 text-sm tabular-nums sm:col-span-2"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        aria-label={`Rate for line ${idx + 1}`}
+                        placeholder="Rate"
+                        value={line.rate}
+                        onChange={e =>
+                          setStockLines(prev => prev.map((l, i) => (i === idx ? { ...l, rate: e.target.value } : l)))
+                        }
+                        className="rounded-lg border px-2 py-2 text-sm tabular-nums sm:col-span-2"
+                      />
+                      <button
+                        type="button"
+                        disabled={stockLines.length <= 1}
+                        onClick={() => setStockLines(prev => prev.filter((_, i) => i !== idx))}
+                        className="inline-flex items-center justify-center rounded-lg disabled:opacity-30 sm:col-span-2"
+                        aria-label="Remove item"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  ))}
                 </div>
-              </div>
-            )}
-          </>
-        )}
+              )}
 
-        {(mode === 'sales' || mode === 'credit_note' || mode === 'debit_note') && (
-          <>
-            <div className="text-sm sm:col-span-2">
-              <span className="text-xs text-slate-500">Customer / party</span>
-              <SearchSelect
-                options={partyOptions}
-                value={partyLedgerId}
-                onChange={setPartyLedgerId}
-                placeholder={loadingLedgers ? 'Loading…' : 'Select customer'}
-              />
-            </div>
-            <div className="text-sm sm:col-span-2">
-              <span className="text-xs text-slate-500">
-                {mode === 'credit_note' ? 'Sales / return (debited)' : 'Sales / income'}
-              </span>
-              <SearchSelect
-                options={salesIncomeOptions}
-                value={salesIncomeId}
-                onChange={setSalesIncomeId}
-                placeholder={loadingLedgers ? 'Loading…' : 'Select sales account'}
-              />
-            </div>
-          </>
-        )}
-
-        {(mode === 'purchase' || mode === 'purchase_return') && (
-          <>
-            <div className="text-sm sm:col-span-2">
-              <span className="text-xs text-slate-500">Supplier / party</span>
-              <SearchSelect
-                options={partyOptions}
-                value={partyLedgerId}
-                onChange={setPartyLedgerId}
-                placeholder={loadingLedgers ? 'Loading…' : 'Select supplier'}
-              />
-            </div>
-            <div className="text-sm sm:col-span-2">
-              <span className="text-xs text-slate-500">
-                {mode === 'purchase_return' ? 'Purchase / return (credited)' : 'Purchase account'}
-              </span>
-              <SearchSelect
-                options={purchaseAccountOptions}
-                value={purchaseAccountId}
-                onChange={setPurchaseAccountId}
-                placeholder={loadingLedgers ? 'Loading…' : 'Select purchase account'}
-              />
-            </div>
-          </>
-        )}
-
-        {mode === 'contra' && (
-          <>
-            <div className="text-sm sm:col-span-2">
-              <span className="text-xs text-slate-500">From (withdraw)</span>
-              <SearchSelect
-                options={fundOptions}
-                value={fromFundId}
-                onChange={setFromFundId}
-                placeholder={loadingLedgers ? 'Loading…' : 'Source cash / bank'}
-              />
-            </div>
-            <div className="text-sm sm:col-span-2">
-              <span className="text-xs text-slate-500">To (deposit)</span>
-              <SearchSelect
-                options={fundOptions}
-                value={toFundId}
-                onChange={setToFundId}
-                placeholder={loadingLedgers ? 'Loading…' : 'Destination cash / bank'}
-              />
-            </div>
-          </>
-        )}
-
-        {mode !== 'journal' && mode !== 'memorandum' && (
-          <label className="block text-sm">
-            <span className="text-xs text-slate-500">Amount</span>
-            <input
-              ref={amountRef}
-              type="number"
-              min="0"
-              step="0.01"
-              value={amount}
-              onChange={e => setAmount(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && !saving) {
-                  e.preventDefault();
-                  void handleSave();
-                }
-              }}
-              className="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 tabular-nums"
-              placeholder="0.00"
-            />
-          </label>
-        )}
-        <label className={`block text-sm ${mode === 'journal' || mode === 'memorandum' ? 'sm:col-span-2' : ''}`}>
-          <span className="text-xs text-slate-500">Narration</span>
-          <input
-            type="text"
-            value={narration}
-            onChange={e => setNarration(e.target.value)}
-            className="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5"
-            placeholder="Optional"
-          />
-        </label>
-      </div>
-
-      {usesStockLines && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-600">
-              Stock lines (optional — dual-write ops inventory when products resolve)
-            </span>
-            <button
-              type="button"
-              onClick={() => setStockLines(prev => [...prev, newStockLine()])}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-orange-700 hover:bg-orange-50"
-            >
-              <Plus size={14} /> Add item
-            </button>
-          </div>
-          {!productOptions.length && (
-            <p className="text-xs text-amber-700">
-              No Books products yet — import or add products for stock dual-write.
-            </p>
-          )}
-          {stockLines.map((line, idx) => (
-            <div
-              key={line.key}
-              className="grid gap-2 rounded-lg border border-slate-100 bg-white/80 p-2 sm:grid-cols-12"
-            >
-              <div className="sm:col-span-6">
-                <SearchSelect
-                  options={productOptions}
-                  value={line.productId}
-                  onChange={v => setStockLines(prev => prev.map((l, i) => (i === idx ? { ...l, productId: v } : l)))}
-                  placeholder={loadingLedgers ? 'Loading…' : 'Product'}
-                />
-              </div>
-              <input
-                type="number"
-                min="1"
-                step="1"
-                placeholder="Qty"
-                value={line.qty}
-                onChange={e =>
-                  setStockLines(prev => prev.map((l, i) => (i === idx ? { ...l, qty: e.target.value } : l)))
-                }
-                className="rounded-lg border border-slate-200 px-2 py-2 text-sm tabular-nums sm:col-span-2"
-              />
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder="Rate"
-                value={line.rate}
-                onChange={e =>
-                  setStockLines(prev => prev.map((l, i) => (i === idx ? { ...l, rate: e.target.value } : l)))
-                }
-                className="rounded-lg border border-slate-200 px-2 py-2 text-sm tabular-nums sm:col-span-2"
-              />
-              <button
-                type="button"
-                disabled={stockLines.length <= 1}
-                onClick={() => setStockLines(prev => prev.filter((_, i) => i !== idx))}
-                className="inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 disabled:opacity-30 sm:col-span-2"
-                aria-label="Remove item"
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
-          ))}
+              {(mode === 'journal' || mode === 'memorandum') && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium">
+                      {mode === 'memorandum' ? 'Memorandum lines' : 'Journal lines'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setJournalLines(prev => [...prev, newJournalLine()])}
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium"
+                    >
+                      <Plus size={14} /> Add line
+                    </button>
+                  </div>
+                  {journalLines.map((line, idx) => (
+                    <div key={line.key} className="grid gap-2 rounded-lg border p-2 sm:grid-cols-12">
+                      <div className="sm:col-span-6">
+                        <VoucherSelect
+                          disabled={saving || loadingLedgers}
+                          options={allLedgerOptions}
+                          label={`Ledger for line ${idx + 1}`}
+                          value={line.ledgerId}
+                          onChange={v =>
+                            setJournalLines(prev => prev.map((l, i) => (i === idx ? { ...l, ledgerId: v } : l)))
+                          }
+                          placeholder={loadingLedgers ? 'Loading…' : 'Ledger'}
+                        />
+                      </div>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        aria-label={`Debit for line ${idx + 1}`}
+                        placeholder="Debit"
+                        value={line.debit}
+                        onChange={e =>
+                          setJournalLines(prev =>
+                            prev.map((l, i) => (i === idx ? { ...l, debit: e.target.value, credit: '' } : l)),
+                          )
+                        }
+                        className="rounded-lg border px-2 py-2 text-sm tabular-nums sm:col-span-2"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        aria-label={`Credit for line ${idx + 1}`}
+                        placeholder="Credit"
+                        value={line.credit}
+                        onChange={e =>
+                          setJournalLines(prev =>
+                            prev.map((l, i) => (i === idx ? { ...l, credit: e.target.value, debit: '' } : l)),
+                          )
+                        }
+                        className="rounded-lg border px-2 py-2 text-sm tabular-nums sm:col-span-2"
+                      />
+                      <button
+                        type="button"
+                        disabled={journalLines.length <= 2}
+                        onClick={() => setJournalLines(prev => prev.filter((_, i) => i !== idx))}
+                        className="inline-flex items-center justify-center rounded-lg disabled:opacity-30 sm:col-span-2"
+                        aria-label="Remove line"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          }
+          review={<p className="record-field-hint">{subtitle}</p>}
+        />
+        <div className="business-actions">
+          <button
+            type="button"
+            disabled={saving || loadingLedgers}
+            onClick={() => void handleSave()}
+            className="business-primary"
+          >
+            {saving ? 'Please wait…' : refreshPending ? 'Retry refresh' : 'Save & next'}
+          </button>
         </div>
-      )}
-
-      {(mode === 'journal' || mode === 'memorandum') && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-600">
-              {mode === 'memorandum' ? 'Memorandum lines' : 'Journal lines'}
-            </span>
-            <button
-              type="button"
-              onClick={() => setJournalLines(prev => [...prev, newJournalLine()])}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-orange-700 hover:bg-orange-50"
-            >
-              <Plus size={14} /> Add line
-            </button>
-          </div>
-          {journalLines.map((line, idx) => (
-            <div
-              key={line.key}
-              className="grid gap-2 rounded-lg border border-slate-100 bg-white/80 p-2 sm:grid-cols-12"
-            >
-              <div className="sm:col-span-6">
-                <SearchSelect
-                  options={allLedgerOptions}
-                  value={line.ledgerId}
-                  onChange={v => setJournalLines(prev => prev.map((l, i) => (i === idx ? { ...l, ledgerId: v } : l)))}
-                  placeholder={loadingLedgers ? 'Loading…' : 'Ledger'}
-                />
-              </div>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder="Debit"
-                value={line.debit}
-                onChange={e =>
-                  setJournalLines(prev =>
-                    prev.map((l, i) => (i === idx ? { ...l, debit: e.target.value, credit: '' } : l)),
-                  )
-                }
-                className="rounded-lg border border-slate-200 px-2 py-2 text-sm tabular-nums sm:col-span-2"
-              />
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder="Credit"
-                value={line.credit}
-                onChange={e =>
-                  setJournalLines(prev =>
-                    prev.map((l, i) => (i === idx ? { ...l, credit: e.target.value, debit: '' } : l)),
-                  )
-                }
-                className="rounded-lg border border-slate-200 px-2 py-2 text-sm tabular-nums sm:col-span-2"
-              />
-              <button
-                type="button"
-                disabled={journalLines.length <= 2}
-                onClick={() => setJournalLines(prev => prev.filter((_, i) => i !== idx))}
-                className="inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 disabled:opacity-30 sm:col-span-2"
-                aria-label="Remove line"
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <button
-          type="button"
-          disabled={saving || loadingLedgers}
-          onClick={() => void handleSave()}
-          className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-50"
-        >
-          {saving ? 'Saving…' : 'Save & next'}
-        </button>
-      </div>
+      </fieldset>
     </div>
   );
 }

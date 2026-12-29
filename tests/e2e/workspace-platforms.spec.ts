@@ -673,3 +673,125 @@ test('native mobile payment uses full-screen editor and touch allocation choices
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });
+
+test('books voucher creation retries refresh without posting twice', async ({ page }) => {
+  let posts = 0;
+  let releasePost!: () => void;
+  const held = new Promise<void>(resolve => {
+    releasePost = resolve;
+  });
+  await page.route('**/api/books/ledgers', route => route.fulfill({ json: [] }));
+  await page.route('**/api/books/vouchers', async route => {
+    expect(route.request().method()).toBe('POST');
+    posts++;
+    expect(route.request().postDataJSON()).toMatchObject({ voucherType: 'receipt', amount: 125 });
+    await held;
+    await route.fulfill({ json: { id: 'test-voucher' } });
+  });
+  await page.goto('/tests/e2e/fixtures/vouchers.html');
+  await page.getByLabel('Amount', { exact: true }).fill('125');
+  await page.getByRole('button', { name: 'Save voucher', exact: true }).click();
+  await expect(page.getByLabel('Amount', { exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'New voucher' })).toBeVisible();
+  releasePost();
+  await expect(page.getByRole('alert')).toContainText('Voucher saved');
+  await page.getByRole('button', { name: 'Refresh and close' }).click();
+  await expect(page.getByText('Fixture closed')).toBeVisible();
+  expect(posts).toBe(1);
+});
+
+test('books voucher delete retries refresh without deleting twice', async ({ page }) => {
+  let deletes = 0;
+  await page.route('**/api/books/vouchers/test-voucher', route => {
+    if (route.request().method() === 'DELETE') {
+      deletes++;
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.fulfill({
+      json: {
+        id: 'test-voucher',
+        voucherType: 'receipt',
+        voucherDate: '2026-04-01',
+        voucherNumber: 'TEST-1',
+        amount: 125,
+        editableBody: false,
+        entries: [],
+        items: [],
+      },
+    });
+  });
+  await page.goto('/tests/e2e/fixtures/vouchers.html?detail');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  const confirmation = page.getByRole('dialog', { name: 'Delete voucher', exact: true });
+  await confirmation.getByRole('button', { name: 'Delete voucher', exact: true }).click();
+  await expect(confirmation.getByRole('alert')).toContainText('Voucher deleted');
+  await confirmation.getByRole('button', { name: 'Retry refresh' }).click();
+  await expect(page.getByText('Fixture closed')).toBeVisible();
+  expect(deletes).toBe(1);
+});
+
+test('books voucher desk retries refresh and preserves next-entry focus', async ({ page }) => {
+  let posts = 0;
+  await page.route('**/api/books/ledgers', route =>
+    route.fulfill({
+      json: [
+        { id: 'cash', name: 'Test cash', ledgerType: 'CS' },
+        { id: 'bank', name: 'Test bank', ledgerType: 'BK' },
+      ],
+    }),
+  );
+  await page.route('**/api/books/products', route => route.fulfill({ json: [] }));
+  await page.route('**/api/books/vouchers', route => {
+    posts++;
+    expect(route.request().postDataJSON()).toMatchObject({
+      voucherType: 'contra',
+      partyLedgerId: 'bank',
+      contraLedgerId: 'cash',
+      amount: 125,
+    });
+    return route.fulfill({ json: { id: 'test-voucher' } });
+  });
+  await page.goto('/tests/e2e/fixtures/vouchers.html?desk');
+  await page.getByRole('button', { name: 'Contra', exact: true }).click();
+  const amount = page.getByLabel('Amount', { exact: true });
+  await amount.fill('125');
+  await page.getByRole('button', { name: 'Save & next' }).click();
+  await expect(page.getByRole('alert')).toContainText('Voucher saved');
+  await page.getByRole('button', { name: 'Retry refresh' }).click();
+  await expect(page.getByRole('button', { name: 'Save & next' })).toBeEnabled();
+  await expect(amount).toHaveValue('');
+  await expect(amount).toBeFocused();
+  expect(posts).toBe(1);
+});
+
+test('books voucher workspace keeps the desk mounted during refresh', async ({ page }) => {
+  let loads = 0;
+  await page.route('**/api/books/summary', route =>
+    route.fulfill({ json: { ledgers: 2, products: 0, vouchers: 0, recentImports: [] } }),
+  );
+  await page.route('**/api/books/ledgers', route =>
+    route.fulfill({
+      json: [
+        { id: 'cash', name: 'Test cash', ledgerType: 'CS' },
+        { id: 'bank', name: 'Test bank', ledgerType: 'BK' },
+      ],
+    }),
+  );
+  await page.route('**/api/books/products', route => route.fulfill({ json: [] }));
+  await page.route('**/api/books/vouchers', route => {
+    if (route.request().method() === 'GET') {
+      loads++;
+      return route.fulfill({ json: [] });
+    }
+    return route.fulfill({ json: { id: 'test-voucher' } });
+  });
+  await page.goto('/tests/e2e/fixtures/vouchers.html?workspace');
+  await page.getByRole('button', { name: 'Contra', exact: true }).click();
+  await page.getByLabel('Amount', { exact: true }).fill('125');
+  await page.getByRole('button', { name: 'Save & next' }).click();
+  await expect.poll(() => loads).toBeGreaterThan(1);
+  await expect(page.getByRole('button', { name: 'Contra', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Amount', { exact: true })).toHaveValue('');
+  await expect(page.getByRole('status').filter({ hasText: 'Contra ₹125' })).toBeVisible();
+});

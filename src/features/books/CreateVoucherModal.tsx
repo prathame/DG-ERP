@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { fetchApi } from '../../api';
 import { AppModal } from '../../components/ui';
-import { SearchSelect } from '../../components/ui/SearchSelect';
+import { BooksVoucherEditor, VoucherSelect } from './BooksVoucherEditor';
 
 type VoucherKind =
   | 'receipt'
@@ -71,6 +71,9 @@ export function CreateVoucherModal({
   const [amount, setAmount] = useState('');
   const [lines, setLines] = useState<JournalLine[]>([newLine(), newLine()]);
   const [saving, setSaving] = useState(false);
+  const mutationPending = React.useRef(false);
+  const posted = React.useRef(false);
+  const [created, setCreated] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -147,7 +150,9 @@ export function CreateVoucherModal({
   const usesPurchaseContra = voucherType === 'purchase' || voucherType === 'purchase_return';
 
   async function handleSave() {
+    if (mutationPending.current || loadingLedgers) return;
     setError(null);
+    mutationPending.current = true;
     setSaving(true);
     try {
       const body: Record<string, unknown> = {
@@ -167,15 +172,23 @@ export function CreateVoucherModal({
         body.contraLedgerId = contraLedgerId;
         body.amount = Number(amount);
       }
-      await fetchApi('/books/vouchers', {
-        method: 'POST',
-        body: JSON.stringify(body),
-      });
+      if (!posted.current) {
+        await fetchApi('/books/vouchers', { method: 'POST', body: JSON.stringify(body) });
+        posted.current = true;
+        setCreated(true);
+      }
       await onCreated();
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to save voucher');
+      setError(
+        posted.current
+          ? 'Voucher saved, but the workspace could not refresh. Retry refresh or close this dialog.'
+          : e instanceof Error
+            ? e.message
+            : 'Failed to save voucher',
+      );
     } finally {
+      mutationPending.current = false;
       setSaving(false);
     }
   }
@@ -220,14 +233,21 @@ export function CreateVoucherModal({
     <AppModal
       title="New voucher"
       subtitle="Receipt, payment, sales, purchase, notes, contra, journal, or memorandum"
-      onClose={onClose}
+      onClose={() => {
+        if (!mutationPending.current) onClose();
+      }}
+      closeDisabled={saving}
+      className="voucher-editor"
       size="lg"
       footer={
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="business-actions">
           <button
             type="button"
-            onClick={onClose}
-            className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
+            disabled={saving}
+            onClick={() => {
+              if (!mutationPending.current) onClose();
+            }}
+            className="rounded-lg px-3 py-2 text-sm font-medium"
           >
             Cancel
           </button>
@@ -235,16 +255,18 @@ export function CreateVoucherModal({
             type="button"
             disabled={saving || loadingLedgers}
             onClick={() => void handleSave()}
-            className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-50"
+            className="business-primary"
           >
-            {saving ? 'Saving…' : 'Save voucher'}
+            {saving ? 'Please wait…' : created ? 'Refresh and close' : 'Save voucher'}
           </button>
         </div>
       }
     >
-      <div className="space-y-4">
+      <fieldset disabled={saving || created} className="voucher-editor-fields">
         {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
+          <div role="alert" className="record-field-error">
+            {error}
+          </div>
         )}
 
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -253,11 +275,8 @@ export function CreateVoucherModal({
               key={opt.id}
               type="button"
               onClick={() => setVoucherType(opt.id)}
-              className={`rounded-lg border px-3 py-2 text-left text-sm transition ${
-                voucherType === opt.id
-                  ? 'border-orange-400 bg-orange-50 text-orange-900'
-                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-              }`}
+              aria-pressed={voucherType === opt.id}
+              className="voucher-type-button"
             >
               <div className="font-semibold">{opt.label}</div>
               <div className="text-xs opacity-70">{opt.hint}</div>
@@ -266,144 +285,164 @@ export function CreateVoucherModal({
         </div>
 
         {voucherType === 'memorandum' && (
-          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <p className="rounded-lg border px-3 py-2 text-xs">
             Memorandum lines are stored for reference and stay off trial balance, day book, and cash/bank books.
           </p>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-sm">
-            <span className="mb-1 block text-slate-600">Date</span>
-            <input
-              type="date"
-              value={voucherDate}
-              onChange={e => setVoucherDate(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2"
-            />
-          </label>
-          <label className="block text-sm">
-            <span className="mb-1 block text-slate-600">Voucher no. (optional)</span>
-            <input
-              value={voucherNumber}
-              onChange={e => setVoucherNumber(e.target.value)}
-              placeholder="e.g. CR/12"
-              className="w-full rounded-lg border border-slate-200 px-3 py-2"
-            />
-          </label>
-        </div>
-
-        {voucherType === 'journal' || voucherType === 'memorandum' ? (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-slate-700">
-                {voucherType === 'memorandum' ? 'Memorandum lines' : 'Journal lines'}
-              </span>
-              <button
-                type="button"
-                onClick={() => setLines(prev => [...prev, newLine()])}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-orange-700 hover:bg-orange-50"
-              >
-                <Plus size={14} /> Add line
-              </button>
-            </div>
-            {lines.map((line, idx) => (
-              <div
-                key={line.key}
-                className="grid gap-2 rounded-lg border border-slate-100 bg-slate-50/60 p-2 sm:grid-cols-12"
-              >
-                <div className="sm:col-span-6">
-                  <SearchSelect
-                    options={ledgerOptions}
-                    value={line.ledgerId}
-                    onChange={v => setLines(prev => prev.map((l, i) => (i === idx ? { ...l, ledgerId: v } : l)))}
-                    placeholder="Ledger"
+        <BooksVoucherEditor
+          details={
+            <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-sm">
+                  <span className="mb-1 block">Date</span>
+                  <input
+                    type="date"
+                    value={voucherDate}
+                    onChange={e => setVoucherDate(e.target.value)}
+                    className="w-full rounded-lg border px-3 py-2"
                   />
-                </div>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="Debit"
-                  value={line.debit}
-                  onChange={e =>
-                    setLines(prev => prev.map((l, i) => (i === idx ? { ...l, debit: e.target.value, credit: '' } : l)))
-                  }
-                  className="rounded-lg border border-slate-200 px-2 py-2 text-sm sm:col-span-2"
-                />
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="Credit"
-                  value={line.credit}
-                  onChange={e =>
-                    setLines(prev => prev.map((l, i) => (i === idx ? { ...l, credit: e.target.value, debit: '' } : l)))
-                  }
-                  className="rounded-lg border border-slate-200 px-2 py-2 text-sm sm:col-span-2"
-                />
-                <button
-                  type="button"
-                  disabled={lines.length <= 2}
-                  onClick={() => setLines(prev => prev.filter((_, i) => i !== idx))}
-                  className="inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 disabled:opacity-30 sm:col-span-2"
-                  aria-label="Remove line"
-                >
-                  <Trash2 size={16} />
-                </button>
+                </label>
+                <label className="block text-sm">
+                  <span className="mb-1 block">Voucher no. (optional)</span>
+                  <input
+                    value={voucherNumber}
+                    onChange={e => setVoucherNumber(e.target.value)}
+                    placeholder="e.g. CR/12"
+                    className="w-full rounded-lg border px-3 py-2"
+                  />
+                </label>
               </div>
-            ))}
-          </div>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-sm sm:col-span-1">
-              <span className="mb-1 block text-slate-600">{partyLabel}</span>
-              <SearchSelect
-                options={voucherType === 'contra' ? cashBankOptions : ledgerOptions}
-                value={partyLedgerId}
-                onChange={setPartyLedgerId}
-                placeholder="Select ledger"
-              />
-            </label>
-            <label className="block text-sm sm:col-span-1">
-              <span className="mb-1 block text-slate-600">{contraLabel}</span>
-              <SearchSelect
-                options={contraOptions}
-                value={contraLedgerId}
-                onChange={setContraLedgerId}
-                placeholder={contraPlaceholder}
-              />
-            </label>
-            <label className="block text-sm sm:col-span-2">
-              <span className="mb-1 block text-slate-600">Amount</span>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={amount}
-                onChange={e => setAmount(e.target.value)}
-                className="w-full max-w-xs rounded-lg border border-slate-200 px-3 py-2"
-              />
-            </label>
-          </div>
-        )}
-
-        <label className="block text-sm">
-          <span className="mb-1 block text-slate-600">Narration</span>
-          <input
-            value={narration}
-            onChange={e => setNarration(e.target.value)}
-            placeholder="Optional note"
-            className="w-full rounded-lg border border-slate-200 px-3 py-2"
-          />
-        </label>
-
-        {loadingLedgers && <p className="text-xs text-slate-500">Loading ledgers…</p>}
+            </>
+          }
+          items={
+            <>
+              {voucherType === 'journal' || voucherType === 'memorandum' ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium">
+                      {voucherType === 'memorandum' ? 'Memorandum lines' : 'Journal lines'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setLines(prev => [...prev, newLine()])}
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium"
+                    >
+                      <Plus size={14} /> Add line
+                    </button>
+                  </div>
+                  {lines.map((line, idx) => (
+                    <div key={line.key} className="grid gap-2 rounded-lg border p-2 sm:grid-cols-12">
+                      <div className="sm:col-span-6">
+                        <VoucherSelect
+                          disabled={saving || loadingLedgers || created}
+                          options={ledgerOptions}
+                          label={`Ledger for line ${idx + 1}`}
+                          value={line.ledgerId}
+                          onChange={v => setLines(prev => prev.map((l, i) => (i === idx ? { ...l, ledgerId: v } : l)))}
+                          placeholder="Ledger"
+                        />
+                      </div>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        aria-label={`Debit for line ${idx + 1}`}
+                        placeholder="Debit"
+                        value={line.debit}
+                        onChange={e =>
+                          setLines(prev =>
+                            prev.map((l, i) => (i === idx ? { ...l, debit: e.target.value, credit: '' } : l)),
+                          )
+                        }
+                        className="rounded-lg border px-2 py-2 text-sm sm:col-span-2"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        aria-label={`Credit for line ${idx + 1}`}
+                        placeholder="Credit"
+                        value={line.credit}
+                        onChange={e =>
+                          setLines(prev =>
+                            prev.map((l, i) => (i === idx ? { ...l, credit: e.target.value, debit: '' } : l)),
+                          )
+                        }
+                        className="rounded-lg border px-2 py-2 text-sm sm:col-span-2"
+                      />
+                      <button
+                        type="button"
+                        disabled={lines.length <= 2}
+                        onClick={() => setLines(prev => prev.filter((_, i) => i !== idx))}
+                        className="inline-flex items-center justify-center rounded-lg disabled:opacity-30 sm:col-span-2"
+                        aria-label="Remove line"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="business-field">
+                    <span className="mb-1 block">{partyLabel}</span>
+                    <VoucherSelect
+                      disabled={saving || loadingLedgers || created}
+                      options={voucherType === 'contra' ? cashBankOptions : ledgerOptions}
+                      label={partyLabel}
+                      value={partyLedgerId}
+                      onChange={setPartyLedgerId}
+                      placeholder="Select ledger"
+                    />
+                  </div>
+                  <div className="business-field">
+                    <span className="mb-1 block">{contraLabel}</span>
+                    <VoucherSelect
+                      disabled={saving || loadingLedgers || created}
+                      options={contraOptions}
+                      label={contraLabel}
+                      value={contraLedgerId}
+                      onChange={setContraLedgerId}
+                      placeholder={contraPlaceholder}
+                    />
+                  </div>
+                  <label className="block text-sm sm:col-span-2">
+                    <span className="mb-1 block">Amount</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={amount}
+                      onChange={e => setAmount(e.target.value)}
+                      className="w-full max-w-xs rounded-lg border px-3 py-2"
+                    />
+                  </label>
+                </div>
+              )}
+            </>
+          }
+          review={
+            <>
+              <label className="block text-sm">
+                <span className="mb-1 block">Narration</span>
+                <input
+                  value={narration}
+                  onChange={e => setNarration(e.target.value)}
+                  placeholder="Optional note"
+                  className="w-full rounded-lg border px-3 py-2"
+                />
+              </label>
+            </>
+          }
+        />
+        {loadingLedgers && <p className="text-xs">Loading ledgers…</p>}
         {!loadingLedgers && ledgers.length === 0 && (
-          <p className="text-xs text-amber-700">
+          <p className="text-xs">
             No ledgers yet — open Accounts → Ledger once to set up Cash/Bank, or add a client first.
           </p>
         )}
-      </div>
+      </fieldset>
     </AppModal>
   );
 }
