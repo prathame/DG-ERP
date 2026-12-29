@@ -898,3 +898,168 @@ test('books year controls validate dates and preserve create payload', async ({ 
   await expect(dialog).toHaveCount(0);
   expect(creates).toBe(1);
 });
+
+test('books operational registers block stale collections after a paid bill refresh fails', async ({ page }) => {
+  let payments = 0;
+  let failRefresh = false;
+  let releasePayment!: () => void;
+  const held = new Promise<void>(resolve => {
+    releasePayment = resolve;
+  });
+  await page.route('**/api/invoice-finance/summary*', route =>
+    route.fulfill({
+      json: payments
+        ? []
+        : [
+            {
+              partyKey: 'customer:test',
+              clientName: 'Test party',
+              billDue: 100,
+              balance: 100,
+              advanceBalance: 0,
+              invoiceCount: 1,
+            },
+          ],
+    }),
+  );
+  await page.route('**/api/invoice-finance/open-bills*', route =>
+    failRefresh
+      ? route.fulfill({ status: 400, json: { error: 'Synthetic balance refresh failure' } })
+      : route.fulfill({
+          json: payments
+            ? []
+            : [
+                {
+                  partyKey: 'customer:test',
+                  clientName: 'Test party',
+                  invoiceId: 'test-bill',
+                  invoiceNumber: 'TEST-1',
+                  invoiceDate: '2026-04-01',
+                  dueDate: '2026-04-30',
+                  balance: 100,
+                  grandTotal: 125,
+                  paid: 25,
+                },
+              ],
+        }),
+  );
+  await page.route('**/api/invoice-finance/payments', async route => {
+    payments++;
+    expect(route.request().postDataJSON()).toMatchObject({
+      invoiceId: 'test-bill',
+      amount: 100,
+      paymentDate: '2026-05-01',
+      paymentMethod: 'UPI',
+      referenceNumber: 'TEST-REF',
+      notes: 'Bill-wise payment (Books)',
+    });
+    await held;
+    failRefresh = true;
+    await route.fulfill({ json: { id: 'test-payment' } });
+  });
+  await page.goto('/tests/e2e/fixtures/book-registers.html');
+  await page.getByRole('button', { name: 'Open bills for Test party' }).click();
+  await page.getByRole('button', { name: 'Collect payment for TEST-1' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Collect — TEST-1' });
+  await dialog.getByLabel('Date', { exact: true }).fill('2026-05-01');
+  await dialog.getByLabel('Method').selectOption('UPI');
+  await dialog.getByLabel('Reference').fill(' TEST-REF ');
+  await dialog.getByRole('button', { name: 'Save payment' }).click();
+  await expect(dialog.getByLabel('Amount')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  releasePayment();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Synthetic balance refresh failure');
+  await expect(page.getByRole('button', { name: 'Collect (FIFO)' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Collect payment for TEST-1' })).toHaveCount(0);
+  failRefresh = false;
+  await page.getByRole('button', { name: 'Retry loading' }).click();
+  await expect(page.getByText('No party outstanding.')).toBeVisible();
+  expect(payments).toBe(1);
+});
+
+test('books operational registers preserve purchase return taxes and voucher links', async ({ page }) => {
+  await page.route('**/api/books/purchase-register*', route =>
+    route.fulfill({
+      json: {
+        kind: 'purchase',
+        rows: [
+          {
+            voucherId: 'return-1',
+            date: '2026-04-02',
+            voucherNumber: 'RETURN-1',
+            voucherType: 'purchase_return',
+            partyName: 'Test supplier',
+            amount: -118,
+            taxable: -100,
+            cgst: -9,
+            sgst: -9,
+            igst: 0,
+            narration: 'Returned items',
+          },
+        ],
+        totals: { count: 1, amount: -118, taxable: -100, cgst: -9, sgst: -9, igst: 0 },
+      },
+    }),
+  );
+  await page.goto('/tests/e2e/fixtures/book-registers.html?panel=trade');
+  await expect(page.getByRole('columnheader', { name: 'CGST' })).toBeVisible();
+  const row = page.getByRole('row').filter({ hasText: 'RETURN-1' });
+  await expect(row).toContainText('-118.00');
+  await expect(row).toContainText('-100.00');
+  await expect(row).toContainText('Return');
+  await page.getByRole('button', { name: 'Open voucher RETURN-1' }).click();
+  await expect(page.getByLabel('Last action')).toHaveText('return-1');
+});
+
+test('books operational registers retain note ordering and accessible detail actions', async ({ page }) => {
+  await page.route('**/api/books/vouchers?type=*', route => {
+    const credit = route.request().url().includes('type=credit_note');
+    return route.fulfill({
+      json: [
+        {
+          id: credit ? 'cn' : 'dn',
+          voucherType: credit ? 'credit_note' : 'debit_note',
+          voucherDate: credit ? '2026-04-01' : '2026-04-02',
+          voucherNumber: credit ? 'CN-1' : 'DN-1',
+          amount: credit ? 10 : 20,
+          partyName: 'Test party',
+          contraName: 'Sales',
+          narration: 'Synthetic note',
+        },
+      ],
+    });
+  });
+  await page.goto('/tests/e2e/fixtures/book-registers.html?panel=notes');
+  await expect(page.getByRole('row').nth(1)).toContainText('DN-1');
+  await expect(page.getByRole('row').last()).toContainText('30.00');
+  await page.getByRole('button', { name: 'Open Credit note CN-1' }).click();
+  await expect(page.getByLabel('Last action')).toHaveText('cn');
+});
+
+test('books operational registers keep daily counts and navigation', async ({ page }) => {
+  await page.route('**/api/books/daily-status*', route =>
+    route.fulfill({
+      json: {
+        date: '2026-04-01',
+        voucherCount: 2,
+        dayBookLines: 4,
+        receipts: 125,
+        payments: 0,
+        sales: 0,
+        purchases: 0,
+        openPdcCount: 1,
+        cashBalance: null,
+        bankBalance: 125,
+        byType: [{ voucherType: 'receipt', count: 2, amount: 125 }],
+      },
+    }),
+  );
+  await page.goto('/tests/e2e/fixtures/book-registers.html?panel=daily');
+  const row = page.getByRole('row').filter({ hasText: 'RECEIPT' });
+  await expect(row.getByRole('cell').nth(1)).toHaveText('2');
+  await expect(row.getByRole('cell').nth(2)).toHaveText('125.00');
+  await page.getByRole('button', { name: /1 open PDC cheque/ }).click();
+  await expect(page.getByLabel('Last action')).toHaveText('pdc');
+});

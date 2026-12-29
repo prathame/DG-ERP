@@ -1,3 +1,5 @@
+import { BooksReportSurface } from './BooksReportSurface';
+import { ReportChip, ReportLedger } from '../../../packages/design/reports';
 import React, { useEffect, useState } from 'react';
 import { fetchApi } from '../../api';
 import { LoadingSpinner } from '../../components/ui';
@@ -45,6 +47,7 @@ export function TradeRegisterPanel({
   const [data, setData] = useState<TradeResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
 
   const title = kind === 'sales' ? 'Sales register' : 'Purchase register';
   const endpoint = kind === 'sales' ? '/books/sales-register' : '/books/purchase-register';
@@ -55,6 +58,7 @@ export function TradeRegisterPanel({
     (async () => {
       setLoading(true);
       setError(null);
+      setData(null);
       try {
         const qs = new URLSearchParams();
         if (from) qs.set('from', from);
@@ -70,7 +74,7 @@ export function TradeRegisterPanel({
     return () => {
       cancelled = true;
     };
-  }, [endpoint, from, to, title]);
+  }, [endpoint, from, to, title, retry]);
 
   const showGst = Boolean(
     data &&
@@ -80,128 +84,98 @@ export function TradeRegisterPanel({
       Math.abs(data.totals.taxable) !== Math.abs(data.totals.amount)),
   );
 
+  const gstColumns = [
+    { key: 'taxable', label: 'Taxable', numeric: true },
+    { key: 'cgst', label: 'CGST', numeric: true },
+    { key: 'sgst', label: 'SGST', numeric: true },
+    { key: 'igst', label: 'IGST', numeric: true },
+  ];
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <p className="text-sm text-slate-500">
+    <BooksReportSurface>
+      <header className="business-sheet accounts-register-controls">
+        <h3>{title}</h3>
+        <p className="record-field-hint">
           {kind === 'sales'
-            ? 'Books sales vouchers for the period (ops invoices + manual sales). Separate from the product Sales Register under Reports.'
-            : 'Books purchase vouchers for the period (supplier bills + purchase returns).'}
+            ? 'Books sales vouchers for the period (Ops invoices and manual sales). Separate from the product Sales Register under Reports.'
+            : 'Books purchase vouchers for the period (supplier bills and purchase returns).'}
         </p>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="text-xs text-slate-500">
-            From
-            <input
-              type="date"
-              value={from}
-              onChange={e => setFrom(e.target.value)}
-              className="mt-0.5 block rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
-            />
+        <div className="catalog-toolbar">
+          <label className="business-field">
+            <span>From date</span>
+            <input type="date" value={from} onChange={event => setFrom(event.target.value)} />
           </label>
-          <label className="text-xs text-slate-500">
-            To
-            <input
-              type="date"
-              value={to}
-              onChange={e => setTo(e.target.value)}
-              className="mt-0.5 block rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
-            />
+          <label className="business-field">
+            <span>To date</span>
+            <input type="date" value={to} onChange={event => setTo(event.target.value)} />
           </label>
         </div>
-      </div>
-
+      </header>
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
+        <div className="business-sheet accounts-register-controls" role="alert">
+          <p className="record-field-error">{error}</p>
+          <div className="business-actions">
+            <button type="button" onClick={() => setRetry(value => value + 1)}>
+              Retry loading
+            </button>
+          </div>
+        </div>
       )}
-
       {loading ? (
-        <div className="flex justify-center py-16">
+        <div className="business-empty" role="status">
           <LoadingSpinner />
+          <span>Loading register…</span>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-sm">
-            <span className="font-medium text-slate-800">{title}</span>
-            <span className="tabular-nums text-slate-600">
-              {data?.totals.count || 0} voucher(s) · ₹{money(data?.totals.amount || 0)}
-            </span>
-          </div>
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-3 py-2">Date</th>
-                <th className="px-3 py-2">Voucher</th>
-                <th className="px-3 py-2">{partyLabel}</th>
-                {showGst && <th className="px-3 py-2 text-right">Taxable</th>}
-                {showGst && <th className="px-3 py-2 text-right">CGST</th>}
-                {showGst && <th className="px-3 py-2 text-right">SGST</th>}
-                {showGst && <th className="px-3 py-2 text-right">IGST</th>}
-                <th className="px-3 py-2 text-right">Amount</th>
-                <th className="px-3 py-2">Narration</th>
-              </tr>
-            </thead>
-            <tbody>
-              {!data?.rows.length ? (
-                <tr>
-                  <td colSpan={showGst ? 9 : 5} className="px-3 py-8 text-center text-slate-500">
-                    No {kind} vouchers in this period.
-                  </td>
-                </tr>
-              ) : (
-                data.rows.map(row => (
-                  <tr key={row.voucherId} className="border-t border-slate-100">
-                    <td className="px-3 py-2 whitespace-nowrap tabular-nums">{String(row.date).slice(0, 10)}</td>
-                    <td className="px-3 py-2">
-                      <button
-                        type="button"
-                        className="text-sky-700 hover:underline"
-                        onClick={() => onOpenVoucher(row.voucherId)}
-                      >
-                        {row.voucherNumber || '—'}
-                      </button>
-                      {row.voucherType === 'purchase_return' && (
-                        <span className="ml-1 text-[10px] uppercase text-amber-700">Return</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 max-w-[12rem] truncate" title={row.partyName || ''}>
-                      {row.partyName || '—'}
-                    </td>
-                    {showGst && <td className="px-3 py-2 text-right tabular-nums">{money(row.taxable)}</td>}
-                    {showGst && (
-                      <td className="px-3 py-2 text-right tabular-nums">{row.cgst ? money(row.cgst) : ''}</td>
-                    )}
-                    {showGst && (
-                      <td className="px-3 py-2 text-right tabular-nums">{row.sgst ? money(row.sgst) : ''}</td>
-                    )}
-                    {showGst && (
-                      <td className="px-3 py-2 text-right tabular-nums">{row.igst ? money(row.igst) : ''}</td>
-                    )}
-                    <td className="px-3 py-2 text-right tabular-nums font-medium">{money(row.amount)}</td>
-                    <td className="px-3 py-2 max-w-[14rem] truncate text-slate-500" title={row.narration || ''}>
-                      {row.narration || ''}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-            {data && data.rows.length > 0 && (
-              <tfoot>
-                <tr className="border-t border-slate-200 bg-slate-50 font-medium">
-                  <td className="px-3 py-2" colSpan={3}>
-                    Total
-                  </td>
-                  {showGst && <td className="px-3 py-2 text-right tabular-nums">{money(data.totals.taxable)}</td>}
-                  {showGst && <td className="px-3 py-2 text-right tabular-nums">{money(data.totals.cgst)}</td>}
-                  {showGst && <td className="px-3 py-2 text-right tabular-nums">{money(data.totals.sgst)}</td>}
-                  {showGst && <td className="px-3 py-2 text-right tabular-nums">{money(data.totals.igst)}</td>}
-                  <td className="px-3 py-2 text-right tabular-nums">{money(data.totals.amount)}</td>
-                  <td className="px-3 py-2" />
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
+        !error &&
+        data && (
+          <ReportLedger
+            title={title}
+            summary={`${data.totals.count || 0} voucher(s) · ₹${money(data.totals.amount || 0)}`}
+            empty={`No ${kind} vouchers in this period.`}
+            columns={[
+              { key: 'voucher', label: 'Voucher' },
+              { key: 'date', label: 'Date' },
+              { key: 'party', label: partyLabel },
+              ...(showGst ? gstColumns : []),
+              { key: 'amount', label: 'Amount', numeric: true },
+              { key: 'narration', label: 'Narration' },
+            ]}
+            rows={data.rows.map(row => ({
+              id: row.voucherId,
+              cells: {
+                voucher: (
+                  <div className="business-actions">
+                    <button
+                      type="button"
+                      onClick={() => onOpenVoucher(row.voucherId)}
+                      aria-label={`Open voucher ${row.voucherNumber || row.voucherType || ''}`}
+                    >
+                      {row.voucherNumber || 'View voucher'}
+                    </button>
+                    {row.voucherType === 'purchase_return' && <ReportChip>Return</ReportChip>}
+                  </div>
+                ),
+                date: String(row.date).slice(0, 10),
+                party: row.partyName || '—',
+                taxable: money(row.taxable),
+                cgst: row.cgst ? money(row.cgst) : '',
+                sgst: row.sgst ? money(row.sgst) : '',
+                igst: row.igst ? money(row.igst) : '',
+                amount: money(row.amount),
+                narration: row.narration || '',
+              },
+            }))}
+            footer={{
+              voucher: 'Total',
+              taxable: money(data.totals.taxable),
+              cgst: money(data.totals.cgst),
+              sgst: money(data.totals.sgst),
+              igst: money(data.totals.igst),
+              amount: money(data.totals.amount),
+            }}
+          />
+        )
       )}
-    </div>
+    </BooksReportSurface>
   );
 }

@@ -1,3 +1,5 @@
+import { BooksReportSurface } from './BooksReportSurface';
+import { ReportLedger, ReportMetrics } from '../../../packages/design/reports';
 import React, { useEffect, useState } from 'react';
 import { fetchApi } from '../../api';
 import { LoadingSpinner } from '../../components/ui';
@@ -48,12 +50,14 @@ export function DailyStatusPanel({ onNavigate }: { onNavigate: (tab: string) => 
   const [data, setData] = useState<DailyStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       setLoading(true);
       setError(null);
+      setData(null);
       try {
         const row = await fetchApi<DailyStatus>(`/books/daily-status?date=${encodeURIComponent(date)}`);
         if (!cancelled) setData(row);
@@ -66,119 +70,84 @@ export function DailyStatusPanel({ onNavigate }: { onNavigate: (tab: string) => 
     return () => {
       cancelled = true;
     };
-  }, [date]);
+  }, [date, retry]);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-slate-900">Daily status</h2>
-          <p className="text-sm text-slate-500">
-            Miracle-style desk — today’s Books snapshot and shortcuts into the reports you already use.
-          </p>
-        </div>
-        <label className="text-xs text-slate-500">
-          Date
-          <input
-            type="date"
-            value={date}
-            onChange={e => setDate(e.target.value)}
-            className="mt-0.5 block rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
-          />
+    <BooksReportSurface>
+      <header className="business-sheet accounts-register-controls">
+        <h3>Daily status</h3>
+        <p className="record-field-hint">Your daily Books snapshot and shortcuts to financial reports.</p>
+        <label className="business-field">
+          <span>Date</span>
+          <input type="date" value={date} onChange={event => setDate(event.target.value)} />
         </label>
-      </div>
-
+      </header>
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
-      )}
-
-      {loading ? (
-        <div className="flex justify-center py-16">
-          <LoadingSpinner />
+        <div className="business-sheet accounts-register-controls" role="alert">
+          <p className="record-field-error">{error}</p>
+          <div className="business-actions">
+            <button type="button" onClick={() => setRetry(value => value + 1)}>
+              Retry loading
+            </button>
+          </div>
         </div>
-      ) : data ? (
+      )}
+      {loading ? (
+        <div className="business-empty" role="status">
+          <LoadingSpinner />
+          <span>Loading daily status…</span>
+        </div>
+      ) : !error && data ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {[
+          <ReportMetrics
+            items={[
               { label: 'Vouchers', value: String(data.voucherCount) },
               { label: 'Day-book lines', value: String(data.dayBookLines) },
               { label: 'Receipts', value: money(data.receipts) },
               { label: 'Payments', value: money(data.payments) },
               { label: 'Sales', value: money(data.sales) },
               { label: 'Purchases', value: money(data.purchases) },
-              {
-                label: 'Cash (as on)',
-                value: data.cashBalance == null ? '—' : money(data.cashBalance),
-              },
-              {
-                label: 'Bank (as on)',
-                value: data.bankBalance == null ? '—' : money(data.bankBalance),
-              },
-            ].map(c => (
-              <div key={c.label} className="rounded-xl border border-slate-200 bg-white px-3 py-3 shadow-sm">
-                <div className="text-xs uppercase tracking-wide text-slate-500">{c.label}</div>
-                <div className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{c.value}</div>
-              </div>
-            ))}
-          </div>
-
+              { label: 'Cash (as on)', value: data.cashBalance == null ? '—' : money(data.cashBalance) },
+              { label: 'Bank (as on)', value: data.bankBalance == null ? '—' : money(data.bankBalance) },
+            ]}
+          />
           {data.openPdcCount > 0 && (
-            <button
-              type="button"
-              onClick={() => onNavigate('pdc')}
-              className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-left text-sm text-amber-900 hover:bg-amber-100"
-            >
-              {data.openPdcCount} open PDC cheque{data.openPdcCount === 1 ? '' : 's'} — open PDC register
-            </button>
-          )}
-
-          {data.byType.length > 0 && (
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="min-w-full text-sm">
-                <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="px-3 py-2">Type</th>
-                    <th className="px-3 py-2 text-right">Count</th>
-                    <th className="px-3 py-2 text-right">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.byType.map(r => (
-                    <tr key={r.voucherType} className="border-t border-slate-100">
-                      <td className="px-3 py-2 uppercase">{r.voucherType}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{r.count}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{money(r.amount)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="business-actions">
+              <button type="button" onClick={() => onNavigate('pdc')}>
+                {data.openPdcCount} open PDC cheque{data.openPdcCount === 1 ? '' : 's'} — open PDC register
+              </button>
             </div>
           )}
-
-          {data.voucherCount === 0 && (
-            <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-6 text-center text-sm text-slate-500">
-              No posting vouchers on this date.
-            </p>
+          {!!data.byType.length && (
+            <ReportLedger
+              title="Vouchers by type"
+              columns={[
+                { key: 'type', label: 'Type' },
+                { key: 'count', label: 'Count', numeric: true },
+                { key: 'amount', label: 'Amount', numeric: true },
+              ]}
+              rows={data.byType.map(row => ({
+                id: row.voucherType,
+                cells: { type: row.voucherType.toUpperCase(), count: row.count, amount: money(row.amount) },
+              }))}
+            />
           )}
+          {data.voucherCount === 0 && <p className="business-empty">No posting vouchers on this date.</p>}
         </>
       ) : null}
-
-      <div>
-        <h3 className="mb-2 text-sm font-semibold text-slate-800">Open report</h3>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {SHORTCUTS.map(s => (
-            <button
-              key={s.tab}
-              type="button"
-              onClick={() => onNavigate(s.tab)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-left hover:border-orange-300 hover:bg-orange-50/50"
-            >
-              <div className="text-sm font-semibold text-slate-800">{s.label}</div>
-              <div className="text-xs text-slate-500">{s.hint}</div>
+      <section className="business-sheet accounts-register-controls" aria-label="Report shortcuts">
+        <h3>Open report</h3>
+        <div className="business-actions">
+          {SHORTCUTS.map(shortcut => (
+            <button key={shortcut.tab} type="button" onClick={() => onNavigate(shortcut.tab)} title={shortcut.hint}>
+              <span>
+                {shortcut.label}
+                <small className="block record-field-hint">{shortcut.hint}</small>
+              </span>
             </button>
           ))}
         </div>
-      </div>
-    </div>
+      </section>
+    </BooksReportSurface>
   );
 }
