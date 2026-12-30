@@ -1,5 +1,7 @@
 # Dhandho redesign checkpoint
 
+Latest: `codex/broadcast-settings`, based on merged #577 (`e993af27`). Resume broadcast delivery-history/polling recovery next; see latest checkpoint below.
+
 Main includes settings user/access management through PR #576 (`d8f98a16`). The current branch is `codex/communications-settings`, based on that commit. This checkpoint redesigns email setup/history and WhatsApp connection/template/reminder presentation. Do not resume older merged branches.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
@@ -473,3 +475,12 @@ Latest verification: 22 UI tests and three offline smoke tests passed; typecheck
 - Six focused Chrome checks use mocked APIs: email load retry, credential-preserving save and test gating, pending controls, mobile history retry/cards, template/password failure recovery, resumed WhatsApp polling and post-disconnect status retry, WhatsApp template/reminder retries, and guarded connect/QR flow. Command: `PLAYWRIGHT_CHANNEL=chrome npx playwright test -c playwright.workspace.config.ts --grep 'communications settings'`. Mobile light template and dark history screenshots reviewed. TypeScript, scoped lint (zero errors, three pre-existing SettingsView warnings), format and whitespace checks pass.
 - No real email, WhatsApp message, campaign or account change was sent. Browser fixtures simulate desktop/mobile shells; native devices, complete SettingsView integration, tenant/backend permission enforcement and live provider interoperability remain unverified. Broad/build/native suites were not repeated.
 - Next: **WhatsAppBroadcastPanel**. Preserve recipient modes, selection, attachments, campaign progress and recipient history while adding platform presentation, explicit loading/retry states, accessible controls, pending guards and reliable polling. Then remaining identity/bill/data settings, hospitality, service/admin screens and desktop/mobile analytics polish. Overall redesign and production verification remain incomplete.
+
+
+## Broadcast composer checkpoint
+
+Branch `codex/broadcast-settings` starts from merged #577 (`e993af27`). Campaign composition now has a workspace surface, touch-sized controls, labelled message/search inputs and selected audience state. Search-result bulk selection preserves selections outside the filter. Recipient load failures offer retry and block sends, stale list responses are ignored, and a native disabled fieldset plus synchronous pending guard protects sends and edits. Disconnected sessions cannot submit through the handler. Existing recipient modes, API payloads and attachments remain.
+
+Validation: TypeScript and scoped ESLint pass; focused mocked browser coverage exercises failed recipient loading, filtered selection preservation and pending send protection. No actual campaign was sent. Full native/integration review remains pending.
+
+Next: broadcast connection/history load errors, campaign polling recovery and resumption, recipient delivery-history presentation, attachment validation and visual review. This is the composer checkpoint, not completion of the entire broadcast redesign. Continue in the durable redesign worktree and preserve the original checkout.

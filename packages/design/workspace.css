@@ -3327,3 +3327,39 @@ html.dark .communications-panel button.communications-primary {
 .care-mobile .communications-summary .report-metrics {
   grid-template-columns: minmax(0, 1fr);
 }
+
+.broadcast-workspace {
+  min-width: 0;
+  color: var(--workspace-ink);
+}
+.broadcast-workspace header h3 {
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+.broadcast-workspace header p {
+  color: var(--workspace-muted);
+  margin-top: 6px;
+}
+.broadcast-workspace fieldset {
+  min-width: 0;
+}
+.broadcast-workspace button {
+  min-height: 44px;
+}
+.broadcast-workspace input:not([type='checkbox']):not([type='file']),
+.broadcast-workspace textarea {
+  background: var(--workspace-sheet);
+  color: var(--workspace-ink);
+  border-color: var(--workspace-rule);
+}
+.broadcast-workspace button[aria-pressed='true'] {
+  background: var(--workspace-ink);
+  color: var(--workspace-sheet) !important;
+  border-color: var(--workspace-ink);
+}
+.broadcast-workspace fieldset:disabled {
+  opacity: 0.65;
+}
+.care-mobile .broadcast-workspace fieldset {
+  padding: 16px;
+}

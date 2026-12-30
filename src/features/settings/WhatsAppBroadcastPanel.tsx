@@ -46,6 +46,9 @@ export function WhatsAppBroadcastPanel() {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [recipientType, setRecipientType] = useState<RecipientType>('all_customers');
   const [sending, setSending] = useState(false);
+  const pending = useRef(false);
+  const [listError, setListError] = useState(false);
+  const [listVersion, setListVersion] = useState(0);
   const [activeBroadcast, setActiveBroadcast] = useState<BroadcastStatus | null>(null);
   const [recentBroadcasts, setRecentBroadcasts] = useState<BroadcastStatus[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -78,10 +81,13 @@ export function WhatsAppBroadcastPanel() {
 
   useEffect(() => {
     if (!isSelectedMode) return;
+    let active = true;
     setLoadingList(true);
+    setListError(false);
     const endpoint = isCustomerMode ? '/customers?limit=500' : '/vendors?limit=500';
     fetchApi<{ data?: Recipient[]; rows?: Recipient[] } | Recipient[]>(endpoint)
       .then(res => {
+        if (!active) return;
         const rows = Array.isArray(res)
           ? res
           : ((res as { data?: Recipient[]; rows?: Recipient[] }).data ?? (res as { rows?: Recipient[] }).rows ?? []);
@@ -89,10 +95,16 @@ export function WhatsAppBroadcastPanel() {
         if (isCustomerMode) setAllCustomers(withPhone);
         else setAllVendors(withPhone);
       })
-      .catch(() => {})
-      .finally(() => setLoadingList(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recipientType]);
+      .catch(() => {
+        if (active) setListError(true);
+      })
+      .finally(() => {
+        if (active) setLoadingList(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [recipientType, isCustomerMode, isSelectedMode, listVersion]);
 
   const filteredList = list.filter(
     r => r.name.toLowerCase().includes(search.toLowerCase()) || r.phone.includes(search),
@@ -165,6 +177,7 @@ export function WhatsAppBroadcastPanel() {
   };
 
   const handleSend = async () => {
+    if (pending.current || waStatus?.status !== 'connected' || (isSelectedMode && (loadingList || listError))) return;
     if (!message.trim()) {
       setError('Please enter a message');
       return;
@@ -173,6 +186,7 @@ export function WhatsAppBroadcastPanel() {
       setError('Select at least one recipient');
       return;
     }
+    pending.current = true;
     setError(null);
     setSending(true);
     try {
@@ -211,6 +225,7 @@ export function WhatsAppBroadcastPanel() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to start broadcast');
     } finally {
+      pending.current = false;
       setSending(false);
     }
   };
@@ -234,14 +249,19 @@ export function WhatsAppBroadcastPanel() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="broadcast-workspace space-y-4">
+      <header>
+        <h3>Broadcast campaigns</h3>
+        <p>Choose your audience and compose a message with an optional image.</p>
+      </header>
       {!isConnected && (
         <div className="rounded-lg bg-yellow-50 border border-yellow-200 px-4 py-3 text-sm text-yellow-800">
           ⚠️ WhatsApp not connected. Connect above to send broadcasts.
         </div>
       )}
 
-      <div className={`space-y-4 ${!isConnected ? 'opacity-50 pointer-events-none' : ''}`}>
+      <fieldset disabled={!isConnected || sending} className="business-sheet communications-section space-y-4">
+        <legend className="sr-only">Compose broadcast</legend>
         {/* Recipient type — 4 options */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1.5">Send to</label>
@@ -289,12 +309,20 @@ export function WhatsAppBroadcastPanel() {
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
+              aria-label="Search recipients"
               placeholder={`Search ${isCustomerMode ? 'customers' : 'vendors'}…`}
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
             />
             <div className="border border-gray-200 rounded-lg max-h-48 overflow-y-auto">
               {loadingList ? (
                 <p className="text-xs text-gray-400 p-3">Loading…</p>
+              ) : listError ? (
+                <div role="alert" className="communications-notice">
+                  Recipients could not be loaded.{' '}
+                  <button type="button" onClick={() => setListVersion(v => v + 1)}>
+                    Retry recipients
+                  </button>
+                </div>
               ) : filteredList.length === 0 ? (
                 <p className="text-xs text-gray-400 p-3">
                   No {isCustomerMode ? 'customers' : 'vendors'} with phone numbers found
@@ -305,12 +333,21 @@ export function WhatsAppBroadcastPanel() {
                   <button
                     type="button"
                     onClick={() => {
-                      if (selectedIds.size === filteredList.length) setSelectedIds(new Set());
-                      else setSelectedIds(new Set(filteredList.map(r => r.id)));
+                      setSelectedIds(prev => {
+                        const next = new Set(prev);
+                        const allSelected = filteredList.every(r => prev.has(r.id));
+                        filteredList.forEach(r => {
+                          if (allSelected) next.delete(r.id);
+                          else next.add(r.id);
+                        });
+                        return next;
+                      });
                     }}
                     className="w-full text-left px-3 py-2 text-xs text-orange-600 hover:bg-orange-50 border-b border-gray-100 font-medium"
                   >
-                    {selectedIds.size === filteredList.length ? 'Deselect all' : `Select all ${filteredList.length}`}
+                    {filteredList.every(r => selectedIds.has(r.id))
+                      ? 'Deselect visible'
+                      : `Select visible (${filteredList.length})`}
                   </button>
                   {filteredList.map(r => (
                     <label key={r.id} className="flex items-center gap-2.5 px-3 py-2 hover:bg-gray-50 cursor-pointer">
@@ -334,7 +371,9 @@ export function WhatsAppBroadcastPanel() {
 
         {/* Message */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Message</label>
+          <label htmlFor="broadcast-msg" className="block text-sm font-medium text-gray-700 mb-1">
+            Message
+          </label>
           <textarea
             id="broadcast-msg"
             rows={4}
@@ -403,12 +442,21 @@ export function WhatsAppBroadcastPanel() {
           />
         </div>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-red-600">
+            {error}
+          </p>
+        )}
 
         <button
           type="button"
           onClick={handleSend}
-          disabled={sending || !message.trim() || (isSelectedMode && selectedIds.size === 0)}
+          disabled={
+            sending ||
+            !isConnected ||
+            !message.trim() ||
+            (isSelectedMode && (loadingList || listError || selectedIds.size === 0))
+          }
           className="w-full py-2.5 rounded-lg bg-[#25D366] text-white font-semibold text-sm hover:bg-[#1ebe5d] disabled:opacity-50"
         >
           {sending
@@ -417,7 +465,7 @@ export function WhatsAppBroadcastPanel() {
               ? `Send to ${selectedIds.size} ${isCustomerMode ? 'customers' : 'vendors'}`
               : 'Send Broadcast'}
         </button>
-      </div>
+      </fieldset>
 
       {/* Active broadcast progress */}
       {activeBroadcast && activeBroadcast.status === 'running' && (
