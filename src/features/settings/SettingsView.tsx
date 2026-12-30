@@ -2732,14 +2732,14 @@ export function SettingsView({
 
               {/* Data Management - Admin only */}
               {isAdmin && (
-                <div className={cn(settingsPanel(), !showTab('data') && 'hidden')}>
+                <div className={cn(settingsPanel(), 'data-management-settings', !showTab('data') && 'hidden')}>
                   <div className={settingsPanelHead('', true)}>
                     <h3 className="font-bold text-base sm:text-lg flex items-center gap-1.5">
                       <HardDrive size={16} className="shrink-0 text-gray-500" strokeWidth={2} />
                       {st('settings.dataManagement')}
                     </h3>
                   </div>
-                  <div className="p-4 sm:p-6 space-y-3">
+                  <div className="data-management-body">
                     {mobileApp && (
                       <p className="text-xs sm:text-sm text-gray-500 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2.5 leading-relaxed">
                         {serviceMobile ? (
@@ -2752,7 +2752,7 @@ export function SettingsView({
                         (backups, invoices, bug reports).
                       </p>
                     )}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="data-transfer-actions">
                       <button
                         type="button"
                         disabled={backupBusy || restoreBusy}
@@ -2823,7 +2823,7 @@ export function SettingsView({
                       </button>
                       <label
                         className={cn(
-                          'dg-compact w-full h-10 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl text-sm font-bold bg-amber-600 text-white hover:bg-amber-700 cursor-pointer',
+                          'data-restore-control dg-compact w-full h-10 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl text-sm font-bold bg-amber-600 text-white hover:bg-amber-700 cursor-pointer',
                           (restoreBusy || backupBusy) && 'opacity-60 pointer-events-none',
                         )}
                       >
@@ -2838,8 +2838,9 @@ export function SettingsView({
                         {restoreBusy ? `Restoring… ${restorePct?.percent ?? 0}%` : st('settings.restoreBackup')}
                         <input
                           type="file"
+                          aria-label={st('settings.restoreBackup')}
                           accept=".json"
-                          className="hidden"
+                          className="sr-only"
                           disabled={restoreBusy || backupBusy}
                           onChange={async e => {
                             const file = e.target.files?.[0];
@@ -2962,7 +2963,7 @@ export function SettingsView({
                         </div>
                       </div>
                     )}
-                    <div className="border-t border-gray-100 pt-3 space-y-3">
+                    <div className="data-backup-preferences">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <span className="text-sm font-bold">Auto Backup</span>
@@ -3030,6 +3031,7 @@ export function SettingsView({
                                 Frequency
                               </label>
                               <select
+                                aria-label="Backup frequency"
                                 value={
                                   serviceMobile && !['daily', 'weekly', 'monthly'].includes(backupSettings.frequency)
                                     ? 'daily'
@@ -3079,6 +3081,7 @@ export function SettingsView({
                                 </label>
                                 <input
                                   type="number"
+                                  aria-label="Backup interval in days"
                                   min={1}
                                   max={365}
                                   value={backupSettings.intervalDays}
@@ -3116,6 +3119,7 @@ export function SettingsView({
                             </label>
                             <input
                               type="email"
+                              aria-label={serviceMobile ? 'Gmail (optional)' : 'Email backup to (optional)'}
                               value={backupSettings.email || ''}
                               placeholder="you@gmail.com"
                               onBlur={async e => {

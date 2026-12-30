@@ -528,3 +528,10 @@ TypeScript, formatting and whitespace checks pass. Scoped lint reports only the 
 Latest branch `codex/billing-preferences`, based on merged #583 (`9873afb2`). Billing preferences use scoped workspace form spacing, section separators, touch-sized controls and reduced-motion handling. GST/barcode/warranty/reward toggles expose labelled switch states; hospitality price choices expose selected state. Custom units, footer and FSSAI inputs have accessible names. A disabled fieldset prevents edits while saving. Existing API payload, GST/HSN coupling, platform/business feature gates, invoice preview and normalization remain unchanged.
 
 TypeScript, formatting and whitespace checks pass; scoped lint has the same three SettingsView warnings. No browser/native test or real settings write performed. Authenticated visual/save integration review remains pending. Next: data-management presentation, plus separate billing reliability work for failed initial loads and asynchronous logo/signature read lifecycle. Durable broadcast idempotency remains unresolved.
+
+
+## Data-management presentation checkpoint
+
+Latest branch `codex/data-management-settings`, based on merged #584 (`d9b86397`). Data-management actions have responsive grouping, workspace spacing, larger controls and labelled backup preference fields. Restore file selection is now visually hidden but keyboard-focusable, with a visible focus outline on its label. PercentProgressBar exposes its existing stage label as its accessible name. Existing Admin/platform gates, export/restore handlers, destructive confirmation and scheduling behavior are unchanged. Cloud automatic backup remains a preference only as already explained in the UI.
+
+TypeScript, formatting and whitespace checks pass; scoped lint has the same three SettingsView warnings. No actual backup/export/restore or browser/native check performed. Next: billing settings load/file-read reliability, backup preference save/error handling and authenticated keyboard/visual review. Durable campaign idempotency and broader platform verification remain unresolved.

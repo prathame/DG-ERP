@@ -3491,3 +3491,57 @@ html.dark .communications-panel button.communications-primary {
     transition: none;
   }
 }
+
+.data-management-body {
+  display: grid;
+  gap: 24px;
+  padding: clamp(16px, 3vw, 28px);
+}
+.data-transfer-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.data-management-settings button,
+.data-management-settings .data-restore-control {
+  min-height: 44px;
+  height: auto;
+  padding-block: 10px;
+}
+.data-management-settings button[role='switch'] {
+  min-width: 52px;
+  background: var(--workspace-panel);
+  border: 1px solid var(--workspace-rule);
+}
+.data-management-settings button[role='switch'][aria-checked='true'] {
+  background: var(--workspace-accent);
+}
+.data-backup-preferences {
+  display: grid;
+  gap: 16px;
+  padding-top: 24px;
+  border-top: 1px solid var(--workspace-rule);
+}
+.data-management-settings :is(select, input:not([type='file'])) {
+  min-height: 44px;
+  background: var(--workspace-sheet);
+  color: var(--workspace-ink);
+  border-color: var(--workspace-rule);
+}
+.data-management-settings :focus-visible,
+.data-restore-control:focus-within {
+  outline: 2px solid var(--workspace-focus);
+  outline-offset: 3px;
+}
+@media (max-width: 650px) {
+  .data-transfer-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .data-management-settings button,
+  .data-management-settings span,
+  .data-management-settings [role='progressbar'] div {
+    transition: none;
+  }
+}
