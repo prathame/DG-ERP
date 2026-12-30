@@ -3203,3 +3203,127 @@ html.dark .web-invoice-ledger thead th {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Communications settings share workspace tokens and app-owned care layouts. */
+.communications-panel {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.communications-section {
+  padding: clamp(16px, 3vw, 28px);
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.communications-section h3,
+.communications-fields legend {
+  font-size: 1rem;
+  font-weight: 650;
+}
+.communications-fields {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.communications-fields legend {
+  margin-bottom: 16px;
+}
+.communications-help {
+  color: var(--workspace-muted);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.communications-actions,
+.communications-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.communications-panel :is(.communications-section, .communications-notice) button,
+.communications-nav button {
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 10px;
+  background: var(--workspace-sheet);
+  color: var(--workspace-ink);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.communications-panel :is(.communications-section, .communications-notice) button:disabled,
+.communications-nav button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.communications-panel :is(.communications-section, .communications-notice) button:focus-visible,
+.communications-nav button:focus-visible {
+  outline: 2px solid var(--workspace-accent);
+  outline-offset: 3px;
+}
+.communications-nav button[aria-current='page'],
+.communications-panel button.communications-primary {
+  background: var(--workspace-ink);
+  color: var(--workspace-sheet);
+  border-color: var(--workspace-ink);
+}
+.communications-notice,
+.communications-preview {
+  padding: 16px;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 12px;
+  background: var(--workspace-sheet);
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.communications-preview {
+  white-space: pre-wrap;
+}
+.communications-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.communications-check input {
+  accent-color: var(--workspace-accent);
+}
+.communications-template {
+  width: 100%;
+  min-height: 130px;
+  padding: 12px;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 10px;
+  background: var(--workspace-sheet);
+  color: var(--workspace-ink);
+  resize: vertical;
+}
+.communications-qr {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.communications-qr img {
+  background: white;
+  padding: 8px;
+  max-width: 100%;
+}
+.care-mobile .communications-actions > button {
+  flex: 1 1 auto;
+}
+.care-mobile .communications-section .record-editor-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Override the legacy global dark text rule for selected controls. */
+html.dark .communications-nav button[aria-current='page'],
+html.dark .communications-panel button.communications-primary {
+  color: var(--workspace-sheet) !important;
+}
+.care-mobile .communications-summary .report-metrics {
+  grid-template-columns: minmax(0, 1fr);
+}
