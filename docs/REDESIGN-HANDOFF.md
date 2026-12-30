@@ -484,3 +484,10 @@ Branch `codex/broadcast-settings` starts from merged #577 (`e993af27`). Campaign
 Validation: TypeScript and scoped ESLint pass; focused mocked browser coverage exercises failed recipient loading, filtered selection preservation and pending send protection. No actual campaign was sent. Full native/integration review remains pending.
 
 Next: broadcast connection/history load errors, campaign polling recovery and resumption, recipient delivery-history presentation, attachment validation and visual review. This is the composer checkpoint, not completion of the entire broadcast redesign. Continue in the durable redesign worktree and preserve the original checkout.
+
+
+## Broadcast history checkpoint
+
+Latest branch: `codex/broadcast-history`, based on merged #578 (`28a6e8b1`). Campaign and recipient history now use ReportLedger tables/cards via the existing platform layout context. Overview failures and recipient failures expose retries. Pending recipient states are displayed accurately instead of being marked failed. Running campaigns resume polling on mount; recursive requests avoid overlap, ignore stale results after cleanup, stop on failure and offer read-only retry. No automatic campaign resubmission occurs. Audience selection now exposes aria-pressed.
+
+TypeScript and scoped lint pass. Focused mocked composer and history/recovery browser checks pass; no real messages sent. Native and visual verification remain pending. Next: attachment validation/read lifecycle, ambiguous send-failure recovery and multi-running-campaign review, then remaining identity/bill/data settings. The broadcast redesign and full production verification remain incomplete. Resume this checkpoint instead of older branch instructions above.
