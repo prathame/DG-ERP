@@ -491,3 +491,12 @@ Next: broadcast connection/history load errors, campaign polling recovery and re
 Latest branch: `codex/broadcast-history`, based on merged #578 (`28a6e8b1`). Campaign and recipient history now use ReportLedger tables/cards via the existing platform layout context. Overview failures and recipient failures expose retries. Pending recipient states are displayed accurately instead of being marked failed. Running campaigns resume polling on mount; recursive requests avoid overlap, ignore stale results after cleanup, stop on failure and offer read-only retry. No automatic campaign resubmission occurs. Audience selection now exposes aria-pressed.
 
 TypeScript and scoped lint pass. Focused mocked composer and history/recovery browser checks pass; no real messages sent. Native and visual verification remain pending. Next: attachment validation/read lifecycle, ambiguous send-failure recovery and multi-running-campaign review, then remaining identity/bill/data settings. The broadcast redesign and full production verification remain incomplete. Resume this checkpoint instead of older branch instructions above.
+
+
+## Broadcast attachment and uncertain-send checkpoint
+
+Latest branch `codex/broadcast-send-recovery`, based on merged #579 (`60bf8bfe`). Image inputs validate non-empty JPEG/PNG/WebP files up to 5 MB; object URL previews are revoked on replacement/removal/unmount. Attachment read errors and aborts fail before submission. Successful sends reset the file input. Placeholder insertion respects the message length limit.
+
+Unconfirmed POST outcomes retain the draft and block another send in the mounted panel. Users can refresh history (GET only), review it and explicitly acknowledge duplication risk before enabling a new send. This is not backend idempotency: the guard does not survive remount/reload, and history can be delayed. Backend idempotency and durable recovery remain future work.
+
+TypeScript and scoped lint pass; focused mocked checks cover invalid/valid attachment selection and removal, uncertain submission lock, history refresh, acknowledgment and existing composer/history flows. No real messages sent. Native/visual and real attachment interoperability remain pending. Next: multi-running-campaign review and durable submission recovery, then remaining identity/bill/data settings. Preserve the original checkout; continue in the redesign worktree.
