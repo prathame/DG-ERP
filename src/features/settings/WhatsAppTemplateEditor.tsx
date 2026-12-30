@@ -3,8 +3,7 @@
  * Stored in bill_settings.whatsappInvoiceTemplate.
  * Placeholders replaced at send time.
  */
-import { useState } from 'react';
-import type { BillSettings } from '../../types';
+import { useId, useRef } from 'react';
 
 const PLACEHOLDERS = [
   { key: '{customerName}', label: 'Customer Name' },
@@ -24,11 +23,12 @@ interface Props {
 }
 
 export function WhatsAppTemplateEditor({ value, onChange }: Props) {
-  const [focused, setFocused] = useState(false);
+  const inputId = useId();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const current = value ?? DEFAULT_TEMPLATE;
 
   const insertPlaceholder = (key: string) => {
-    const textarea = document.getElementById('wa-template-input') as HTMLTextAreaElement | null;
+    const textarea = textareaRef.current;
     if (!textarea) {
       onChange(current + key);
       return;
@@ -36,6 +36,7 @@ export function WhatsAppTemplateEditor({ value, onChange }: Props) {
     const start = textarea.selectionStart;
     const end = textarea.selectionEnd;
     const next = current.slice(0, start) + key + current.slice(end);
+    if (next.length > 1024) return;
     onChange(next);
     setTimeout(() => {
       textarea.focus();
@@ -54,16 +55,17 @@ export function WhatsAppTemplateEditor({ value, onChange }: Props) {
   return (
     <div className="space-y-3">
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">WhatsApp message (invoice share)</label>
+        <label htmlFor={inputId} className="business-field">
+          WhatsApp message (invoice share)
+        </label>
         <textarea
-          id="wa-template-input"
+          id={inputId}
+          ref={textareaRef}
           rows={3}
           value={current}
           onChange={e => onChange(e.target.value)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
           maxLength={1024}
-          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400 resize-none"
+          className="communications-template"
           placeholder={DEFAULT_TEMPLATE}
         />
         <p className="text-xs text-gray-400 mt-1 text-right">{current.length}/1024</p>
@@ -72,14 +74,9 @@ export function WhatsAppTemplateEditor({ value, onChange }: Props) {
       {/* Placeholder chips */}
       <div>
         <p className="text-xs text-gray-500 mb-1.5">Insert placeholder:</p>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="communications-actions">
           {PLACEHOLDERS.map(p => (
-            <button
-              key={p.key}
-              type="button"
-              onClick={() => insertPlaceholder(p.key)}
-              className="text-xs px-2 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100"
-            >
+            <button key={p.key} type="button" onClick={() => insertPlaceholder(p.key)}>
               {p.label}
             </button>
           ))}
@@ -87,16 +84,12 @@ export function WhatsAppTemplateEditor({ value, onChange }: Props) {
       </div>
 
       {/* Live preview */}
-      <div className="bg-[#DCF8C6] rounded-xl px-3 py-2.5 text-sm text-gray-800 max-w-sm">
+      <div className="communications-preview">
         <p className="text-[10px] text-gray-500 mb-1 font-medium">PREVIEW</p>
         {preview}
       </div>
 
-      <button
-        type="button"
-        onClick={() => onChange(DEFAULT_TEMPLATE)}
-        className="text-xs text-gray-400 hover:text-gray-600"
-      >
+      <button type="button" onClick={() => onChange(DEFAULT_TEMPLATE)}>
         Reset to default
       </button>
     </div>

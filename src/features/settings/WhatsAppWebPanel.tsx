@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { fetchApi } from '../../api';
+import { api, fetchApi } from '../../api';
 import { WhatsAppTemplateEditor } from './WhatsAppTemplateEditor';
 import { WhatsAppBroadcastPanel } from './WhatsAppBroadcastPanel';
-import { api } from '../../api';
-import type { BillSettings } from '../../types';
+import { CustomerCareSurface } from '../customer-care/CustomerCareSurface';
+import { ReportLedger, ReportMetrics } from '../../../packages/design/reports';
 
 type Status = 'disconnected' | 'qr_pending' | 'connecting' | 'connected';
-
 interface SessionState {
   status: Status;
   qrDataUrl: string | null;
   phoneNumber: string | null;
 }
-
 interface ReminderLog {
   id: string;
   vendor_name: string;
@@ -22,252 +20,310 @@ interface ReminderLog {
   error_message: string | null;
   sent_at: string;
 }
+const STATUS: Record<Status, string> = {
+  disconnected: 'Not connected',
+  qr_pending: 'Scan QR code',
+  connecting: 'Connecting…',
+  connected: 'Connected',
+};
 
 function ReminderLogTab() {
   const [rows, setRows] = useState<ReminderLog[]>([]);
   const [loading, setLoading] = useState(true);
-
+  const [error, setError] = useState(false);
+  const [version, setVersion] = useState(0);
   useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(false);
     fetchApi<ReminderLog[]>('/whatsapp/reminders')
-      .then(setRows)
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading) return <p className="text-xs text-gray-400 py-4 text-center">Loading…</p>;
-  if (!rows.length) return <p className="text-xs text-gray-400 py-4 text-center">No reminders sent yet.</p>;
-
+      .then(r => {
+        if (active) setRows(r);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [version]);
+  if (loading) return <p role="status">Loading reminders…</p>;
+  if (error)
+    return (
+      <div className="communications-notice">
+        <p role="alert">Reminder history could not be loaded.</p>
+        <button type="button" onClick={() => setVersion(v => v + 1)}>
+          Retry reminders
+        </button>
+      </div>
+    );
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-xs">
-        <thead>
-          <tr className="text-left text-gray-400 border-b border-gray-100">
-            <th className="pb-2 pr-3 font-medium">Vendor</th>
-            <th className="pb-2 pr-3 font-medium">Phone</th>
-            <th className="pb-2 pr-3 font-medium">Balance</th>
-            <th className="pb-2 pr-3 font-medium">Status</th>
-            <th className="pb-2 font-medium">Sent At</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-50">
-          {rows.map(r => (
-            <tr key={r.id} className="text-gray-700">
-              <td className="py-1.5 pr-3 font-medium">{r.vendor_name}</td>
-              <td className="py-1.5 pr-3 text-gray-500">{r.phone}</td>
-              <td className="py-1.5 pr-3">
-                {r.balance != null ? `₹${Number(r.balance).toLocaleString('en-IN')}` : '—'}
-              </td>
-              <td className="py-1.5 pr-3">
-                {r.status === 'sent' ? (
-                  <span className="text-green-600">✅ Sent</span>
-                ) : (
-                  <span className="text-red-500" title={r.error_message ?? undefined}>
-                    ❌ Failed
-                  </span>
-                )}
-              </td>
-              <td className="py-1.5 text-gray-400">{new Date(r.sent_at).toLocaleString()}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <ReportLedger
+      title="Payment reminders"
+      empty="No reminders sent yet."
+      columns={[
+        { key: 'vendor', label: 'Vendor' },
+        { key: 'phone', label: 'Phone' },
+        { key: 'balance', label: 'Balance', numeric: true },
+        { key: 'status', label: 'Result' },
+        { key: 'sent', label: 'Sent at' },
+        { key: 'error', label: 'Details' },
+      ]}
+      rows={rows.map(r => ({
+        id: r.id,
+        cells: {
+          vendor: r.vendor_name,
+          phone: r.phone,
+          balance: r.balance != null ? `₹${Number(r.balance).toLocaleString('en-IN')}` : '—',
+          status: r.status === 'sent' ? 'Sent' : 'Failed',
+          sent: new Date(r.sent_at).toLocaleString(),
+          error: r.error_message || '—',
+        },
+        tones: { status: r.status === 'sent' ? 'positive' : 'negative' },
+      }))}
+    />
   );
 }
 
 export function WhatsAppWebPanel() {
-  const [state, setState] = useState<SessionState>({ status: 'disconnected', qrDataUrl: null, phoneNumber: null });
-  const [loading, setLoading] = useState(false);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [state, setState] = useState<SessionState | null>(null);
+  const [statusError, setStatusError] = useState(false);
+  const [statusVersion, setStatusVersion] = useState(0);
+  const statusEpoch = useRef(0);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [template, setTemplate] = useState<string | null>(null);
+  const [templateLoaded, setTemplateLoaded] = useState(false);
+  const [templateError, setTemplateError] = useState(false);
+  const [templateVersion, setTemplateVersion] = useState(0);
   const [templateSaving, setTemplateSaving] = useState(false);
+  const templatePending = useRef(false);
+  const [templateNotice, setTemplateNotice] = useState<{ error: boolean; message: string } | null>(null);
   const [activeSection, setActiveSection] = useState<'connect' | 'template' | 'broadcast' | 'reminders'>('connect');
 
   useEffect(() => {
+    let active = true;
+    setTemplateError(false);
     api.settings
       .getBillSettings()
-      .then(s => setTemplate(s.whatsappInvoiceTemplate ?? null))
-      .catch(() => {});
-  }, []);
+      .then(s => {
+        if (active) {
+          setTemplate(s.whatsappInvoiceTemplate ?? null);
+          setTemplateLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (active) setTemplateError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [templateVersion]);
 
-  const saveTemplate = async () => {
-    setTemplateSaving(true);
+  // One request at a time; resumed QR sessions keep polling after reopening Settings.
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const epoch = ++statusEpoch.current;
+    const poll = async () => {
+      if (!active || epoch !== statusEpoch.current) return;
+      try {
+        const next = await fetchApi<SessionState>('/whatsapp-web/status');
+        if (!active || epoch !== statusEpoch.current) return;
+        setState(next);
+        setStatusError(false);
+        if (next.status === 'connecting' || next.status === 'qr_pending') timer = setTimeout(poll, 2500);
+      } catch {
+        if (active && epoch === statusEpoch.current) setStatusError(true);
+      }
+    };
+    void poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [statusVersion]);
+
+  const changeConnection = async (connect: boolean) => {
+    if (pending.current || !state || statusError) return;
+    pending.current = true;
+    ++statusEpoch.current;
+    setBusy(true);
+    setActionError(null);
     try {
-      await api.settings.updateBillSettings({ whatsappInvoiceTemplate: template } as Partial<BillSettings>);
+      await fetchApi(connect ? '/whatsapp-web/connect' : '/whatsapp-web/disconnect', {
+        method: connect ? 'POST' : 'DELETE',
+      });
+    } catch {
+      setActionError('The connection request could not be confirmed. Check the refreshed status before trying again.');
     } finally {
+      setState(null);
+      setStatusVersion(v => v + 1);
+      pending.current = false;
+      setBusy(false);
+    }
+  };
+  const saveTemplate = async () => {
+    if (!templateLoaded || templatePending.current) return;
+    templatePending.current = true;
+    setTemplateSaving(true);
+    setTemplateNotice(null);
+    try {
+      await api.settings.updateBillSettings({ whatsappInvoiceTemplate: template });
+      setTemplateNotice({ error: false, message: 'WhatsApp template saved.' });
+    } catch {
+      setTemplateNotice({
+        error: true,
+        message: 'Could not save the template. Your changes are still here. Try again.',
+      });
+    } finally {
+      templatePending.current = false;
       setTemplateSaving(false);
     }
   };
 
-  const poll = async () => {
-    try {
-      const s = await fetchApi<SessionState>('/whatsapp-web/status');
-      setState(s);
-      if (s.status === 'connected' || s.status === 'disconnected') stopPoll();
-    } catch {
-      /* ignore */
-    }
-  };
-
-  const startPoll = () => {
-    if (pollRef.current) return;
-    pollRef.current = setInterval(poll, 2500);
-  };
-
-  const stopPoll = () => {
-    if (pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
-    }
-  };
-
-  useEffect(() => {
-    poll();
-    return stopPoll;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const handleConnect = async () => {
-    setLoading(true);
-    try {
-      await fetchApi('/whatsapp-web/connect', { method: 'POST' });
-      setState(s => ({ ...s, status: 'connecting' }));
-      startPoll();
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDisconnect = async () => {
-    setLoading(true);
-    try {
-      await fetchApi('/whatsapp-web/disconnect', { method: 'DELETE' });
-      setState({ status: 'disconnected', qrDataUrl: null, phoneNumber: null });
-      stopPoll();
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5 space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="font-semibold text-gray-900">WhatsApp</h3>
-          <p className="text-sm text-gray-500 mt-0.5">Direct PDF, custom messages, and broadcast to customers</p>
-        </div>
-        <StatusBadge status={state.status} />
-      </div>
-
-      {/* Section tabs */}
-      <div className="flex gap-1 bg-gray-100 rounded-lg p-1">
-        {(
-          [
-            ['connect', 'Connect'],
-            ['template', 'Message'],
-            ['broadcast', 'Broadcast'],
-            ['reminders', 'Reminders'],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setActiveSection(id)}
-            className={`flex-1 py-1.5 rounded-md text-xs font-medium transition-colors ${activeSection === id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* Connect tab */}
-      {activeSection === 'connect' && (
-        <>
-          {state.status === 'connected' && (
-            <div className="flex items-center justify-between bg-green-50 rounded-lg px-4 py-3">
-              <div>
-                <p className="text-sm font-medium text-green-800">Connected</p>
-                {state.phoneNumber && <p className="text-xs text-green-700 mt-0.5">+{state.phoneNumber}</p>}
+    <CustomerCareSurface
+      title="WhatsApp delivery"
+      description="Connect your number, personalise invoice messages and track customer communications."
+      summary={
+        <ReportMetrics
+          items={[
+            {
+              label: 'Connection',
+              value: statusError ? 'Status unavailable' : state ? STATUS[state.status] : 'Checking…',
+            },
+            { label: 'Number', value: state?.phoneNumber ? `+${state.phoneNumber}` : 'Not linked' },
+          ]}
+        />
+      }
+      controls={
+        <nav className="communications-nav" aria-label="WhatsApp sections">
+          {(
+            [
+              ['connect', 'Connection'],
+              ['template', 'Invoice message'],
+              ['broadcast', 'Broadcast'],
+              ['reminders', 'Reminders'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              type="button"
+              key={id}
+              aria-current={activeSection === id ? 'page' : undefined}
+              disabled={busy || templateSaving}
+              onClick={() => setActiveSection(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+      }
+    >
+      <div className="communications-panel">
+        {activeSection === 'connect' && (
+          <section className="business-sheet communications-section" aria-label="WhatsApp connection">
+            <h3>Link your WhatsApp account</h3>
+            <p className="communications-help">Use your existing WhatsApp number to send invoice PDFs and messages.</p>
+            {actionError && (
+              <p role="alert" className="communications-notice">
+                {actionError}
+              </p>
+            )}
+            {statusError ? (
+              <div className="communications-notice">
+                <p role="alert">Connection status is unavailable. Refresh before making changes.</p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setStatusError(false);
+                    setState(null);
+                    setStatusVersion(v => v + 1);
+                  }}
+                >
+                  Retry connection status
+                </button>
               </div>
-              <button
-                onClick={handleDisconnect}
-                disabled={loading}
-                className="text-xs text-red-600 hover:text-red-800 font-medium"
-              >
-                Disconnect
-              </button>
-            </div>
-          )}
-          {state.status === 'qr_pending' && state.qrDataUrl && (
-            <div className="space-y-3">
-              <div className="bg-gray-50 rounded-lg p-4 flex flex-col items-center gap-3">
-                <img src={state.qrDataUrl} alt="WhatsApp QR Code" className="w-48 h-48 rounded" />
-                <div className="text-center">
-                  <p className="text-sm font-medium text-gray-800">Scan with WhatsApp</p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Open WhatsApp → Settings → Linked Devices → Link a Device
-                  </p>
+            ) : !state ? (
+              <p role="status">Checking WhatsApp connection…</p>
+            ) : (
+              <>
+                <p role="status">{STATUS[state.status]}</p>
+                {state.status === 'qr_pending' && state.qrDataUrl && (
+                  <div className="communications-qr">
+                    <img src={state.qrDataUrl} alt="WhatsApp linking QR code" width={192} height={192} />
+                    <p>Open WhatsApp → Settings → Linked Devices → Link a Device.</p>
+                    <small>The code refreshes automatically while this screen is open.</small>
+                  </div>
+                )}
+                {(state.status === 'connecting' || state.status === 'qr_pending') && !state.qrDataUrl && (
+                  <p>Waiting for a QR code…</p>
+                )}
+                <div className="communications-actions">
+                  {state.status === 'disconnected' ? (
+                    <button
+                      type="button"
+                      className="communications-primary"
+                      disabled={busy}
+                      onClick={() => changeConnection(true)}
+                    >
+                      {busy ? 'Starting…' : 'Connect WhatsApp'}
+                    </button>
+                  ) : (
+                    <button type="button" disabled={busy} onClick={() => changeConnection(false)}>
+                      {busy
+                        ? 'Disconnecting…'
+                        : state.status === 'connected'
+                          ? 'Disconnect WhatsApp'
+                          : 'Cancel connection'}
+                    </button>
+                  )}
                 </div>
-              </div>
-              <p className="text-xs text-gray-400 text-center">QR refreshes automatically if it expires</p>
-            </div>
-          )}
-          {state.status === 'connecting' && !state.qrDataUrl && (
-            <div className="flex items-center gap-2 text-sm text-gray-500 py-2">
-              <span className="animate-spin">⟳</span> Generating QR code…
-            </div>
-          )}
-          {state.status === 'disconnected' && (
-            <div className="space-y-3">
-              <p className="text-sm text-gray-600">
-                Connect your WhatsApp to send invoices as PDF directly — no extra steps.
-              </p>
-              <button
-                onClick={handleConnect}
-                disabled={loading}
-                className="w-full py-2.5 rounded-lg bg-[#25D366] text-white font-semibold text-sm hover:bg-[#1ebe5d] disabled:opacity-50"
-              >
-                {loading ? 'Starting…' : 'Connect WhatsApp'}
-              </button>
-              <p className="text-xs text-gray-400 text-center">
-                Uses your existing WhatsApp number — same as WhatsApp Web
-              </p>
-            </div>
-          )}
-        </>
-      )}
-
-      {/* Message Template tab */}
-      {activeSection === 'template' && (
-        <div className="space-y-4">
-          <WhatsAppTemplateEditor value={template} onChange={setTemplate} />
-          <button
-            type="button"
-            onClick={saveTemplate}
-            disabled={templateSaving}
-            className="w-full py-2.5 rounded-lg bg-orange-500 text-white font-semibold text-sm hover:bg-orange-600 disabled:opacity-50"
-          >
-            {templateSaving ? 'Saving…' : 'Save Template'}
-          </button>
-        </div>
-      )}
-
-      {/* Broadcast tab */}
-      {activeSection === 'broadcast' && <WhatsAppBroadcastPanel />}
-
-      {/* Reminders tab */}
-      {activeSection === 'reminders' && <ReminderLogTab />}
-    </div>
+              </>
+            )}
+          </section>
+        )}
+        {activeSection === 'template' && (
+          <section className="business-sheet communications-section" aria-label="WhatsApp invoice template">
+            {!templateLoaded ? (
+              templateError ? (
+                <>
+                  <p role="alert">WhatsApp template could not be loaded.</p>
+                  <button type="button" onClick={() => setTemplateVersion(v => v + 1)}>
+                    Retry WhatsApp template
+                  </button>
+                </>
+              ) : (
+                <p role="status">Loading WhatsApp template…</p>
+              )
+            ) : (
+              <>
+                <fieldset className="communications-fields" disabled={templateSaving}>
+                  <legend>Invoice message</legend>
+                  <WhatsAppTemplateEditor value={template} onChange={setTemplate} />
+                  <div className="communications-actions">
+                    <button type="button" className="communications-primary" onClick={saveTemplate}>
+                      {templateSaving ? 'Saving…' : 'Save WhatsApp template'}
+                    </button>
+                  </div>
+                </fieldset>
+                {templateNotice && (
+                  <p role={templateNotice.error ? 'alert' : 'status'} className="communications-notice">
+                    {templateNotice.message}
+                  </p>
+                )}
+              </>
+            )}
+          </section>
+        )}
+        {activeSection === 'broadcast' && <WhatsAppBroadcastPanel />}
+        {activeSection === 'reminders' && <ReminderLogTab />}
+      </div>
+    </CustomerCareSurface>
   );
-}
-
-function StatusBadge({ status }: { status: Status }) {
-  const map: Record<Status, { label: string; color: string }> = {
-    connected: { label: 'Connected', color: 'bg-green-100 text-green-700' },
-    qr_pending: { label: 'Scan QR', color: 'bg-yellow-100 text-yellow-700' },
-    connecting: { label: 'Connecting…', color: 'bg-blue-100 text-blue-700' },
-    disconnected: { label: 'Not connected', color: 'bg-gray-100 text-gray-500' },
-  };
-  const { label, color } = map[status];
-  return <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${color}`}>{label}</span>;
 }

@@ -27,7 +27,6 @@ import {
   Bell,
   Type,
   BookOpen,
-  Mail,
 } from 'lucide-react';
 import { cn, openPrintWindow, printBillInWindow, PRINT_POPUP_BLOCKED } from '../../lib/utils';
 import { api, fetchApi } from '../../api';
@@ -2828,27 +2827,11 @@ export function SettingsView({
               {/* Communication (WhatsApp + Email) - Admin only */}
               {isAdmin && (
                 <>
-                  <div className={cn(settingsPanel(), !showTab('whatsapp') && 'hidden')}>
-                    <div className={settingsPanelHead('', true)}>
-                      <h3 className="font-bold text-base sm:text-lg flex items-center gap-1.5">
-                        <MessageCircle size={16} className="shrink-0 text-gray-500" />
-                        WhatsApp
-                      </h3>
-                    </div>
-                    <div className="p-4 sm:p-6">
-                      <WhatsAppWebPanel />
-                    </div>
+                  <div className={cn(!showTab('whatsapp') && 'hidden')}>
+                    <WhatsAppWebPanel />
                   </div>
-                  <div className={cn(settingsPanel(), !showTab('whatsapp') && 'hidden')}>
-                    <div className={settingsPanelHead('', true)}>
-                      <h3 className="font-bold text-base sm:text-lg flex items-center gap-1.5">
-                        <Mail size={16} className="shrink-0 text-gray-500" />
-                        Email
-                      </h3>
-                    </div>
-                    <div className="p-4 sm:p-6">
-                      <EmailSettingsPanel />
-                    </div>
+                  <div className={cn(!showTab('whatsapp') && 'hidden')}>
+                    <EmailSettingsPanel />
                   </div>
                 </>
               )}

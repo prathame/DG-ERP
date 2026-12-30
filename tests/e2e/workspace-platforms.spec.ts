@@ -2195,3 +2195,216 @@ test('user access layouts retain lookup failure and recover delete refresh witho
   await expect(page.getByText('No active users found.')).toBeVisible();
   expect(deletes).toBe(1);
 });
+
+test.describe('communications settings', () => {
+  const route = '/tests/e2e/fixtures/communications.html';
+  const settings = {
+    smtpHost: 'smtp.example.test',
+    smtpPort: 587,
+    smtpUser: 'sender@example.test',
+    hasPassword: true,
+    fromName: 'Demo',
+    fromEmail: 'sender@example.test',
+    useSsl: false,
+    invoiceSubject: 'Invoice {invoiceNumber}',
+    invoiceTemplate: 'Hi {customerName}',
+  };
+
+  test('email load retry, saved-only test and pending write guards preserve credentials', async ({ page }) => {
+    let reads = 0;
+    let writes = 0;
+    let sends = 0;
+    let body: Record<string, unknown> = {};
+    let release: (() => void) | undefined;
+    await page.route('**/api/email/settings', async r => {
+      if (r.request().method() === 'PUT') {
+        writes++;
+        body = r.request().postDataJSON();
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        await r.fulfill({ json: { ...settings, fromName: body.fromName } });
+      } else if (++reads === 1) await r.fulfill({ status: 503, json: { error: 'Unavailable' } });
+      else await r.fulfill({ json: settings });
+    });
+    await page.route('**/api/email/test', async r => {
+      sends++;
+      await r.fulfill({ json: { ok: true } });
+    });
+    await page.goto(route);
+    await expect(page.getByRole('alert')).toContainText('could not be loaded');
+    await expect(page.getByRole('button', { name: 'Save email settings' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Retry email settings' }).click();
+    await page.getByLabel('Sender name').fill('Updated sender');
+    await expect(page.getByRole('button', { name: 'Send test email' })).toBeDisabled();
+    await page.getByRole('button', { name: 'Save email settings' }).click();
+    await expect(page.getByLabel('Sender name')).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Invoice template', exact: true })).toBeDisabled();
+    await expect.poll(() => writes).toBe(1);
+    expect(body).not.toHaveProperty('smtpPassword');
+    expect(body.smtpHost).toBe(settings.smtpHost);
+    release!();
+    await expect(page.getByRole('status')).toContainText('Email settings saved');
+    await page.getByRole('button', { name: 'Send test email' }).click();
+    await expect(page.getByRole('status')).toContainText('Test email sent to sender@example.test');
+    expect(sends).toBe(1);
+  });
+
+  test('mobile email history retries failures and displays readable delivery cards', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route('**/api/email/settings', r => r.fulfill({ json: settings }));
+    let reads = 0;
+    await page.route('**/api/email/log', r =>
+      ++reads === 1
+        ? r.fulfill({ status: 503, json: { error: 'Unavailable' } })
+        : r.fulfill({
+            json: [
+              {
+                id: '1',
+                to_email: 'client@example.test',
+                to_name: 'Demo customer',
+                subject: 'Invoice 123',
+                status: 'failed',
+                error_message: 'Recipient rejected',
+                sent_at: '2026-01-01T09:00:00Z',
+              },
+            ],
+          }),
+    );
+    await page.goto(`${route}?mobile&dark`);
+    await page.getByRole('button', { name: 'Delivery history' }).click();
+    await expect(page.getByRole('alert')).toContainText('history could not be loaded');
+    await expect(page.getByText('No emails sent yet.')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Retry email history' }).click();
+    await expect(page.locator('.report-ledger-cards')).toContainText('Recipient rejected');
+    await expect(page.getByRole('table')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('communications-mobile.png'), fullPage: true });
+  });
+
+  test('email template insertion and password save keep drafts after failure', async ({ page }) => {
+    let writes = 0;
+    let body: Record<string, unknown> = {};
+    await page.route('**/api/email/settings', r => {
+      if (r.request().method() === 'GET') return r.fulfill({ json: settings });
+      body = r.request().postDataJSON();
+      return ++writes === 1
+        ? r.fulfill({ status: 503, json: { error: 'Unavailable' } })
+        : r.fulfill({ json: { ...settings, invoiceTemplate: body.invoiceTemplate } });
+    });
+    await page.goto(route);
+    await page.getByLabel('App password').fill('synthetic-test-password');
+    await page.getByRole('button', { name: 'Invoice template', exact: true }).click();
+    await page.getByLabel('Email body').fill('Hello ');
+    await page.getByRole('button', { name: '{customerName}', exact: true }).click();
+    await page.getByRole('button', { name: 'Save email settings' }).click();
+    await expect(page.getByRole('alert')).toContainText('Your changes are still here');
+    await expect(page.getByLabel('Email body')).toHaveValue('Hello {customerName}');
+    await page.getByRole('button', { name: 'Save email settings' }).click();
+    await expect(page.getByRole('status')).toContainText('Email settings saved');
+    expect(body.smtpPassword).toBe('synthetic-test-password');
+    await page.getByRole('button', { name: 'Sender setup', exact: true }).click();
+    await expect(page.getByLabel('App password')).toHaveValue('');
+  });
+
+  test('WhatsApp resumes pending sessions and recovers status without repeating writes', async ({ page }) => {
+    let reads = 0;
+    let deletes = 0;
+    await page.route('**/api/settings/bill', r => r.fulfill({ json: { whatsappInvoiceTemplate: 'Hello' } }));
+    await page.route('**/api/whatsapp-web/status', r => {
+      reads++;
+      if (reads === 3) return r.fulfill({ status: 503, json: { error: 'Unavailable' } });
+      return r.fulfill({
+        json: {
+          status: reads === 1 ? 'connecting' : deletes ? 'disconnected' : 'connected',
+          phoneNumber: '910000000000',
+          qrDataUrl: null,
+        },
+      });
+    });
+    await page.route('**/api/whatsapp-web/disconnect', r => {
+      deletes++;
+      return r.fulfill({ json: { ok: true } });
+    });
+    await page.goto(`${route}?whatsapp&desktop`);
+    await expect(page.locator('.care-desktop')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Disconnect WhatsApp' })).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Disconnect WhatsApp' }).click();
+    await expect(page.getByRole('alert')).toContainText('status is unavailable');
+    await page.getByRole('button', { name: 'Retry connection status' }).click();
+    await expect(page.getByRole('button', { name: 'Connect WhatsApp', exact: true })).toBeVisible();
+    expect(deletes).toBe(1);
+  });
+
+  test('WhatsApp template load and save errors retain edits; reminders retry on mobile', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let reads = 0;
+    let writes = 0;
+    let reminders = 0;
+    let body: unknown;
+    await page.route('**/api/whatsapp-web/status', r =>
+      r.fulfill({ json: { status: 'disconnected', qrDataUrl: null, phoneNumber: null } }),
+    );
+    await page.route('**/api/settings/bill', r => {
+      if (r.request().method() !== 'GET') {
+        body = r.request().postDataJSON();
+        return ++writes === 1 ? r.fulfill({ status: 503, json: { error: 'Unavailable' } }) : r.fulfill({ json: body });
+      }
+      return ++reads === 1
+        ? r.fulfill({ status: 503, json: { error: 'Unavailable' } })
+        : r.fulfill({ json: { whatsappInvoiceTemplate: 'Existing template' } });
+    });
+    await page.route('**/api/whatsapp/reminders', r =>
+      ++reminders === 1 ? r.fulfill({ status: 503, json: { error: 'Unavailable' } }) : r.fulfill({ json: [] }),
+    );
+    await page.goto(`${route}?whatsapp&mobile`);
+    await page.getByRole('button', { name: 'Invoice message', exact: true }).click();
+    await page.getByRole('button', { name: 'Retry WhatsApp template' }).click();
+    const input = page.getByLabel('WhatsApp message (invoice share)');
+    await expect(input).toHaveValue('Existing template');
+    await input.fill('Hi ');
+    await page.getByRole('button', { name: 'Customer Name', exact: true }).click();
+    await page.getByRole('button', { name: 'Save WhatsApp template' }).click();
+    await expect(page.getByRole('alert')).toContainText('Your changes are still here');
+    await expect(input).toHaveValue('Hi {customerName}');
+    await page.getByRole('button', { name: 'Save WhatsApp template' }).click();
+    await expect(page.getByRole('status')).toContainText('WhatsApp template saved');
+    expect(body).toEqual({ whatsappInvoiceTemplate: 'Hi {customerName}' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('whatsapp-mobile.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Reminders', exact: true }).click();
+    await page.getByRole('button', { name: 'Retry reminders' }).click();
+    await expect(page.getByText('No reminders sent yet.')).toBeVisible();
+  });
+});
+
+test('communications settings WhatsApp connection guards pending requests and shows QR status', async ({ page }) => {
+  let posts = 0;
+  let release: (() => void) | undefined;
+  await page.route('**/api/settings/bill', r => r.fulfill({ json: {} }));
+  await page.route('**/api/whatsapp-web/status', r =>
+    r.fulfill({
+      json: {
+        status: posts ? 'qr_pending' : 'disconnected',
+        phoneNumber: null,
+        qrDataUrl: posts ? 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' : null,
+      },
+    }),
+  );
+  await page.route('**/api/whatsapp-web/connect', async r => {
+    posts++;
+    await new Promise<void>(resolve => {
+      release = resolve;
+    });
+    await r.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/tests/e2e/fixtures/communications.html?whatsapp');
+  await page.getByRole('button', { name: 'Connect WhatsApp', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Starting…', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Invoice message', exact: true })).toBeDisabled();
+  await expect.poll(() => posts).toBe(1);
+  release!();
+  await expect(page.getByRole('img', { name: 'WhatsApp linking QR code' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancel connection' })).toBeVisible();
+  expect(posts).toBe(1);
+});
