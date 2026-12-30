@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { fetchApi } from '../../api';
+import { ReportLedger } from '../../../packages/design/reports';
 
 interface BroadcastRecipient {
   id: string;
@@ -62,17 +63,51 @@ export function WhatsAppBroadcastPanel() {
   const [search, setSearch] = useState('');
   const [loadingList, setLoadingList] = useState(false);
 
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState(false);
+  const [connectionError, setConnectionError] = useState(false);
+  const [pollId, setPollId] = useState<string | null>(null);
+  const [pollVersion, setPollVersion] = useState(0);
+  const [pollError, setPollError] = useState(false);
+  const [recipientError, setRecipientError] = useState<string | null>(null);
+  const [recipientVersion, setRecipientVersion] = useState(0);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    let active = true;
+    setConnectionError(false);
+    setWaStatus(null);
+    setHistoryLoading(true);
+    setHistoryError(false);
     fetchApi<WaStatus>('/whatsapp-web/status')
-      .then(setWaStatus)
-      .catch(() => {});
+      .then(r => {
+        if (active) setWaStatus(r);
+      })
+      .catch(() => {
+        if (active) setConnectionError(true);
+      });
     fetchApi<BroadcastStatus[]>('/whatsapp/broadcast')
-      .then(setRecentBroadcasts)
-      .catch(() => {});
-  }, []);
+      .then(rows => {
+        if (active) {
+          setRecentBroadcasts(rows);
+          const running = rows.find(r => r.status === 'running');
+          if (running) {
+            setActiveBroadcast(running);
+            setPollId(running.id);
+          }
+        }
+      })
+      .catch(() => {
+        if (active) setHistoryError(true);
+      })
+      .finally(() => {
+        if (active) setHistoryLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [historyVersion]);
 
   // Load list when switching to "selected" mode
   const isCustomerMode = recipientType === 'all_customers' || recipientType === 'selected_customers';
@@ -124,29 +159,50 @@ export function WhatsAppBroadcastPanel() {
     setSearch('');
   };
 
-  const startPoll = (broadcastId: string) => {
-    if (pollRef.current) clearInterval(pollRef.current);
-    pollRef.current = setInterval(async () => {
+  useEffect(() => {
+    if (!pollId) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    setPollError(false);
+    const poll = async () => {
       try {
-        const b = await fetchApi<BroadcastStatus>(`/whatsapp/broadcast/${broadcastId}`);
-        setActiveBroadcast(b);
-        if (b.status !== 'running') {
-          clearInterval(pollRef.current!);
-          pollRef.current = null;
-          setRecentBroadcasts(prev => [b, ...prev.filter(x => x.id !== b.id)]);
-        }
+        const row = await fetchApi<BroadcastStatus>(`/whatsapp/broadcast/${pollId}`);
+        if (!active) return;
+        setActiveBroadcast(row);
+        setRecentBroadcasts(prev => [row, ...prev.filter(r => r.id !== row.id)]);
+        if (row.status === 'running') timer = setTimeout(poll, 2000);
+        else setPollId(null);
       } catch {
-        /* ignore */
+        if (active) setPollError(true);
       }
-    }, 2000);
-  };
+    };
+    void poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [pollId, pollVersion]);
 
-  useEffect(
-    () => () => {
-      if (pollRef.current) clearInterval(pollRef.current);
-    },
-    [],
-  );
+  useEffect(() => {
+    if (!expandedBroadcast) return;
+    let active = true;
+    setRecipientError(null);
+    setBroadcastRecipients(prev => {
+      const next = { ...prev };
+      delete next[expandedBroadcast];
+      return next;
+    });
+    fetchApi<BroadcastRecipient[]>(`/whatsapp/broadcast/${expandedBroadcast}/recipients`)
+      .then(rows => {
+        if (active) setBroadcastRecipients(prev => ({ ...prev, [expandedBroadcast]: rows }));
+      })
+      .catch(() => {
+        if (active) setRecipientError(expandedBroadcast);
+      });
+    return () => {
+      active = false;
+    };
+  }, [expandedBroadcast, recipientVersion]);
 
   const handleImageChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -217,7 +273,7 @@ export function WhatsAppBroadcastPanel() {
         createdAt: new Date().toISOString(),
         completedAt: null,
       });
-      startPoll(result.broadcastId);
+      setPollId(result.broadcastId);
       setMessage('');
       setImageFile(null);
       setImagePreview(null);
@@ -232,31 +288,27 @@ export function WhatsAppBroadcastPanel() {
 
   const isConnected = waStatus?.status === 'connected';
 
-  const toggleRecipients = async (broadcastId: string) => {
-    if (expandedBroadcast === broadcastId) {
-      setExpandedBroadcast(null);
-      return;
-    }
-    setExpandedBroadcast(broadcastId);
-    if (!broadcastRecipients[broadcastId]) {
-      try {
-        const rows = await fetchApi<BroadcastRecipient[]>(`/whatsapp/broadcast/${broadcastId}/recipients`);
-        setBroadcastRecipients(prev => ({ ...prev, [broadcastId]: rows }));
-      } catch {
-        /* ignore */
-      }
-    }
-  };
-
   return (
     <div className="broadcast-workspace space-y-4">
       <header>
         <h3>Broadcast campaigns</h3>
         <p>Choose your audience and compose a message with an optional image.</p>
       </header>
-      {!isConnected && (
+      {(connectionError || historyError) && (
+        <div className="communications-notice">
+          <p role="alert">
+            {connectionError ? 'Connection status unavailable.' : 'Campaign history could not be loaded.'}
+          </p>
+          <button type="button" disabled={sending} onClick={() => setHistoryVersion(v => v + 1)}>
+            Retry campaign overview
+          </button>
+        </div>
+      )}
+      {!isConnected && !connectionError && (
         <div className="rounded-lg bg-yellow-50 border border-yellow-200 px-4 py-3 text-sm text-yellow-800">
-          ⚠️ WhatsApp not connected. Connect above to send broadcasts.
+          {waStatus
+            ? 'WhatsApp is not connected. Use the Connection section to link your account.'
+            : 'Checking WhatsApp connection…'}
         </div>
       )}
 
@@ -277,6 +329,7 @@ export function WhatsAppBroadcastPanel() {
               <button
                 key={v}
                 type="button"
+                aria-pressed={recipientType === v}
                 onClick={() => handleTypeClick(v)}
                 className={`py-2 rounded-lg text-sm font-medium border transition-colors ${recipientType === v ? 'bg-orange-500 text-white border-orange-500' : 'bg-white text-gray-700 border-gray-300 hover:border-orange-300'}`}
               >
@@ -505,72 +558,82 @@ export function WhatsAppBroadcastPanel() {
         </div>
       )}
 
-      {recentBroadcasts.length > 0 && (
-        <div>
-          <p className="text-xs font-medium text-gray-500 mb-2">Recent broadcasts</p>
-          <div className="space-y-1.5">
-            {recentBroadcasts.slice(0, 5).map(b => (
-              <div key={b.id} className="text-xs text-gray-600 bg-gray-50 rounded-lg overflow-hidden">
-                <div className="flex items-center justify-between px-3 py-2">
-                  <span className="truncate max-w-[200px]">{b.message}</span>
-                  <div className="flex items-center gap-2 shrink-0 ml-2">
-                    <span>
-                      {b.sentCount}/{b.totalRecipients} · {b.status}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => toggleRecipients(b.id)}
-                      className="text-orange-600 hover:text-orange-800 font-medium"
-                    >
-                      {expandedBroadcast === b.id ? 'Hide' : 'View recipients'}
-                    </button>
-                  </div>
-                </div>
-                {expandedBroadcast === b.id && (
-                  <div className="border-t border-gray-100 px-3 py-2">
-                    {!broadcastRecipients[b.id] ? (
-                      <p className="text-gray-400">Loading…</p>
-                    ) : broadcastRecipients[b.id].length === 0 ? (
-                      <p className="text-gray-400">No recipient data recorded.</p>
-                    ) : (
-                      <table className="w-full text-xs">
-                        <thead>
-                          <tr className="text-gray-400 text-left">
-                            <th className="pb-1 pr-2 font-medium">Name</th>
-                            <th className="pb-1 pr-2 font-medium">Phone</th>
-                            <th className="pb-1 pr-2 font-medium">Status</th>
-                            <th className="pb-1 font-medium">Sent At</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-50">
-                          {broadcastRecipients[b.id].map(r => (
-                            <tr key={r.id}>
-                              <td className="py-1 pr-2">{r.name}</td>
-                              <td className="py-1 pr-2 text-gray-400">{r.phone}</td>
-                              <td className="py-1 pr-2">
-                                {r.status === 'sent' ? (
-                                  <span className="text-green-600">✅</span>
-                                ) : (
-                                  <span className="text-red-500" title={r.error_message ?? undefined}>
-                                    ❌
-                                  </span>
-                                )}
-                              </td>
-                              <td className="py-1 text-gray-400">
-                                {r.sent_at ? new Date(r.sent_at).toLocaleTimeString() : '—'}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+      {pollError && (
+        <div className="communications-notice">
+          <p role="alert">Campaign updates paused. The campaign may still be sending.</p>
+          <button type="button" onClick={() => setPollVersion(v => v + 1)}>
+            Retry campaign status
+          </button>
         </div>
       )}
+      {historyLoading ? (
+        <p role="status">Loading campaign history…</p>
+      ) : (
+        !historyError && (
+          <ReportLedger
+            title="Recent campaigns"
+            empty="No campaigns yet."
+            columns={[
+              { key: 'message', label: 'Message' },
+              { key: 'status', label: 'Status' },
+              { key: 'sent', label: 'Sent / total' },
+              { key: 'failed', label: 'Failed' },
+              { key: 'actions', label: 'Details' },
+            ]}
+            rows={recentBroadcasts.slice(0, 5).map(b => ({
+              id: b.id,
+              cells: {
+                message: b.message,
+                status: b.status,
+                sent: `${b.sentCount} / ${b.totalRecipients}`,
+                failed: b.failedCount,
+                actions: (
+                  <button
+                    type="button"
+                    aria-expanded={expandedBroadcast === b.id}
+                    onClick={() => setExpandedBroadcast(expandedBroadcast === b.id ? null : b.id)}
+                  >
+                    {expandedBroadcast === b.id ? 'Hide recipients' : 'View recipients'}
+                  </button>
+                ),
+              },
+            }))}
+          />
+        )
+      )}
+      {expandedBroadcast &&
+        (recipientError === expandedBroadcast ? (
+          <div className="communications-notice">
+            <p role="alert">Delivery details could not be loaded.</p>
+            <button type="button" onClick={() => setRecipientVersion(v => v + 1)}>
+              Retry delivery details
+            </button>
+          </div>
+        ) : !broadcastRecipients[expandedBroadcast] ? (
+          <p role="status">Loading delivery details…</p>
+        ) : (
+          <ReportLedger
+            title="Campaign recipients"
+            empty="No recipient data recorded."
+            columns={[
+              { key: 'name', label: 'Name' },
+              { key: 'phone', label: 'Phone' },
+              { key: 'status', label: 'Status' },
+              { key: 'sent', label: 'Sent at' },
+              { key: 'error', label: 'Details' },
+            ]}
+            rows={broadcastRecipients[expandedBroadcast].map(r => ({
+              id: r.id,
+              cells: {
+                name: r.name,
+                phone: r.phone,
+                status: r.status,
+                sent: r.sent_at ? new Date(r.sent_at).toLocaleString() : '—',
+                error: r.error_message || '—',
+              },
+            }))}
+          />
+        ))}
     </div>
   );
 }

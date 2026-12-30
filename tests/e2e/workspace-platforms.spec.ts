@@ -2449,3 +2449,56 @@ test('broadcast composer preserves filtered selections and retries recipient loa
   release!();
   await expect(page.getByLabel('Message', { exact: true })).toHaveValue('');
 });
+
+test('broadcast history resumes running campaigns and retries delivery reads', async ({ page }) => {
+  let statusReads = 0;
+  let detailReads = 0;
+  let writes = 0;
+  const campaign = {
+    id: 'campaign',
+    message: 'Demo campaign',
+    recipientType: 'all_customers',
+    totalRecipients: 1,
+    sentCount: 0,
+    failedCount: 0,
+    status: 'running',
+    createdAt: '2026-01-01',
+    completedAt: null,
+  };
+  await page.route('**/api/**', r => {
+    if (r.request().method() !== 'GET') writes++;
+    const path = new URL(r.request().url()).pathname;
+    if (path.endsWith('/whatsapp-web/status')) return r.fulfill({ json: { status: 'connected' } });
+    if (path.endsWith('/settings/bill')) return r.fulfill({ json: {} });
+    if (path.endsWith('/broadcast')) return r.fulfill({ json: [campaign] });
+    if (path.endsWith('/recipients'))
+      return ++detailReads === 1
+        ? r.fulfill({ status: 503, json: { error: 'Unavailable' } })
+        : r.fulfill({
+            json: [
+              {
+                id: 'recipient',
+                name: 'Demo customer',
+                phone: '000',
+                status: 'pending',
+                sent_at: null,
+                error_message: null,
+              },
+            ],
+          });
+    if (path.endsWith('/broadcast/campaign'))
+      return ++statusReads === 1
+        ? r.fulfill({ status: 503, json: { error: 'Unavailable' } })
+        : r.fulfill({ json: { ...campaign, status: 'completed', sentCount: 1 } });
+    return r.fulfill({ json: [] });
+  });
+  await page.goto('/tests/e2e/fixtures/communications.html?whatsapp&mobile');
+  await page.getByRole('button', { name: 'Broadcast', exact: true }).click();
+  await page.getByRole('button', { name: 'Retry campaign status' }).click();
+  await expect(page.getByRole('region', { name: 'Recent campaigns' })).toContainText('completed');
+  await page.getByRole('button', { name: 'View recipients' }).click();
+  await page.getByRole('button', { name: 'Retry delivery details' }).click();
+  await expect(page.getByRole('region', { name: 'Campaign recipients' })).toContainText('pending');
+  await expect(page.getByRole('table')).toHaveCount(0);
+  expect(writes).toBe(0);
+});
