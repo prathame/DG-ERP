@@ -3148,3 +3148,58 @@ html.dark .web-invoice-ledger thead th {
   min-height: 44px !important;
   max-height: none;
 }
+
+.user-access-editor {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.2fr);
+  gap: 24px;
+  align-items: start;
+}
+.user-access-editor > .record-editor-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.user-access-permissions {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.user-access-permissions > fieldset {
+  border: 1px solid var(--workspace-rule);
+  border-radius: 12px;
+  padding: 8px 12px;
+  min-width: 0;
+}
+.user-access-permissions legend {
+  font-weight: 600;
+  font-size: 0.875rem;
+  padding: 0 4px;
+}
+.user-access-permissions fieldset > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.user-access-permissions label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.user-access-permissions input {
+  accent-color: var(--workspace-accent);
+}
+.user-access-permissions input:focus-visible {
+  outline: 2px solid var(--workspace-accent);
+  outline-offset: 3px;
+}
+.user-access-permissions label:has(input:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (max-width: 650px) {
+  .user-access-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
