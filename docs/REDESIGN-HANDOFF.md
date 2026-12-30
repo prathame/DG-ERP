@@ -500,3 +500,10 @@ Latest branch `codex/broadcast-send-recovery`, based on merged #579 (`60bf8bfe`)
 Unconfirmed POST outcomes retain the draft and block another send in the mounted panel. Users can refresh history (GET only), review it and explicitly acknowledge duplication risk before enabling a new send. This is not backend idempotency: the guard does not survive remount/reload, and history can be delayed. Backend idempotency and durable recovery remain future work.
 
 TypeScript and scoped lint pass; focused mocked checks cover invalid/valid attachment selection and removal, uncertain submission lock, history refresh, acknowledgment and existing composer/history flows. No real messages sent. Native/visual and real attachment interoperability remain pending. Next: multi-running-campaign review and durable submission recovery, then remaining identity/bill/data settings. Preserve the original checkout; continue in the redesign worktree.
+
+
+## Multiple-campaign monitoring checkpoint
+
+Latest: `codex/broadcast-campaign-monitor`, based on merged #580 (`99c95fd4`). All running campaigns returned by overview are now polled sequentially. A failed status read does not prevent other campaigns in that round from updating; a visible read-only retry resumes updates. History preserves its row order and displays all API-returned rows rather than silently truncating to five. The progress summary identifies its campaign.
+
+TypeScript/scoped lint and focused mocked broadcast checks pass, including two concurrent running campaigns, one failing status request and six history rows. No real messages sent. Native and visual review remain outstanding. Durable uncertain-send recovery/backend idempotency remain unresolved; the current acknowledgment guard still lasts only for the mounted panel. Next: evaluate tenant-scoped backend idempotency before claiming reliable resend protection, or continue the remaining identity/bill/data presentation work with this limitation documented.

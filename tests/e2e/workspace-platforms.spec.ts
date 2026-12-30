@@ -2521,16 +2521,14 @@ test('broadcast recovery validates attachments and blocks unconfirmed resubmissi
     .getByLabel('Campaign image')
     .setInputFiles({ name: 'bad.txt', mimeType: 'text/plain', buffer: Buffer.from('invalid') });
   await expect(page.getByRole('alert')).toContainText('JPEG, PNG or WebP');
-  await page
-    .getByLabel('Campaign image')
-    .setInputFiles({
-      name: 'demo.png',
-      mimeType: 'image/png',
-      buffer: Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9ZkAAAAASUVORK5CYII=',
-        'base64',
-      ),
-    });
+  await page.getByLabel('Campaign image').setInputFiles({
+    name: 'demo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9ZkAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  });
   await page.getByRole('button', { name: 'Remove attachment' }).click();
   await expect(page.getByRole('button', { name: 'Remove attachment' })).toHaveCount(0);
   await page.getByLabel('Message', { exact: true }).fill('Demo draft');
@@ -2544,4 +2542,40 @@ test('broadcast recovery validates attachments and blocks unconfirmed resubmissi
   await page.getByRole('button', { name: 'Enable a new send' }).click();
   await expect(page.getByLabel('Message', { exact: true })).toHaveValue('Demo draft');
   expect(writes).toBe(1);
+});
+
+test('broadcast monitor refreshes multiple running campaigns and retains all history rows', async ({ page }) => {
+  const campaigns = Array.from({ length: 6 }, (_, i) => ({
+    id: `c${i}`,
+    message: `Campaign ${i}`,
+    status: i < 2 ? 'running' : 'completed',
+    sentCount: 0,
+    failedCount: 0,
+    totalRecipients: 1,
+  }));
+  let firstReads = 0;
+  let secondReads = 0;
+  await page.route('**/api/**', r => {
+    const path = new URL(r.request().url()).pathname;
+    if (path.endsWith('/whatsapp-web/status')) return r.fulfill({ json: { status: 'connected' } });
+    if (path.endsWith('/settings/bill')) return r.fulfill({ json: {} });
+    if (path.endsWith('/broadcast')) return r.fulfill({ json: campaigns });
+    if (path.endsWith('/broadcast/c0'))
+      return ++firstReads === 1
+        ? r.fulfill({ status: 503, json: { error: 'Unavailable' } })
+        : r.fulfill({ json: { ...campaigns[0], status: 'completed', sentCount: 1 } });
+    if (path.endsWith('/broadcast/c1')) {
+      secondReads++;
+      return r.fulfill({ json: { ...campaigns[1], status: 'completed', sentCount: 1 } });
+    }
+    return r.fulfill({ json: [] });
+  });
+  await page.goto('/tests/e2e/fixtures/communications.html?whatsapp');
+  await page.getByRole('button', { name: 'Broadcast', exact: true }).click();
+  await expect(page.getByRole('row', { name: /Campaign 1/ })).toContainText('completed');
+  await expect(page.getByRole('row', { name: /Campaign 5/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry campaign status' }).click();
+  await expect(page.getByRole('row', { name: /Campaign 0/ })).toContainText('completed');
+  expect(firstReads).toBe(2);
+  expect(secondReads).toBeGreaterThanOrEqual(1);
 });

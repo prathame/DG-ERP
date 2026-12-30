@@ -69,7 +69,7 @@ export function WhatsAppBroadcastPanel() {
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState(false);
   const [connectionError, setConnectionError] = useState(false);
-  const [pollId, setPollId] = useState<string | null>(null);
+  const [pollIds, setPollIds] = useState<string[]>([]);
   const [pollVersion, setPollVersion] = useState(0);
   const [pollError, setPollError] = useState(false);
   const [recipientError, setRecipientError] = useState<string | null>(null);
@@ -93,11 +93,9 @@ export function WhatsAppBroadcastPanel() {
       .then(rows => {
         if (active) {
           setRecentBroadcasts(rows);
-          const running = rows.find(r => r.status === 'running');
-          if (running) {
-            setActiveBroadcast(running);
-            setPollId(running.id);
-          }
+          const running = rows.filter(r => r.status === 'running');
+          setPollIds(running.map(r => r.id));
+          setActiveBroadcast(running[0] ?? null);
         }
       })
       .catch(() => {
@@ -162,28 +160,45 @@ export function WhatsAppBroadcastPanel() {
   };
 
   useEffect(() => {
-    if (!pollId) return;
+    if (!pollIds.length) {
+      setPollError(false);
+      return;
+    }
     let active = true;
+    let remaining = [...pollIds];
     let timer: ReturnType<typeof setTimeout> | undefined;
     setPollError(false);
     const poll = async () => {
-      try {
-        const row = await fetchApi<BroadcastStatus>(`/whatsapp/broadcast/${pollId}`);
+      const next: string[] = [];
+      let failed = false;
+      for (const id of remaining) {
         if (!active) return;
-        setActiveBroadcast(row);
-        setRecentBroadcasts(prev => [row, ...prev.filter(r => r.id !== row.id)]);
-        if (row.status === 'running') timer = setTimeout(poll, 2000);
-        else setPollId(null);
-      } catch {
-        if (active) setPollError(true);
+        try {
+          const row = await fetchApi<BroadcastStatus>(`/whatsapp/broadcast/${id}`);
+          if (!active) return;
+          setActiveBroadcast(previous => (previous?.id === row.id ? row : previous));
+          setRecentBroadcasts(prev => {
+            const found = prev.some(r => r.id === row.id);
+            return found ? prev.map(r => (r.id === row.id ? row : r)) : [row, ...prev];
+          });
+          if (row.status === 'running') next.push(id);
+        } catch {
+          failed = true;
+          next.push(id);
+        }
       }
+      if (!active) return;
+      remaining = next;
+      setPollError(failed);
+      if (failed) return;
+      if (remaining.length) timer = setTimeout(poll, 2000);
     };
     void poll();
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [pollId, pollVersion]);
+  }, [pollIds, pollVersion]);
 
   useEffect(() => {
     if (!expandedBroadcast) return;
@@ -299,7 +314,7 @@ export function WhatsAppBroadcastPanel() {
         createdAt: new Date().toISOString(),
         completedAt: null,
       });
-      setPollId(result.broadcastId);
+      setPollIds(ids => [...new Set([...ids, result.broadcastId])]);
       setMessage('');
       setImageFile(null);
       setImagePreview(null);
@@ -595,7 +610,7 @@ export function WhatsAppBroadcastPanel() {
       {activeBroadcast && activeBroadcast.status === 'running' && (
         <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-2">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-medium text-blue-900">Sending…</p>
+            <p className="text-sm font-medium text-blue-900">Sending: {activeBroadcast.message}</p>
             <p className="text-sm text-blue-700">
               {activeBroadcast.sentCount + activeBroadcast.failedCount} / {activeBroadcast.totalRecipients}
             </p>
@@ -631,7 +646,7 @@ export function WhatsAppBroadcastPanel() {
 
       {pollError && (
         <div className="communications-notice">
-          <p role="alert">Campaign updates paused. The campaign may still be sending.</p>
+          <p role="alert">Campaign updates paused. Campaigns may still be sending. Retry to refresh their status.</p>
           <button type="button" onClick={() => setPollVersion(v => v + 1)}>
             Retry campaign status
           </button>
@@ -651,7 +666,7 @@ export function WhatsAppBroadcastPanel() {
               { key: 'failed', label: 'Failed' },
               { key: 'actions', label: 'Details' },
             ]}
-            rows={recentBroadcasts.slice(0, 5).map(b => ({
+            rows={recentBroadcasts.map(b => ({
               id: b.id,
               cells: {
                 message: b.message,
