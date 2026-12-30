@@ -2408,3 +2408,44 @@ test('communications settings WhatsApp connection guards pending requests and sh
   await expect(page.getByRole('button', { name: 'Cancel connection' })).toBeVisible();
   expect(posts).toBe(1);
 });
+
+test('broadcast composer preserves filtered selections and retries recipient loading', async ({ page }) => {
+  let reads = 0;
+  let sent: { recipientIds: string[]; message: string } | undefined;
+  let release: (() => void) | undefined;
+  await page.route('**/api/settings/bill', r => r.fulfill({ json: {} }));
+  await page.route('**/api/whatsapp-web/status', r => r.fulfill({ json: { status: 'connected', phoneNumber: '000' } }));
+  await page.route('**/api/customers?*', r =>
+    ++reads === 1
+      ? r.fulfill({ status: 503, json: { error: 'Unavailable' } })
+      : r.fulfill({
+          json: [
+            { id: 'a', name: 'Alice', phone: '111' },
+            { id: 'b', name: 'Bob', phone: '222' },
+          ],
+        }),
+  );
+  await page.route('**/api/whatsapp/broadcast', async r => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: [] });
+    sent = r.request().postDataJSON();
+    await new Promise<void>(resolve => {
+      release = resolve;
+    });
+    await r.fulfill({ json: { broadcastId: 'mock', totalRecipients: 2, ok: true } });
+  });
+  await page.goto('/tests/e2e/fixtures/communications.html?whatsapp&mobile');
+  await page.getByRole('button', { name: 'Broadcast', exact: true }).click();
+  await page.getByRole('button', { name: 'Select Customers', exact: true }).click();
+  await page.getByRole('button', { name: 'Retry recipients' }).click();
+  await page.getByLabel('Search recipients').fill('Alice');
+  await page.getByRole('button', { name: 'Select visible (1)' }).click();
+  await page.getByLabel('Search recipients').fill('Bob');
+  await page.getByRole('button', { name: 'Select visible (1)' }).click();
+  await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
+  await page.getByLabel('Message', { exact: true }).fill('Mock campaign');
+  await page.getByRole('button', { name: 'Send to 2 customers' }).click();
+  await expect(page.getByLabel('Message', { exact: true })).toBeDisabled();
+  await expect.poll(() => sent?.recipientIds).toEqual(['a', 'b']);
+  release!();
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue('');
+});
