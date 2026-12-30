@@ -517,3 +517,10 @@ TypeScript, formatting, whitespace checks and scoped lint pass (three existing S
 Latest branch `codex/appearance-settings`, based on merged #582 (`71c9e161`). Appearance controls use scoped workspace styles, responsive option grids and at least 44px control heights. Language/navigation choices have labelled groups and aria-pressed selection; language options identify their language. Navigation visibility labels wrap, switches retain their existing accessible names/states, and reduced motion disables their transitions. Preference storage, role-derived tab availability, voice selection and handlers remain unchanged.
 
 TypeScript, formatting and whitespace checks pass. Scoped lint reports only the same three SettingsView warnings. No new browser/native tests or authenticated visual checks performed for this presentation-only batch. Next: billing preferences and data-management presentation; full theme/keyboard/native review remains pending. Durable campaign idempotency remains a separate unresolved backend task.
+
+
+## Billing preferences presentation checkpoint
+
+Latest branch `codex/billing-preferences`, based on merged #583 (`9873afb2`). Billing preferences use scoped workspace form spacing, section separators, touch-sized controls and reduced-motion handling. GST/barcode/warranty/reward toggles expose labelled switch states; hospitality price choices expose selected state. Custom units, footer and FSSAI inputs have accessible names. A disabled fieldset prevents edits while saving. Existing API payload, GST/HSN coupling, platform/business feature gates, invoice preview and normalization remain unchanged.
+
+TypeScript, formatting and whitespace checks pass; scoped lint has the same three SettingsView warnings. No browser/native test or real settings write performed. Authenticated visual/save integration review remains pending. Next: data-management presentation, plus separate billing reliability work for failed initial loads and asynchronous logo/signature read lifecycle. Durable broadcast idempotency remains unresolved.

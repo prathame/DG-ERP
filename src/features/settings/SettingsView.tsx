@@ -800,9 +800,12 @@ function BillCustomizationSection() {
     printBillInWindow(win, html, 'Bill Preview', { autoPrint: false });
   };
 
-  const toggleField = (field: 'showRewards' | 'showBarcode' | 'showWarranty' | 'showGst') => (
+  const toggleField = (field: 'showRewards' | 'showBarcode' | 'showWarranty' | 'showGst', label: string) => (
     <button
       type="button"
+      role="switch"
+      aria-checked={!!form[field]}
+      aria-label={label}
       onClick={() =>
         setForm(p => {
           const next = !p[field];
@@ -833,7 +836,7 @@ function BillCustomizationSection() {
     );
 
   return (
-    <div className={settingsPanel()}>
+    <div className={cn(settingsPanel(), 'billing-preferences')}>
       <div className={settingsPanelHead('flex items-center justify-between')}>
         <h3 className="font-bold text-lg flex items-center gap-2">
           <FileText size={20} /> {st('settings.billCustomization')}
@@ -846,7 +849,8 @@ function BillCustomizationSection() {
           <Eye size={14} /> {st('settings.preview')}
         </button>
       </div>
-      <div className="p-6 space-y-6">
+      <fieldset disabled={saving} className="billing-preferences-body">
+        <legend className="sr-only">{st('settings.billCustomization')}</legend>
         {/* Branding */}
         <div>
           <p className="text-xs font-bold text-gray-400 uppercase mb-3">{st('settings.brandingSection')}</p>
@@ -1204,6 +1208,7 @@ function BillCustomizationSection() {
           </div>
           <div className="flex gap-2">
             <input
+              aria-label={st('settings.billUnitsPlaceholder')}
               value={unitDraft}
               onChange={e => setUnitDraft(e.target.value)}
               onKeyDown={e => {
@@ -1251,7 +1256,7 @@ function BillCustomizationSection() {
                   GST/non-GST mode when printed — changing this later does not rewrite old bills.
                 </p>
               </div>
-              {toggleField('showGst')}
+              {toggleField('showGst', 'GST')}
             </div>
             {isHospitality && (
               <>
@@ -1266,6 +1271,7 @@ function BillCustomizationSection() {
                   <button
                     type="button"
                     role="switch"
+                    aria-label="Charge GST on restaurant bills"
                     aria-checked={form.hospChargeGst === true}
                     onClick={() => setForm(p => ({ ...p, hospChargeGst: !p.hospChargeGst }))}
                     className={cn(
@@ -1291,6 +1297,7 @@ function BillCustomizationSection() {
                     <div className="flex gap-2">
                       <button
                         type="button"
+                        aria-pressed={form.hospPricesIncludeGst !== false}
                         onClick={() => setForm(p => ({ ...p, hospPricesIncludeGst: true }))}
                         className={cn(
                           'px-3 py-2 rounded-lg text-sm font-bold border transition-colors',
@@ -1303,6 +1310,7 @@ function BillCustomizationSection() {
                       </button>
                       <button
                         type="button"
+                        aria-pressed={form.hospPricesIncludeGst === false}
                         onClick={() => setForm(p => ({ ...p, hospPricesIncludeGst: false }))}
                         className={cn(
                           'px-3 py-2 rounded-lg text-sm font-bold border transition-colors',
@@ -1322,6 +1330,7 @@ function BillCustomizationSection() {
                     Printed on thermal guest bills when set. Leave blank to hide.
                   </p>
                   <input
+                    aria-label="FSSAI license (guest bill)"
                     value={form.fssaiLicense ?? ''}
                     onChange={e => setForm(p => ({ ...p, fssaiLicense: e.target.value }))}
                     className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm font-mono focus:ring-2 focus:ring-brand"
@@ -1338,21 +1347,21 @@ function BillCustomizationSection() {
                     <p className="font-medium text-sm">{st('settings.showBarcode')}</p>
                     <p className="text-xs text-gray-500">Display barcode column on bills</p>
                   </div>
-                  {toggleField('showBarcode')}
+                  {toggleField('showBarcode', st('settings.showBarcode'))}
                 </div>
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="font-medium text-sm">{st('settings.showWarranty')}</p>
                     <p className="text-xs text-gray-500">Display warranty info on sales invoice</p>
                   </div>
-                  {toggleField('showWarranty')}
+                  {toggleField('showWarranty', st('settings.showWarranty'))}
                 </div>
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="font-medium text-sm">{st('settings.showRewards')}</p>
                     <p className="text-xs text-gray-500">Display reward points earned on invoice</p>
                   </div>
-                  {toggleField('showRewards')}
+                  {toggleField('showRewards', st('settings.showRewards'))}
                 </div>
               </>
             )}
@@ -1364,6 +1373,7 @@ function BillCustomizationSection() {
           <p className="text-xs font-bold text-gray-400 uppercase mb-3">{st('settings.footerText')}</p>
           <input
             id="settings-field-16"
+            aria-label={st('settings.footerText')}
             value={form.footerText}
             onChange={e => setForm(p => ({ ...p, footerText: e.target.value }))}
             className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand"
@@ -1374,7 +1384,7 @@ function BillCustomizationSection() {
         <button type="button" onClick={handleSave} disabled={saving} className={settingsPrimaryBtn()}>
           {saving ? st('settings.saving') : st('settings.saveBillSettings')}
         </button>
-      </div>
+      </fieldset>
     </div>
   );
 }
