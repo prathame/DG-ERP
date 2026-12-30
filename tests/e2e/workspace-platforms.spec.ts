@@ -1866,3 +1866,138 @@ test('warranty replacement layouts preserve replacement payload and pending save
   await expect(page.getByText('No replacements recorded yet.')).toBeVisible();
   expect(posts).toBe(1);
 });
+
+test('reward rules layouts mobile read-only disables settings and hides mutation actions', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/redemption-settings', route => route.fulfill({ json: { minBalance: 0, minPoints: 50 } }));
+  await page.route('**/api/reward-rules', route =>
+    route.fulfill({
+      json: [{ id: 'rule', productsSoldThreshold: 10, rewardPoints: 0, description: 'Fixture milestone' }],
+    }),
+  );
+  await page.goto('/tests/e2e/fixtures/reward-rules.html?readonly&mobile');
+  await expect(page.getByLabel('Minimum balance to redeem (pts)')).toHaveValue('0');
+  await expect(page.getByLabel('Minimum balance to redeem (pts)')).toBeDisabled();
+  await expect(page.getByLabel('Minimum points per redemption')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save redemption settings' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add rule', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Edit rule for/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Delete rule for/ })).toHaveCount(0);
+  await expect(page.getByText('0 pts', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Export CSV' })).toBeEnabled();
+  await page.screenshot({ path: testInfo.outputPath('reward-rules-mobile.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Back to masters' }).click();
+  await expect(page.getByLabel('Last action')).toHaveText('back');
+});
+
+test('reward rules layouts guard settings save and display returned values', async ({ page }) => {
+  let puts = 0;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/reward-rules', route => route.fulfill({ json: [] }));
+  await page.route('**/api/redemption-settings', async route => {
+    if (route.request().method() === 'PUT') {
+      puts++;
+      expect(route.request().postDataJSON()).toEqual({ minBalance: 0, minPoints: 25 });
+      await held;
+      await route.fulfill({ json: { minBalance: 0, minPoints: 30 } });
+    } else await route.fulfill({ json: { minBalance: 100, minPoints: 50 } });
+  });
+  await page.goto('/tests/e2e/fixtures/reward-rules.html');
+  await page.getByLabel('Minimum balance to redeem (pts)').fill('0');
+  await page.getByLabel('Minimum points per redemption').fill('25');
+  await page.getByRole('button', { name: 'Save redemption settings' }).click();
+  await expect(page.getByLabel('Minimum points per redemption')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Back to masters' })).toBeDisabled();
+  release();
+  await expect(page.getByLabel('Minimum points per redemption')).toHaveValue('30');
+  await expect(page.getByText('Redemption settings saved.')).toBeVisible();
+  expect(puts).toBe(1);
+});
+
+test('reward rules layouts preserve settings drafts through create and failed rules refresh', async ({ page }) => {
+  let posts = 0;
+  let fail = false;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/redemption-settings', route => route.fulfill({ json: { minBalance: 100, minPoints: 50 } }));
+  await page.route('**/api/reward-rules', async route => {
+    if (route.request().method() === 'POST') {
+      posts++;
+      expect(route.request().postDataJSON()).toEqual({
+        productsSoldThreshold: 10,
+        rewardPoints: 0,
+        description: 'Test rule',
+      });
+      await held;
+      fail = true;
+      await route.fulfill({ json: { id: 'rule' } });
+    } else
+      await (fail
+        ? route.fulfill({ status: 500, json: { error: 'Synthetic rules failure' } })
+        : route.fulfill({ json: [] }));
+  });
+  await page.goto('/tests/e2e/fixtures/reward-rules.html');
+  await page.getByLabel('Minimum balance to redeem (pts)').fill('777');
+  await page.getByRole('button', { name: 'Add rule', exact: true }).click();
+  await page.getByLabel('Reward points', { exact: true }).fill('0');
+  await page.getByLabel('Description', { exact: true }).fill('Test rule');
+  await page.getByRole('button', { name: 'Save rule', exact: true }).click();
+  await expect(page.getByLabel('Reward points', { exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  release();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Synthetic rules failure');
+  fail = false;
+  await page.getByRole('button', { name: 'Retry rules' }).click();
+  await expect(page.getByText('No reward rules yet.')).toBeVisible();
+  await expect(page.getByLabel('Minimum balance to redeem (pts)')).toHaveValue('777');
+  expect(posts).toBe(1);
+});
+
+test('reward rules layouts retain failed deletion and guard confirmation while retrying', async ({ page }) => {
+  let deletes = 0;
+  let deleted = false;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/redemption-settings', route => route.fulfill({ json: { minBalance: 100, minPoints: 50 } }));
+  await page.route('**/api/reward-rules', route =>
+    route.fulfill({
+      json: deleted ? [] : [{ id: 'rule', productsSoldThreshold: 10, rewardPoints: 100, description: 'Test rule' }],
+    }),
+  );
+  await page.route('**/api/reward-rules/rule', async route => {
+    expect(route.request().method()).toBe('DELETE');
+    deletes++;
+    if (deletes === 1) await route.fulfill({ status: 500, json: { error: 'Synthetic delete failure' } });
+    else {
+      await held;
+      deleted = true;
+      await route.fulfill({ json: { ok: true } });
+    }
+  });
+  await page.goto('/tests/e2e/fixtures/reward-rules.html');
+  await page.getByRole('button', { name: 'Delete rule for 10 sold' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete reward rule' });
+  await expect(dialog).toContainText('100 reward points');
+  await dialog.getByRole('button', { name: 'Delete rule', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Synthetic delete failure');
+  await dialog.getByRole('button', { name: 'Delete rule', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Keep rule' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('No reward rules yet.')).toBeVisible();
+  expect(deletes).toBe(2);
+});
