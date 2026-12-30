@@ -510,3 +510,10 @@ TypeScript/scoped lint and focused mocked broadcast checks pass, including two c
 Latest branch `codex/business-identity-settings`, based on merged #581 (`73893f0f`). Company identity and desktop GST forms now use workspace form spacing and pending-save disabled fieldsets. Duplicate GST controls are extracted into BusinessTaxFields with unique labels, aria-pressed presets, a visible zero custom rate, and narrow-screen stacking. Existing preset values, Admin gates, company/GST tab placement and profile save implementation are unchanged. No tax-rate correctness or compliance claim is made.
 
 TypeScript, formatting, whitespace checks and scoped lint pass (three existing SettingsView warnings). No new browser or native tests run for this presentation extraction; authenticated visual/keyboard and profile-save integration review remain pending. No real profile data changed. Next: remaining company appearance and billing/data settings presentation. Durable campaign duplicate-send prevention remains a separate backend reliability task.
+
+
+## Appearance settings checkpoint
+
+Latest branch `codex/appearance-settings`, based on merged #582 (`71c9e161`). Appearance controls use scoped workspace styles, responsive option grids and at least 44px control heights. Language/navigation choices have labelled groups and aria-pressed selection; language options identify their language. Navigation visibility labels wrap, switches retain their existing accessible names/states, and reduced motion disables their transitions. Preference storage, role-derived tab availability, voice selection and handlers remain unchanged.
+
+TypeScript, formatting and whitespace checks pass. Scoped lint reports only the same three SettingsView warnings. No new browser/native tests or authenticated visual checks performed for this presentation-only batch. Next: billing preferences and data-management presentation; full theme/keyboard/native review remains pending. Durable campaign idempotency remains a separate unresolved backend task.

@@ -2143,14 +2143,14 @@ export function SettingsView({
               )}
 
               {/* Appearance — Cap: own card. Desktop: Company Details tab (language). */}
-              <div className={cn(settingsPanel(), !showTab('company') && 'hidden')}>
+              <div className={cn(settingsPanel(), 'appearance-settings', !showTab('company') && 'hidden')}>
                 <div className={settingsPanelHead('', true)}>
                   <h3 className="font-bold text-base sm:text-lg flex items-center gap-1.5">
                     <Settings size={16} className="shrink-0 text-gray-500" strokeWidth={2} />
                     {st('settings.appearance')}
                   </h3>
                 </div>
-                <div className="p-4 sm:p-6 space-y-4">
+                <div className="appearance-settings-body">
                   <div className="flex items-center justify-between gap-3">
                     <p className="font-semibold text-sm">{st('settings.darkMode')}</p>
                     <button
@@ -2179,14 +2179,16 @@ export function SettingsView({
                       />
                     </button>
                   </div>
-                  <div className="space-y-2">
+                  <div className="appearance-settings-section">
                     <p className="font-semibold text-sm">{st('settings.language')}</p>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-xl bg-gray-100 p-1">
+                    <div className="appearance-options" role="group" aria-label={st('settings.language')}>
                       {LANGUAGES.map(l => (
                         <button
                           key={l.code}
                           type="button"
                           onClick={() => setLang(l.code)}
+                          aria-pressed={lang === l.code}
+                          lang={l.code}
                           className={cn(
                             'dg-compact box-border h-8 min-h-8 max-h-8 px-2 inline-flex items-center justify-center',
                             'rounded-lg text-[11px] font-bold leading-none transition-colors',
@@ -2201,14 +2203,15 @@ export function SettingsView({
                     </div>
                   </div>
                   <IndianVoiceSelect />
-                  <div className="space-y-2">
+                  <div className="appearance-settings-section">
                     <p className="font-semibold text-sm">{st('settings.navPosition')}</p>
                     <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">{st('settings.navPositionDesc')}</p>
-                    <div className="grid grid-cols-4 gap-1 rounded-xl bg-gray-100 p-1">
+                    <div className="appearance-options" role="group" aria-label={st('settings.navPosition')}>
                       {NAV_POSITIONS.map(pos => (
                         <button
                           key={pos}
                           type="button"
+                          aria-pressed={getNavPositionPref() === pos}
                           onClick={() => {
                             setNavPositionPref(pos);
                             setNavPosTick(n => n + 1);
@@ -2227,7 +2230,7 @@ export function SettingsView({
                     </div>
                   </div>
                   {toggleableNavTabs.length > 0 && (
-                    <div className="space-y-3 pt-1 border-t border-gray-100">
+                    <div className="appearance-visibility">
                       <div>
                         <p className="font-semibold text-sm">{st('settings.navTabVisibility')}</p>
                         <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">
@@ -2238,7 +2241,7 @@ export function SettingsView({
                         const visible = getTabVisiblePref(tab.id);
                         return (
                           <div key={tab.id} className="flex items-center justify-between gap-3">
-                            <p className="min-w-0 flex-1 text-sm truncate">{tab.label}</p>
+                            <p className="min-w-0 flex-1 text-sm">{tab.label}</p>
                             <button
                               type="button"
                               role="switch"
