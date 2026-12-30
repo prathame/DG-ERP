@@ -45,6 +45,8 @@ export function WhatsAppBroadcastPanel() {
   const [message, setMessage] = useState('');
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [uncertainSend, setUncertainSend] = useState(false);
+  const [reviewedHistory, setReviewedHistory] = useState(false);
   const [recipientType, setRecipientType] = useState<RecipientType>('all_customers');
   const [sending, setSending] = useState(false);
   const pending = useRef(false);
@@ -204,17 +206,31 @@ export function WhatsAppBroadcastPanel() {
     };
   }, [expandedBroadcast, recipientVersion]);
 
+  useEffect(() => {
+    if (!imageFile) {
+      setImagePreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(imageFile);
+    setImagePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [imageFile]);
+
   const handleImageChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      setError('Image must be under 5MB');
+    if (
+      !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+      file.size > 5 * 1024 * 1024 ||
+      file.size === 0
+    ) {
+      setError('Choose a non-empty JPEG, PNG or WebP image up to 5 MB.');
+      e.target.value = '';
+      setImageFile(null);
       return;
     }
+    setError(null);
     setImageFile(file);
-    const reader = new FileReader();
-    reader.onload = () => setImagePreview(reader.result as string);
-    reader.readAsDataURL(file);
   };
 
   const insertPlaceholder = (p: string) => {
@@ -225,6 +241,7 @@ export function WhatsAppBroadcastPanel() {
     }
     const s = ta.selectionStart,
       e = ta.selectionEnd;
+    if (message.length - (e - s) + p.length > 4096) return;
     setMessage(m => m.slice(0, s) + p + m.slice(e));
     setTimeout(() => {
       ta.focus();
@@ -233,7 +250,13 @@ export function WhatsAppBroadcastPanel() {
   };
 
   const handleSend = async () => {
-    if (pending.current || waStatus?.status !== 'connected' || (isSelectedMode && (loadingList || listError))) return;
+    if (
+      uncertainSend ||
+      pending.current ||
+      waStatus?.status !== 'connected' ||
+      (isSelectedMode && (loadingList || listError))
+    )
+      return;
     if (!message.trim()) {
       setError('Please enter a message');
       return;
@@ -245,6 +268,7 @@ export function WhatsAppBroadcastPanel() {
     pending.current = true;
     setError(null);
     setSending(true);
+    let submitted = false;
     try {
       let imageBase64: string | undefined;
       let imageMimetype: string | undefined;
@@ -252,12 +276,14 @@ export function WhatsAppBroadcastPanel() {
         imageBase64 = await new Promise<string>((res, rej) => {
           const r = new FileReader();
           r.onload = () => res((r.result as string).split(',')[1]);
-          r.onerror = rej;
+          r.onerror = () => rej(new Error('Image could not be read. Choose the image again.'));
+          r.onabort = () => rej(new Error('Image reading was interrupted. Choose the image again.'));
           r.readAsDataURL(imageFile);
         });
         imageMimetype = imageFile.type;
       }
       const recipientIds = isSelectedMode ? [...selectedIds] : [];
+      submitted = true;
       const result = await fetchApi<{ ok: boolean; broadcastId: string; totalRecipients: number }>(
         '/whatsapp/broadcast',
         { method: 'POST', body: JSON.stringify({ message, imageBase64, imageMimetype, recipientType, recipientIds }) },
@@ -278,8 +304,13 @@ export function WhatsAppBroadcastPanel() {
       setImageFile(null);
       setImagePreview(null);
       setSelectedIds(new Set());
+      if (imageInputRef.current) imageInputRef.current.value = '';
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to start broadcast');
+      if (submitted) {
+        setUncertainSend(true);
+        setReviewedHistory(false);
+        setError(null);
+      } else setError(err instanceof Error ? err.message : 'Image could not be read. Choose it again.');
     } finally {
       pending.current = false;
       setSending(false);
@@ -312,7 +343,44 @@ export function WhatsAppBroadcastPanel() {
         </div>
       )}
 
-      <fieldset disabled={!isConnected || sending} className="business-sheet communications-section space-y-4">
+      {uncertainSend && (
+        <section className="communications-notice" aria-label="Unconfirmed campaign">
+          <p role="alert">
+            The campaign submission could not be confirmed. It may already be sending. Review campaign history before
+            starting another campaign.
+          </p>
+          <button
+            type="button"
+            disabled={historyLoading}
+            onClick={() => {
+              setReviewedHistory(false);
+              setHistoryVersion(v => v + 1);
+            }}
+          >
+            Refresh campaign history
+          </button>
+          <label className="communications-check">
+            <input
+              type="checkbox"
+              disabled={historyLoading || historyError}
+              checked={reviewedHistory}
+              onChange={e => setReviewedHistory(e.target.checked)}
+            />
+            I reviewed the campaign history and understand another send could duplicate messages.
+          </label>
+          <button
+            type="button"
+            disabled={!reviewedHistory || historyLoading || historyError}
+            onClick={() => setUncertainSend(false)}
+          >
+            Enable a new send
+          </button>
+        </section>
+      )}
+      <fieldset
+        disabled={!isConnected || sending || uncertainSend}
+        className="business-sheet communications-section space-y-4"
+      >
         <legend className="sr-only">Compose broadcast</legend>
         {/* Recipient type — 4 options */}
         <div>
@@ -472,6 +540,7 @@ export function WhatsAppBroadcastPanel() {
                   setImagePreview(null);
                   if (imageInputRef.current) imageInputRef.current.value = '';
                 }}
+                aria-label="Remove attachment"
                 className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 text-xs flex items-center justify-center"
               >
                 ×
@@ -487,6 +556,7 @@ export function WhatsAppBroadcastPanel() {
             </button>
           )}
           <input
+            aria-label="Campaign image"
             ref={imageInputRef}
             type="file"
             accept="image/jpeg,image/png,image/webp"
@@ -505,6 +575,7 @@ export function WhatsAppBroadcastPanel() {
           type="button"
           onClick={handleSend}
           disabled={
+            uncertainSend ||
             sending ||
             !isConnected ||
             !message.trim() ||

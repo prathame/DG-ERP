@@ -2502,3 +2502,46 @@ test('broadcast history resumes running campaigns and retries delivery reads', a
   await expect(page.getByRole('table')).toHaveCount(0);
   expect(writes).toBe(0);
 });
+
+test('broadcast recovery validates attachments and blocks unconfirmed resubmission', async ({ page }) => {
+  let writes = 0;
+  await page.route('**/api/**', r => {
+    const path = new URL(r.request().url()).pathname;
+    if (r.request().method() === 'POST') {
+      writes++;
+      return r.fulfill({ status: 503, json: { error: 'Unavailable' } });
+    }
+    if (path.endsWith('/whatsapp-web/status')) return r.fulfill({ json: { status: 'connected' } });
+    if (path.endsWith('/settings/bill')) return r.fulfill({ json: {} });
+    return r.fulfill({ json: [] });
+  });
+  await page.goto('/tests/e2e/fixtures/communications.html?whatsapp');
+  await page.getByRole('button', { name: 'Broadcast', exact: true }).click();
+  await page
+    .getByLabel('Campaign image')
+    .setInputFiles({ name: 'bad.txt', mimeType: 'text/plain', buffer: Buffer.from('invalid') });
+  await expect(page.getByRole('alert')).toContainText('JPEG, PNG or WebP');
+  await page
+    .getByLabel('Campaign image')
+    .setInputFiles({
+      name: 'demo.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9ZkAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    });
+  await page.getByRole('button', { name: 'Remove attachment' }).click();
+  await expect(page.getByRole('button', { name: 'Remove attachment' })).toHaveCount(0);
+  await page.getByLabel('Message', { exact: true }).fill('Demo draft');
+  await page.getByRole('button', { name: 'Send Broadcast', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('may already be sending');
+  await expect(page.getByRole('button', { name: 'Send Broadcast', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Refresh campaign history' }).click();
+  await expect(page.getByText('No campaigns yet.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Enable a new send' })).toBeDisabled();
+  await page.getByRole('checkbox', { name: /I reviewed the campaign history/ }).check();
+  await page.getByRole('button', { name: 'Enable a new send' }).click();
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue('Demo draft');
+  expect(writes).toBe(1);
+});
