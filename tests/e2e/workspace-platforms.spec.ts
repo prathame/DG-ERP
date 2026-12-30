@@ -2001,3 +2001,197 @@ test('reward rules layouts retain failed deletion and guard confirmation while r
   await expect(page.getByText('No reward rules yet.')).toBeVisible();
   expect(deletes).toBe(2);
 });
+
+test('user access layouts do not fetch or show management for non-admin users', async ({ page }) => {
+  let requests = 0;
+  await page.route('**/api/**', route => {
+    requests++;
+    return route.fulfill({ json: [] });
+  });
+  await page.goto('/tests/e2e/fixtures/user-access.html?staff');
+  await expect(page.getByRole('button', { name: 'Add User', exact: true })).toHaveCount(0);
+  await expect(page.locator('.care-workspace')).toHaveCount(0);
+  expect(requests).toBe(0);
+});
+
+test('user access layouts fail closed on user-list errors and retain plan/self/deleted guards', async ({ page }) => {
+  let fail = true;
+  await page.route('**/api/vendors', route => route.fulfill({ json: [] }));
+  await page.route('**/api/branches', route => route.fulfill({ json: [] }));
+  await page.route('**/api/admin/users?*', route =>
+    fail
+      ? route.fulfill({ status: 500, json: { error: 'Synthetic users failure' } })
+      : route.fulfill({
+          json: {
+            planMaxUsers: 2,
+            users: [
+              { id: 'admin', name: 'Me', email: 'me@example.test', role: 'Admin' },
+              { id: 'staff', name: 'Staff person', email: 'staff@example.test', role: 'Staff' },
+              { id: 'deleted', name: 'Deleted user', email: 'deleted-123@invalid.local' },
+            ],
+          },
+        }),
+  );
+  await page.goto('/tests/e2e/fixtures/user-access.html');
+  await expect(page.getByRole('alert')).toContainText('Synthetic users failure');
+  await expect(page.getByRole('button', { name: 'Add User', exact: true })).toBeDisabled();
+  fail = false;
+  await page.getByRole('button', { name: 'Retry users' }).click();
+  await expect(page.getByText('2 of 2', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add User', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Delete Me', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Deleted user', { exact: true })).toHaveCount(0);
+});
+
+test('user access layouts guard vendor creation and preserve branch and role payload', async ({ page }) => {
+  let posts = 0;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/vendors', route => route.fulfill({ json: [{ id: 'vendor-1', name: 'Test vendor' }] }));
+  await page.route('**/api/branches', route => route.fulfill({ json: [{ id: 'branch-1', name: 'Test branch' }] }));
+  await page.route('**/api/admin/users?*', route => route.fulfill({ json: { planMaxUsers: 5, users: [] } }));
+  await page.route('**/api/admin/users', async route => {
+    posts++;
+    const body = route.request().postDataJSON();
+    expect(body).toMatchObject({
+      adminUserId: 'admin',
+      name: 'Test user',
+      email: 'fixture@example.test',
+      role: 'Vendor',
+      vendorId: 'vendor-1',
+      branchId: 'branch-1',
+    });
+    expect(body.permissions.settings).toBe('hidden');
+    expect(body.permissions.distribution).toBe('view');
+    await held;
+    await route.fulfill({ json: { id: 'new-user' } });
+  });
+  await page.goto('/tests/e2e/fixtures/user-access.html');
+  await page.getByRole('button', { name: 'Add User', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create new user' });
+  await dialog.getByLabel('Name', { exact: true }).fill('Test user');
+  await dialog.getByLabel('Email', { exact: true }).fill('fixture@example.test');
+  await dialog.getByLabel('Password', { exact: true }).fill('Synthetic-only-123');
+  await expect(dialog.getByRole('radio', { name: 'Settings Write', exact: true })).toBeDisabled();
+  await dialog.getByRole('combobox', { name: 'Role (preset)', exact: true }).selectOption('Vendor');
+  await dialog.getByRole('combobox', { name: 'Vendor (required)', exact: true }).selectOption('vendor-1');
+  await dialog.getByRole('combobox', { name: 'Branch', exact: true }).selectOption('branch-1');
+  await dialog.getByRole('button', { name: 'Create user', exact: true }).click();
+  await expect(dialog.getByLabel('Name', { exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(dialog).toHaveCount(0);
+  expect(posts).toBe(1);
+});
+
+test('user access layouts mobile preserves legacy print permissions and clearing a branch', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  let puts = 0;
+  await page.route('**/api/vendors', route => route.fulfill({ json: [] }));
+  await page.route('**/api/branches', route => route.fulfill({ json: [{ id: 'branch-1', name: 'Test branch' }] }));
+  await page.route('**/api/admin/users?*', route =>
+    route.fulfill({
+      json: {
+        planMaxUsers: 5,
+        users: [
+          {
+            id: 'staff',
+            name: 'Test staff',
+            email: 'staff@example.test',
+            role: 'Warehouse',
+            branchId: 'branch-1',
+            permissions: { distribution: 'print', settings: 'hidden', warranty: 'hidden' },
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/admin/users/staff', route => {
+    puts++;
+    expect(route.request().method()).toBe('PUT');
+    expect(route.request().postDataJSON()).toEqual({
+      adminUserId: 'admin',
+      role: 'Warehouse',
+      permissions: { distribution: 'print', settings: 'hidden', warranty: 'hidden' },
+      branchId: '',
+    });
+    return route.fulfill({ json: { id: 'staff' } });
+  });
+  await page.goto('/tests/e2e/fixtures/user-access.html?mobile');
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Permissions for Test staff' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit permissions: Test staff' });
+  await expect(dialog.getByRole('radio', { name: 'Distribution Read', exact: true })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: 'Settings Write', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('group', { name: 'Warranty', exact: true })).toHaveCount(0);
+  await dialog.getByRole('combobox', { name: 'Branch', exact: true }).selectOption('');
+  await page.screenshot({ path: testInfo.outputPath('user-access-mobile.png'), fullPage: true });
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(puts).toBe(1);
+});
+
+test('user access layouts retain lookup failure and recover delete refresh without repeating deletion', async ({
+  page,
+}) => {
+  let failLookup = true;
+  let deleted = false;
+  let failList = false;
+  let deletes = 0;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/vendors', route => route.fulfill({ json: [] }));
+  await page.route('**/api/branches', route =>
+    failLookup
+      ? route.fulfill({ status: 500, json: { error: 'Synthetic branch failure' } })
+      : route.fulfill({ json: [] }),
+  );
+  await page.route('**/api/admin/users?*', route =>
+    failList
+      ? route.fulfill({ status: 500, json: { error: 'Synthetic refresh failure' } })
+      : route.fulfill({
+          json: {
+            planMaxUsers: 5,
+            users: deleted ? [] : [{ id: 'staff', name: 'Test staff', email: 'staff@example.test', role: 'Staff' }],
+          },
+        }),
+  );
+  await page.route('**/api/admin/users/staff', async route => {
+    expect(route.request().method()).toBe('DELETE');
+    deletes++;
+    await held;
+    deleted = true;
+    failList = true;
+    await route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/tests/e2e/fixtures/user-access.html');
+  await page.getByRole('button', { name: 'Permissions for Test staff' }).click();
+  const editor = page.getByRole('dialog');
+  await expect(editor.getByRole('alert')).toContainText('Synthetic branch failure');
+  await expect(editor.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  failLookup = false;
+  await editor.getByRole('button', { name: 'Retry choices' }).click();
+  await expect(editor.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+  await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete Test staff', exact: true }).click();
+  const confirm = page.getByRole('dialog', { name: 'Delete user?' });
+  await expect(confirm).toContainText('anonymized and cannot log in');
+  await confirm.getByRole('button', { name: 'Delete user', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(confirm).toBeVisible();
+  release();
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Synthetic refresh failure');
+  failList = false;
+  await page.getByRole('button', { name: 'Retry users' }).click();
+  await expect(page.getByText('No active users found.')).toBeVisible();
+  expect(deletes).toBe(1);
+});
