@@ -3388,3 +3388,61 @@ html.dark .communications-panel button.communications-primary {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.appearance-settings-body {
+  display: grid;
+  gap: 24px;
+  padding: clamp(16px, 3vw, 28px);
+}
+.appearance-settings-section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.appearance-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+}
+.appearance-settings .appearance-options button {
+  min-height: 44px;
+  height: auto;
+  max-height: none;
+  padding: 10px 12px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  border: 1px solid var(--workspace-rule);
+  background: var(--workspace-sheet);
+  color: var(--workspace-ink);
+  box-shadow: none;
+}
+.appearance-settings .appearance-options button[aria-pressed='true'] {
+  background: var(--workspace-ink);
+  border-color: var(--workspace-ink);
+  color: var(--workspace-sheet) !important;
+}
+.appearance-settings button[role='switch'] {
+  min-height: 44px;
+  min-width: 52px;
+  background: var(--workspace-panel);
+  border: 1px solid var(--workspace-rule);
+}
+.appearance-settings button[role='switch'][aria-checked='true'] {
+  background: var(--workspace-accent);
+}
+.appearance-visibility {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--workspace-rule);
+  padding-top: 20px;
+}
+.appearance-settings button:focus-visible {
+  outline: 2px solid var(--workspace-focus);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .appearance-settings button,
+  .appearance-settings button span {
+    transition: none;
+  }
+}
