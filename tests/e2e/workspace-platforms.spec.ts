@@ -1649,3 +1649,220 @@ test('rewards layouts mobile preserves vendor scoping and redemption payload', a
   await expect(page.getByRole('region', { name: 'Points balance' })).toContainText('150 pts');
   expect(posts).toBe(1);
 });
+
+test('warranty replacement layouts guard activation and retry refresh without another post', async ({ page }) => {
+  let posts = 0;
+  let fail = false;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/warranties?*', route =>
+    fail
+      ? route.fulfill({ status: 500, json: { error: 'Synthetic warranty failure' } })
+      : route.fulfill({ json: { data: [], page: 1, totalPages: 1, total: 0 } }),
+  );
+  await page.route('**/api/warranties', async route => {
+    posts++;
+    expect(route.request().postDataJSON()).toEqual({
+      barcode: 'W-1',
+      customerName: 'Test customer',
+      customerPhone: '12345',
+    });
+    await held;
+    fail = true;
+    await route.fulfill({ json: { id: 'w' } });
+  });
+  await page.goto('/tests/e2e/fixtures/warranty-replacements.html');
+  await page.getByRole('button', { name: 'Activate new warranty' }).click();
+  await page.getByLabel('Barcode (scan or enter)').fill('W-1');
+  await page.getByLabel('Customer name', { exact: true }).fill('Test customer');
+  await page.getByLabel('Phone number').fill('12345');
+  await page.getByRole('button', { name: 'Activate warranty', exact: true }).click();
+  await expect(page.getByLabel('Customer name', { exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  release();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Synthetic warranty failure');
+  fail = false;
+  await page.getByRole('button', { name: 'Retry loading' }).click();
+  await expect(page.getByText('No warranties found for these filters.')).toBeVisible();
+  expect(posts).toBe(1);
+});
+
+test('warranty replacement layouts mobile retains vendor filters and expired status while editing', async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript(() => Object.assign(window, { Capacitor: { isNativePlatform: () => true } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  let updated = false;
+  const row = () => ({
+    id: 'w',
+    barcode: 'W-1',
+    productName: 'Test product',
+    customerName: updated ? 'Updated customer' : 'Test customer',
+    customerPhone: '12345',
+    activationDate: '2025-01-01',
+    expiryDate: '2026-01-01',
+    status: 'Expired',
+    replacedBarcode: null,
+  });
+  await page.route('**/api/warranties?*', route => {
+    expect(new URL(route.request().url()).searchParams.get('vendorId')).toBe('vendor-1');
+    return route.fulfill({ json: { data: [row()], page: 1, totalPages: 1, total: 1 } });
+  });
+  await page.route('**/api/warranties/w', route => {
+    expect(route.request().method()).toBe('PUT');
+    expect(route.request().postDataJSON()).toEqual({
+      customerName: 'Updated customer',
+      customerPhone: '12345',
+      status: 'Expired',
+      replacedBarcode: null,
+    });
+    updated = true;
+    return route.fulfill({ json: row() });
+  });
+  await page.goto('/tests/e2e/fixtures/warranty-replacements.html?vendor&mobile');
+  await expect(page.getByText('W-1', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('Expired');
+  await page.getByRole('button', { name: 'View details' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Warranty details' });
+  await expect(dialog.getByRole('combobox', { name: 'Status', exact: true })).toHaveValue('Expired');
+  await dialog.getByLabel('Customer', { exact: true }).fill(' Updated customer ');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expect(dialog.getByLabel('Customer', { exact: true })).toHaveValue('Updated customer');
+  await dialog.getByLabel('Close', { exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Warranty register', exact: true })).toContainText('Updated customer');
+  await page.screenshot({ path: testInfo.outputPath('warranty-mobile.png'), fullPage: true });
+});
+
+test('warranty replacement layouts ignore old and new barcode checks after inputs change', async ({ page }) => {
+  let releaseOld!: () => void;
+  let releaseNew!: () => void;
+  let oldStarted!: () => void;
+  let newStarted!: () => void;
+  const oldHeld = new Promise<void>(resolve => {
+    releaseOld = resolve;
+  });
+  const newHeld = new Promise<void>(resolve => {
+    releaseNew = resolve;
+  });
+  const oldRequest = new Promise<void>(resolve => {
+    oldStarted = resolve;
+  });
+  const newRequest = new Promise<void>(resolve => {
+    newStarted = resolve;
+  });
+  await page.route('**/api/replacements', route => route.fulfill({ json: [] }));
+  await page.route('**/api/replacements/validate-old/*', async route => {
+    const stale = route.request().url().endsWith('/OLD-A');
+    if (stale) {
+      oldStarted();
+      await oldHeld;
+    }
+    await route.fulfill({
+      json: {
+        valid: true,
+        vendorId: 'vendor-1',
+        vendorName: stale ? 'Stale vendor' : 'Current vendor',
+        customerName: stale ? 'Stale customer' : 'Current customer',
+        customerPhone: '12345',
+      },
+    });
+  });
+  await page.route('**/api/replacements/validate-new/*?*', async route => {
+    newStarted();
+    await newHeld;
+    await route.fulfill({ json: { valid: true } });
+  });
+  await page.goto('/tests/e2e/fixtures/warranty-replacements.html?replacement');
+  await page.getByRole('button', { name: 'Record replacement', exact: true }).click();
+  const old = page.getByLabel('Old barcode (damaged)');
+  await old.fill('OLD-A');
+  await page.getByRole('button', { name: 'Verify old barcode' }).click();
+  await oldRequest;
+  await old.fill('OLD-B');
+  await page.getByRole('button', { name: 'Verify old barcode' }).click();
+  await expect(page.getByText('Verified vendor: Current vendor')).toBeVisible();
+  const oldResponse = page.waitForResponse(response => response.url().endsWith('/OLD-A'));
+  releaseOld();
+  await oldResponse;
+  await expect(page.getByLabel('Customer name', { exact: true })).toHaveValue('Current customer');
+  await page.getByLabel('New barcode (replacement)').fill('NEW-A');
+  await page.getByRole('button', { name: 'Verify new barcode' }).click();
+  await newRequest;
+  await old.fill('OLD-C');
+  const newResponse = page.waitForResponse(response => response.url().includes('/validate-new/'));
+  releaseNew();
+  await newResponse;
+  await page.getByRole('button', { name: 'Save replacement' }).click();
+  await expect(page.getByText('Please verify old barcode first', { exact: true })).toBeVisible();
+  await expect(page.getByText('New barcode is allocated to vendor', { exact: true })).toHaveCount(0);
+});
+
+test('warranty replacement layouts preserve replacement payload and pending save guards', async ({ page }) => {
+  let posts = 0;
+  let fail = false;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/replacements', async route => {
+    if (route.request().method() === 'POST') {
+      posts++;
+      expect(route.request().postDataJSON()).toEqual({
+        oldBarcode: 'OLD',
+        newBarcode: 'NEW',
+        customerName: 'Test customer',
+        customerPhone: '12345',
+        replacedDate: '2026-04-01',
+        reason: 'Damaged',
+        vendorId: 'vendor-1',
+      });
+      await held;
+      fail = true;
+      await route.fulfill({ json: { id: 'replacement' } });
+    } else
+      await (fail
+        ? route.fulfill({ status: 500, json: { error: 'Synthetic replacement failure' } })
+        : route.fulfill({ json: [] }));
+  });
+  await page.route('**/api/replacements/validate-old/OLD', route =>
+    route.fulfill({
+      json: {
+        valid: true,
+        vendorId: 'vendor-1',
+        vendorName: 'Test vendor',
+        customerName: 'Test customer',
+        customerPhone: '12345',
+      },
+    }),
+  );
+  await page.route('**/api/replacements/validate-new/NEW?*', route => {
+    expect(new URL(route.request().url()).searchParams.get('vendorId')).toBe('vendor-1');
+    return route.fulfill({ json: { valid: true } });
+  });
+  await page.goto('/tests/e2e/fixtures/warranty-replacements.html?replacement');
+  await page.getByRole('button', { name: 'Record replacement', exact: true }).click();
+  await page.getByLabel('Old barcode (damaged)').fill(' OLD ');
+  await page.getByRole('button', { name: 'Verify old barcode' }).click();
+  await expect(page.getByLabel('Customer name', { exact: true })).toHaveValue('Test customer');
+  await page.getByLabel('New barcode (replacement)').fill(' NEW ');
+  await page.getByRole('button', { name: 'Verify new barcode' }).click();
+  await expect(page.getByText('New barcode is allocated to vendor')).toBeVisible();
+  await page.getByLabel('Replaced date').fill('2026-04-01');
+  await page.getByLabel('Reason (optional)').fill(' Damaged ');
+  await page.getByRole('button', { name: 'Save replacement' }).click();
+  await expect(page.getByLabel('Old barcode (damaged)')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  release();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Synthetic replacement failure');
+  fail = false;
+  await page.getByRole('button', { name: 'Retry loading' }).click();
+  await expect(page.getByText('No replacements recorded yet.')).toBeVisible();
+  expect(posts).toBe(1);
+});

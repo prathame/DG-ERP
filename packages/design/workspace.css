@@ -3139,3 +3139,12 @@ html.dark .web-invoice-ledger thead th {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.care-mobile .catalog-toolbar .business-field {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.care-mobile .care-date-filter button {
+  height: 44px;
+  min-height: 44px !important;
+  max-height: none;
+}

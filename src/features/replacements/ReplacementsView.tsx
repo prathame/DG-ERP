@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Search, Plus, Download, CheckCircle2, AlertCircle } from 'lucide-react';
-import { cn, exportToCsv, formatDate, getTabLabel } from '../../lib/utils';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { exportToCsv, formatDate, getTabLabel } from '../../lib/utils';
 import { api, ReplacementRecord } from '../../api';
-import { useToast, LoadingSpinner } from '../../components/ui';
+import { useToast, LoadingSpinner, AppModal } from '../../components/ui';
+
+import { CustomerCareSurface } from '../customer-care/CustomerCareSurface';
+import { ReportLedger } from '../../../packages/design/reports';
 
 export function ReplacementsView({ user }: { user: { id: string; role?: string; vendorId?: string } | null }) {
   const { toast } = useToast();
@@ -25,64 +26,122 @@ export function ReplacementsView({ user }: { user: { id: string; role?: string; 
     vendorName?: string;
     productName?: string | null;
     error?: string;
+    customerName?: string;
+    customerPhone?: string;
   } | null>(null);
   const [newBarcodeValidation, setNewBarcodeValidation] = useState<{ valid: boolean; error?: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [search, setSearch] = useState('');
 
-  const load = () => {
-    api.replacements
-      .list(userVendorId)
-      .then(setReplacements)
-      .catch(() => [])
-      .finally(() => setLoading(false));
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [checkingOld, setCheckingOld] = useState(false);
+  const [checkingNew, setCheckingNew] = useState(false);
+  const requestVersion = useRef(0);
+  const oldVersion = useRef(0);
+  const newVersion = useRef(0);
+  const pending = useRef(false);
+  const invalidateChecks = () => {
+    oldVersion.current += 1;
+    newVersion.current += 1;
+    setOldBarcodeValidation(null);
+    setNewBarcodeValidation(null);
+    setCheckingOld(false);
+    setCheckingNew(false);
   };
-  useEffect(() => {
+  const close = () => {
+    if (pending.current) return;
+    invalidateChecks();
+    setModalOpen(false);
+  };
+  const load = useCallback(() => {
+    const version = ++requestVersion.current;
     setLoading(true);
-    load();
+    setLoadError(null);
+    return api.replacements
+      .list(userVendorId)
+      .then(rows => {
+        if (version === requestVersion.current) setReplacements(rows);
+      })
+      .catch(error => {
+        if (version === requestVersion.current)
+          setLoadError(error instanceof Error ? error.message : 'Replacements could not load');
+      })
+      .finally(() => {
+        if (version === requestVersion.current) setLoading(false);
+      });
   }, [userVendorId]);
+  useEffect(() => {
+    void load();
+    invalidateChecks();
+    return () => {
+      requestVersion.current += 1;
+      oldVersion.current += 1;
+      newVersion.current += 1;
+    };
+  }, [load]);
 
   const handleValidateOld = () => {
-    if (!form.oldBarcode.trim()) {
-      setOldBarcodeValidation(null);
-      return;
-    }
-    setOldBarcodeValidation(null);
+    if (pending.current) return;
+    invalidateChecks();
+    const code = form.oldBarcode.trim();
+    if (!code) return;
+    const version = oldVersion.current;
+    setCheckingOld(true);
     api.replacements
-      .validateOld(form.oldBarcode.trim(), userVendorId ?? undefined)
-      .then(r => {
-        setOldBarcodeValidation(r);
-        if (r.valid && (r.customerName || r.customerPhone)) {
-          setForm(f => ({
-            ...f,
-            customerName: r.customerName ?? f.customerName,
-            customerPhone: r.customerPhone ?? f.customerPhone,
+      .validateOld(code, userVendorId)
+      .then(result => {
+        if (version !== oldVersion.current) return;
+        setOldBarcodeValidation(result);
+        if (result.valid)
+          setForm(current => ({
+            ...current,
+            customerName:
+              current.customerName === form.customerName
+                ? (result.customerName ?? current.customerName)
+                : current.customerName,
+            customerPhone:
+              current.customerPhone === form.customerPhone
+                ? (result.customerPhone ?? current.customerPhone)
+                : current.customerPhone,
           }));
-        }
       })
-      .catch(() => setOldBarcodeValidation({ valid: false, error: 'Validation failed' }));
-    setNewBarcodeValidation(null);
+      .catch(() => {
+        if (version === oldVersion.current) setOldBarcodeValidation({ valid: false, error: 'Validation failed' });
+      })
+      .finally(() => {
+        if (version === oldVersion.current) setCheckingOld(false);
+      });
   };
-
   const handleValidateNew = () => {
-    if (!form.newBarcode.trim()) {
-      setNewBarcodeValidation(null);
-      return;
-    }
+    if (pending.current) return;
+    const version = ++newVersion.current;
+    setNewBarcodeValidation(null);
+    setCheckingNew(false);
+    const code = form.newBarcode.trim();
+    if (!code) return;
     const vendorIdToCheck = oldBarcodeValidation?.valid ? oldBarcodeValidation.vendorId : userVendorId;
     if (!vendorIdToCheck) {
       setNewBarcodeValidation({ valid: false, error: 'Verify old barcode first to get vendor' });
       return;
     }
-    setNewBarcodeValidation(null);
+    setCheckingNew(true);
     api.replacements
-      .validateNew(form.newBarcode.trim(), vendorIdToCheck)
-      .then(r => setNewBarcodeValidation({ valid: r.valid, error: r.error }))
-      .catch(() => setNewBarcodeValidation({ valid: false, error: 'Validation failed' }));
+      .validateNew(code, vendorIdToCheck)
+      .then(result => {
+        if (version === newVersion.current) setNewBarcodeValidation({ valid: result.valid, error: result.error });
+      })
+      .catch(() => {
+        if (version === newVersion.current) setNewBarcodeValidation({ valid: false, error: 'Validation failed' });
+      })
+      .finally(() => {
+        if (version === newVersion.current) setCheckingNew(false);
+      });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (pending.current || checkingOld || checkingNew || loading || loadError) return;
     if (!form.oldBarcode.trim() || !form.newBarcode.trim() || !form.customerName.trim() || !form.customerPhone.trim()) {
       toast('Old barcode, new barcode, customer name and phone are required', 'error');
       return;
@@ -95,6 +154,8 @@ export function ReplacementsView({ user }: { user: { id: string; role?: string; 
       toast('Please verify new barcode is allocated to the vendor', 'error');
       return;
     }
+    pending.current = true;
+    setSaveError(null);
     setSubmitting(true);
     api.replacements
       .create({
@@ -121,8 +182,11 @@ export function ReplacementsView({ user }: { user: { id: string; role?: string; 
         load();
         toast('Replacement recorded successfully', 'success');
       })
-      .catch(err => toast(err.message, 'error'))
-      .finally(() => setSubmitting(false));
+      .catch(err => setSaveError(err.message || 'Replacement failed'))
+      .finally(() => {
+        pending.current = false;
+        setSubmitting(false);
+      });
   };
 
   const filtered = search.trim()
@@ -136,291 +200,246 @@ export function ReplacementsView({ user }: { user: { id: string; role?: string; 
       )
     : replacements;
 
+  const unavailable = loading || !!loadError;
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold">{getTabLabel('replacements', 'Replacements')}</h2>
-          <p className="text-sm text-gray-500">Track products replaced under warranty (damaged item → new barcode)</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              replacements.length &&
-              exportToCsv(
-                filtered.map(r => ({
-                  id: r.id,
-                  oldBarcode: r.oldBarcode,
-                  newBarcode: r.newBarcode,
-                  vendorName: r.vendorName ?? '',
-                  productName: r.productName ?? '',
-                  customerName: r.customerName,
-                  customerPhone: r.customerPhone,
-                  replacedDate: r.replacedDate,
-                  reason: r.reason ?? '',
-                })),
-                'replacements',
-              )
-            }
-            disabled={!replacements.length}
-            className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Download size={18} /> Export CSV
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setModalOpen(true);
-              setOldBarcodeValidation(null);
-              setNewBarcodeValidation(null);
-            }}
-            className="flex items-center gap-2 px-4 py-2 bg-brand text-white rounded-xl text-sm font-bold"
-          >
-            <Plus size={18} /> Record Replacement
-          </button>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-gray-50 flex items-center gap-4">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-            <input
-              type="text"
-              placeholder="Search by barcode, product or customer..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-brand"
-            />
+    <>
+      <CustomerCareSurface
+        title={getTabLabel('replacements', 'Replacements')}
+        description="Track damaged items and the replacement units given to customers."
+        summary={
+          <section className="business-sheet care-balance">
+            <p>Matching replacements</p>
+            <strong>{loading ? 'Loading…' : loadError ? 'Unavailable' : filtered.length}</strong>
+            <p className="record-field-hint">
+              Verify the damaged barcode and the new unit's vendor allocation before recording a replacement.
+            </p>
+            <div className="business-actions">
+              <button
+                type="button"
+                className="business-primary"
+                disabled={unavailable || submitting}
+                onClick={() => {
+                  invalidateChecks();
+                  setSaveError(null);
+                  setModalOpen(true);
+                }}
+              >
+                Record replacement
+              </button>
+            </div>
+          </section>
+        }
+        controls={
+          <div className="catalog-toolbar">
+            <label className="business-field">
+              <span>Search replacements</span>
+              <input
+                value={search}
+                onChange={event => setSearch(event.target.value)}
+                placeholder="Barcode, product, vendor or customer"
+              />
+            </label>
+            <div className="business-actions">
+              <button
+                type="button"
+                disabled={unavailable || submitting || !filtered.length}
+                onClick={() =>
+                  exportToCsv(
+                    filtered.map(row => ({
+                      id: row.id,
+                      oldBarcode: row.oldBarcode,
+                      newBarcode: row.newBarcode,
+                      vendorName: row.vendorName ?? '',
+                      productName: row.productName ?? '',
+                      customerName: row.customerName,
+                      customerPhone: row.customerPhone,
+                      replacedDate: row.replacedDate,
+                      reason: row.reason ?? '',
+                    })),
+                    'replacements',
+                  )
+                }
+              >
+                Export CSV
+              </button>
+            </div>
           </div>
-          <span className="text-sm text-gray-500">
-            {filtered.length} replacement{filtered.length !== 1 ? 's' : ''}
-          </span>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="text-xs font-bold text-gray-400 uppercase tracking-wider border-b border-gray-50">
-                <th className="px-3 py-3 sm:px-6 sm:py-4">Old Barcode</th>
-                <th className="px-3 py-3 sm:px-6 sm:py-4">New Barcode</th>
-                <th className="px-3 py-3 sm:px-6 sm:py-4">Vendor</th>
-                <th className="px-3 py-3 sm:px-6 sm:py-4">Product</th>
-                <th className="px-3 py-3 sm:px-6 sm:py-4">Customer</th>
-                <th className="px-3 py-3 sm:px-6 sm:py-4">Replaced Date</th>
-                <th className="px-3 py-3 sm:px-6 sm:py-4">Reason</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {loading ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center">
-                    <LoadingSpinner />
-                  </td>
-                </tr>
-              ) : filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-gray-500">
-                    No replacements recorded yet. Record one from Warranty details or add manually.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map(r => (
-                  <tr key={r.id} className="hover:bg-gray-50">
-                    <td className="px-3 py-3 sm:px-6 sm:py-4">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-sm font-medium line-through text-gray-500">{r.oldBarcode}</span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
-                          Replaced
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-3 py-3 sm:px-6 sm:py-4 font-mono text-sm font-bold text-emerald-600">
-                      {r.newBarcode}
-                    </td>
-                    <td className="px-3 py-3 sm:px-6 sm:py-4">
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700">
-                        {r.vendorName ?? '-'}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 sm:px-6 sm:py-4 text-sm text-gray-600">{r.productName ?? '-'}</td>
-                    <td className="px-3 py-3 sm:px-6 sm:py-4">
-                      <div>
-                        <p className="text-sm font-medium">{r.customerName}</p>
-                        <p className="text-xs text-gray-500">{r.customerPhone}</p>
-                      </div>
-                    </td>
-                    <td className="px-3 py-3 sm:px-6 sm:py-4 text-sm text-gray-600">{formatDate(r.replacedDate)}</td>
-                    <td className="px-3 py-3 sm:px-6 sm:py-4 text-sm text-gray-500">{r.reason ?? '-'}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <AnimatePresence>
-        {modalOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/40" onClick={() => setModalOpen(false)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="relative bg-white w-full max-w-md rounded-2xl shadow-xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
-            >
-              <h3 className="text-lg font-bold mb-4">Record Replacement</h3>
-              <p className="text-sm text-gray-500 mb-4">
-                Product under warranty was damaged and replaced with new unit. Verify both barcodes before saving.
-              </p>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Old Barcode (damaged)</label>
-                  <div className="flex gap-2">
-                    <input
-                      required
-                      value={form.oldBarcode}
-                      onChange={e => {
-                        setForm({ ...form, oldBarcode: e.target.value });
-                        setOldBarcodeValidation(null);
-                        setNewBarcodeValidation(null);
-                      }}
-                      placeholder="Barcode of damaged product"
-                      className="flex-1 px-4 py-2 border border-gray-200 rounded-lg font-mono focus:ring-2 focus:ring-brand"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleValidateOld}
-                      className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm font-medium"
-                    >
-                      Verify
-                    </button>
-                  </div>
-                  {oldBarcodeValidation && (
-                    <div
-                      className={cn(
-                        'mt-2 p-3 rounded-lg text-sm',
-                        oldBarcodeValidation.valid
-                          ? 'bg-emerald-50 border border-emerald-200'
-                          : 'bg-rose-50 border border-rose-200',
-                      )}
-                    >
-                      {oldBarcodeValidation.valid ? (
-                        <div className="text-emerald-800 space-y-0.5">
-                          <p>
-                            <strong>Vendor:</strong> {oldBarcodeValidation.vendorName}{' '}
-                            {oldBarcodeValidation.productName && <> • {oldBarcodeValidation.productName}</>}
-                          </p>
-                          {'customerName' in oldBarcodeValidation && oldBarcodeValidation.customerName && (
-                            <p>
-                              <strong>Customer prefetched:</strong> {oldBarcodeValidation.customerName} •{' '}
-                              {oldBarcodeValidation.customerPhone ?? ''}
-                            </p>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="text-rose-800">{oldBarcodeValidation.error}</p>
-                      )}
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase block mb-1">
-                    New Barcode (replacement)
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      required
-                      value={form.newBarcode}
-                      onChange={e => {
-                        setForm({ ...form, newBarcode: e.target.value });
-                        setNewBarcodeValidation(null);
-                      }}
-                      placeholder="Barcode of new product given"
-                      className="flex-1 px-4 py-2 border border-gray-200 rounded-lg font-mono focus:ring-2 focus:ring-brand"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleValidateNew}
-                      className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm font-medium"
-                    >
-                      Verify
-                    </button>
-                  </div>
-                  {newBarcodeValidation && (
-                    <div
-                      className={cn(
-                        'mt-2 p-3 rounded-lg text-sm',
-                        newBarcodeValidation.valid
-                          ? 'bg-emerald-50 border border-emerald-200'
-                          : 'bg-rose-50 border border-rose-200',
-                      )}
-                    >
-                      {newBarcodeValidation.valid ? (
-                        <p className="text-emerald-800">New barcode is allocated to vendor</p>
-                      ) : (
-                        <p className="text-rose-800">{newBarcodeValidation.error}</p>
-                      )}
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Customer Name</label>
-                  <input
-                    required
-                    value={form.customerName}
-                    onChange={e => setForm({ ...form, customerName: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Customer Phone</label>
-                  <input
-                    required
-                    value={form.customerPhone}
-                    onChange={e => setForm({ ...form, customerPhone: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Replaced Date</label>
-                  <input
-                    type="date"
-                    value={form.replacedDate}
-                    onChange={e => setForm({ ...form, replacedDate: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Reason (optional)</label>
-                  <input
-                    value={form.reason}
-                    onChange={e => setForm({ ...form, reason: e.target.value })}
-                    placeholder="e.g. Damaged, Defect"
-                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                  />
-                </div>
-                <div className="flex gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setModalOpen(false)}
-                    className="flex-1 py-2 border rounded-lg font-medium"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="flex-1 py-2 bg-brand text-white rounded-lg font-bold"
-                  >
-                    {submitting ? 'Saving...' : 'Save'}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
+        }
+      >
+        {loading ? (
+          <div className="business-empty" role="status">
+            <LoadingSpinner /> Loading replacements…
           </div>
+        ) : loadError ? (
+          <div className="business-sheet accounts-register-controls" role="alert">
+            <p className="record-field-error">{loadError}</p>
+            <div className="business-actions">
+              <button type="button" onClick={() => void load()}>
+                Retry loading
+              </button>
+            </div>
+          </div>
+        ) : (
+          <ReportLedger
+            title="Replacement register"
+            columns={[
+              { key: 'old', label: 'Old barcode' },
+              { key: 'new', label: 'New barcode' },
+              { key: 'vendor', label: 'Vendor' },
+              { key: 'product', label: 'Product' },
+              { key: 'customer', label: 'Customer' },
+              { key: 'date', label: 'Replaced date' },
+              { key: 'reason', label: 'Reason' },
+            ]}
+            rows={filtered.map(row => ({
+              id: row.id,
+              cells: {
+                old: (
+                  <>
+                    <s>{row.oldBarcode}</s>
+                    <p className="record-field-hint">Replaced</p>
+                  </>
+                ),
+                new: row.newBarcode,
+                vendor: row.vendorName || '—',
+                product: row.productName || '—',
+                customer: (
+                  <>
+                    {row.customerName}
+                    <p className="record-field-hint">{row.customerPhone}</p>
+                  </>
+                ),
+                date: formatDate(row.replacedDate),
+                reason: row.reason || '—',
+              },
+            }))}
+            empty={search.trim() ? 'No replacements match this search.' : 'No replacements recorded yet.'}
+          />
         )}
-      </AnimatePresence>
-    </motion.div>
+      </CustomerCareSurface>
+      {modalOpen && (
+        <AppModal
+          title="Record replacement"
+          subtitle="Verify both barcodes before saving."
+          onClose={close}
+          closeDisabled={submitting}
+          footer={
+            <div className="business-actions">
+              <button type="button" disabled={submitting} onClick={close}>
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="record-replacement"
+                disabled={submitting || checkingOld || checkingNew || unavailable}
+              >
+                {submitting ? 'Saving…' : 'Save replacement'}
+              </button>
+            </div>
+          }
+        >
+          <form id="record-replacement" onSubmit={handleSubmit}>
+            {saveError && (
+              <p className="record-field-error" role="alert">
+                {saveError}
+              </p>
+            )}
+            <fieldset disabled={submitting} className="voucher-editor-fields record-editor-grid">
+              <div>
+                <label className="business-field">
+                  <span>Old barcode (damaged)</span>
+                  <input
+                    required
+                    value={form.oldBarcode}
+                    onChange={event => {
+                      invalidateChecks();
+                      setForm({ ...form, oldBarcode: event.target.value });
+                    }}
+                  />
+                </label>
+                <div className="business-actions">
+                  <button type="button" disabled={checkingOld} onClick={handleValidateOld}>
+                    {checkingOld ? 'Checking old barcode…' : 'Verify old barcode'}
+                  </button>
+                </div>
+                {oldBarcodeValidation &&
+                  (oldBarcodeValidation.valid ? (
+                    <div role="status">
+                      <p>Verified vendor: {oldBarcodeValidation.vendorName}</p>
+                      {oldBarcodeValidation.productName && <p>{oldBarcodeValidation.productName}</p>}
+                      {oldBarcodeValidation.customerName && (
+                        <p>
+                          Customer found: {oldBarcodeValidation.customerName} · {oldBarcodeValidation.customerPhone}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="record-field-error" role="alert">
+                      {oldBarcodeValidation.error}
+                    </p>
+                  ))}
+              </div>
+              <div>
+                <label className="business-field">
+                  <span>New barcode (replacement)</span>
+                  <input
+                    required
+                    value={form.newBarcode}
+                    onChange={event => {
+                      newVersion.current += 1;
+                      setCheckingNew(false);
+                      setNewBarcodeValidation(null);
+                      setForm({ ...form, newBarcode: event.target.value });
+                    }}
+                  />
+                </label>
+                <div className="business-actions">
+                  <button type="button" disabled={checkingNew || checkingOld} onClick={handleValidateNew}>
+                    {checkingNew ? 'Checking new barcode…' : 'Verify new barcode'}
+                  </button>
+                </div>
+                {newBarcodeValidation && (
+                  <p
+                    role={newBarcodeValidation.valid ? 'status' : 'alert'}
+                    className={newBarcodeValidation.valid ? 'record-field-hint' : 'record-field-error'}
+                  >
+                    {newBarcodeValidation.valid ? 'New barcode is allocated to vendor' : newBarcodeValidation.error}
+                  </p>
+                )}
+              </div>
+              <label className="business-field">
+                <span>Customer name</span>
+                <input
+                  required
+                  value={form.customerName}
+                  onChange={event => setForm({ ...form, customerName: event.target.value })}
+                />
+              </label>
+              <label className="business-field">
+                <span>Customer phone</span>
+                <input
+                  required
+                  value={form.customerPhone}
+                  onChange={event => setForm({ ...form, customerPhone: event.target.value })}
+                />
+              </label>
+              <label className="business-field">
+                <span>Replaced date</span>
+                <input
+                  type="date"
+                  required
+                  value={form.replacedDate}
+                  onChange={event => setForm({ ...form, replacedDate: event.target.value })}
+                />
+              </label>
+              <label className="business-field">
+                <span>Reason (optional)</span>
+                <input value={form.reason} onChange={event => setForm({ ...form, reason: event.target.value })} />
+              </label>
+            </fieldset>
+          </form>
+        </AppModal>
+      )}
+    </>
   );
 }
