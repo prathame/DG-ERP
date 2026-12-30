@@ -1,3 +1,4 @@
+import { BusinessTaxFields } from './BusinessTaxFields';
 import { UserAccessPanel } from './UserAccessPanel';
 import { WebSettingsNavigation } from '../../../apps/web/features/settings/WebSettingsNavigation';
 import type { SettingsTab, SettingsTabId } from '../../../packages/design/settings';
@@ -2050,125 +2051,65 @@ export function SettingsView({
                       {desktopGlass ? st('settings.companyIdentity') : st('settings.companyInfo')}
                     </h3>
                   </div>
-                  <form onSubmit={handleProfileSave} className="p-6 space-y-4">
-                    <div>
-                      <label
-                        htmlFor="settings-field-26"
-                        className="text-xs font-bold text-gray-400 uppercase block mb-1"
-                      >
-                        {st('settings.companyName')}
-                      </label>
-                      <input
-                        id="settings-field-26"
-                        value={profileForm.companyName}
-                        onChange={e => setProfileForm({ ...profileForm, companyName: e.target.value })}
-                        className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                        placeholder="Your Company Name"
-                      />
-                    </div>
-                    {desktopGlass && (
+                  <form onSubmit={handleProfileSave} className="identity-settings-form communications-panel">
+                    <fieldset disabled={profileSubmitting} className="communications-section communications-fields">
+                      <legend className="sr-only">{st('settings.companyIdentity')}</legend>
                       <div>
                         <label
-                          htmlFor="settings-field-25-desktop"
-                          className="text-xs font-bold text-gray-400 uppercase block mb-1 flex items-center gap-1"
+                          htmlFor="settings-field-26"
+                          className="text-xs font-bold text-gray-400 uppercase block mb-1"
                         >
-                          <MapPin size={12} /> {st('settings.registeredAddress')}
+                          {st('settings.companyName')}
                         </label>
-                        <textarea
-                          id="settings-field-25-desktop"
-                          rows={3}
-                          value={profileForm.address}
-                          onChange={e => setProfileForm({ ...profileForm, address: e.target.value })}
+                        <input
+                          id="settings-field-26"
+                          value={profileForm.companyName}
+                          onChange={e => setProfileForm({ ...profileForm, companyName: e.target.value })}
                           className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                          placeholder="Street, City, State"
+                          placeholder="Your Company Name"
                         />
                       </div>
-                    )}
-                    {/* Cap / phone: GSTIN + rates stay on this card. Desktop: GST tab. */}
-                    {!desktopGlass && (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {desktopGlass && (
                         <div>
                           <label
-                            htmlFor="settings-field-27"
-                            className="text-xs font-bold text-gray-400 uppercase block mb-1"
+                            htmlFor="settings-field-25-desktop"
+                            className="text-xs font-bold text-gray-400 uppercase block mb-1 flex items-center gap-1"
                           >
-                            {st('settings.gstNumber')}
+                            <MapPin size={12} /> {st('settings.registeredAddress')}
                           </label>
-                          <input
-                            id="settings-field-27"
-                            value={profileForm.gstNumber ?? ''}
-                            onChange={e => setProfileForm({ ...profileForm, gstNumber: e.target.value })}
-                            className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand font-mono"
-                            placeholder="e.g. 27AABCU9603R1ZM"
-                            maxLength={15}
+                          <textarea
+                            id="settings-field-25-desktop"
+                            rows={3}
+                            value={profileForm.address}
+                            onChange={e => setProfileForm({ ...profileForm, address: e.target.value })}
+                            className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
+                            placeholder="Street, City, State"
                           />
                         </div>
-                        <div>
-                          <label className="text-xs font-bold text-gray-400 uppercase block mb-1">
-                            {st('settings.defaultGstRatePct')}
-                          </label>
-                          <div className="flex flex-wrap gap-2 mt-1">
-                            {[0, 5, 18, 40].map(rate => (
-                              <button
-                                key={rate}
-                                type="button"
-                                onClick={() => setProfileForm({ ...profileForm, defaultGstRate: rate })}
-                                className={cn(
-                                  'px-3 py-2 rounded-lg text-sm font-bold border transition-colors',
-                                  profileForm.defaultGstRate === rate
-                                    ? 'bg-brand text-white border-brand'
-                                    : 'bg-white border-gray-200 text-gray-600 hover:border-brand',
-                                )}
-                              >
-                                {rate}%
-                              </button>
-                            ))}
-                            {[12, 28].map(rate => (
-                              <button
-                                key={rate}
-                                type="button"
-                                onClick={() => setProfileForm({ ...profileForm, defaultGstRate: rate })}
-                                className={cn(
-                                  'px-2.5 py-2 rounded-lg text-xs font-semibold border transition-colors',
-                                  profileForm.defaultGstRate === rate
-                                    ? 'bg-brand text-white border-brand'
-                                    : 'bg-gray-50 border-gray-200 text-gray-500 hover:border-brand',
-                                )}
-                                title="Legacy slab (still selectable)"
-                              >
-                                {rate}%
-                              </button>
-                            ))}
-                            <input
-                              id="settings-field-28"
-                              type="number"
-                              min={0}
-                              max={100}
-                              value={profileForm.defaultGstRate || ''}
-                              onChange={e =>
-                                setProfileForm({
-                                  ...profileForm,
-                                  defaultGstRate: e.target.value === '' ? 0 : Number(e.target.value),
-                                })
-                              }
-                              className="w-16 px-2 py-2 border border-gray-200 rounded-lg text-sm text-center focus:ring-2 focus:ring-brand"
-                              aria-label="Custom GST rate"
-                            />
-                          </div>
-                          <p className="text-xs text-gray-500 mt-1">{st('settings.gstSplitHint')}</p>
-                        </div>
-                      </div>
-                    )}
-                    <button
-                      type="submit"
-                      disabled={profileSubmitting}
-                      className={cn(
-                        'px-6 py-2 rounded-xl font-bold text-white',
-                        desktopGlass ? 'dg-bg-primary' : 'bg-brand',
                       )}
-                    >
-                      {profileSubmitting ? st('settings.saving') : st('common.save')}
-                    </button>
+                      {/* Cap / phone: GSTIN + rates stay on this card. Desktop: GST tab. */}
+                      {!desktopGlass && (
+                        <BusinessTaxFields
+                          value={profileForm}
+                          onChange={patch => setProfileForm(previous => ({ ...previous, ...patch }))}
+                          labels={{
+                            number: st('settings.gstNumber'),
+                            rate: st('settings.defaultGstRatePct'),
+                            hint: st('settings.gstSplitHint'),
+                          }}
+                        />
+                      )}
+                      <button
+                        type="submit"
+                        disabled={profileSubmitting}
+                        className={cn(
+                          'px-6 py-2 rounded-xl font-bold text-white',
+                          desktopGlass ? 'dg-bg-primary' : 'bg-brand',
+                        )}
+                      >
+                        {profileSubmitting ? st('settings.saving') : st('common.save')}
+                      </button>
+                    </fieldset>
                   </form>
                 </div>
               )}
@@ -2181,82 +2122,22 @@ export function SettingsView({
                       <FileCheck size={20} /> {st('settings.taxCompliance')}
                     </h3>
                   </div>
-                  <form onSubmit={handleProfileSave} className="p-6 space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label
-                          htmlFor="settings-field-27-desktop"
-                          className="text-xs font-bold text-gray-400 uppercase block mb-1"
-                        >
-                          {st('settings.gstNumber')}
-                        </label>
-                        <input
-                          id="settings-field-27-desktop"
-                          value={profileForm.gstNumber ?? ''}
-                          onChange={e => setProfileForm({ ...profileForm, gstNumber: e.target.value })}
-                          className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand font-mono"
-                          placeholder="e.g. 27AABCU9603R1ZM"
-                          maxLength={15}
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs font-bold text-gray-400 uppercase block mb-1">
-                          {st('settings.defaultGstRatePct')}
-                        </label>
-                        <div className="flex flex-wrap gap-2 mt-1">
-                          {[0, 5, 18, 40].map(rate => (
-                            <button
-                              key={rate}
-                              type="button"
-                              onClick={() => setProfileForm({ ...profileForm, defaultGstRate: rate })}
-                              className={cn(
-                                'px-3 py-2 rounded-lg text-sm font-bold border transition-colors',
-                                profileForm.defaultGstRate === rate
-                                  ? 'dg-bg-primary border-transparent'
-                                  : 'bg-white border-gray-200 text-gray-600 hover:border-[var(--dg-primary)]',
-                              )}
-                            >
-                              {rate}%
-                            </button>
-                          ))}
-                          {[12, 28].map(rate => (
-                            <button
-                              key={rate}
-                              type="button"
-                              onClick={() => setProfileForm({ ...profileForm, defaultGstRate: rate })}
-                              className={cn(
-                                'px-2.5 py-2 rounded-lg text-xs font-semibold border transition-colors',
-                                profileForm.defaultGstRate === rate
-                                  ? 'dg-bg-primary border-transparent'
-                                  : 'bg-gray-50 border-gray-200 text-gray-500 hover:border-[var(--dg-primary)]',
-                              )}
-                              title="Legacy slab (still selectable)"
-                            >
-                              {rate}%
-                            </button>
-                          ))}
-                          <input
-                            id="settings-field-28-desktop"
-                            type="number"
-                            min={0}
-                            max={100}
-                            value={profileForm.defaultGstRate || ''}
-                            onChange={e =>
-                              setProfileForm({
-                                ...profileForm,
-                                defaultGstRate: e.target.value === '' ? 0 : Number(e.target.value),
-                              })
-                            }
-                            className="w-16 px-2 py-2 border border-gray-200 rounded-lg text-sm text-center focus:ring-2 focus:ring-brand"
-                            aria-label="Custom GST rate"
-                          />
-                        </div>
-                        <p className="text-xs text-gray-500 mt-1">{st('settings.gstSplitHint')}</p>
-                      </div>
-                    </div>
-                    <button type="submit" disabled={profileSubmitting} className={settingsPrimaryBtn()}>
-                      {profileSubmitting ? st('settings.saving') : st('common.save')}
-                    </button>
+                  <form onSubmit={handleProfileSave} className="identity-settings-form communications-panel">
+                    <fieldset disabled={profileSubmitting} className="communications-section communications-fields">
+                      <legend className="sr-only">{st('settings.companyIdentity')}</legend>
+                      <BusinessTaxFields
+                        value={profileForm}
+                        onChange={patch => setProfileForm(previous => ({ ...previous, ...patch }))}
+                        labels={{
+                          number: st('settings.gstNumber'),
+                          rate: st('settings.defaultGstRatePct'),
+                          hint: st('settings.gstSplitHint'),
+                        }}
+                      />
+                      <button type="submit" disabled={profileSubmitting} className={settingsPrimaryBtn()}>
+                        {profileSubmitting ? st('settings.saving') : st('common.save')}
+                      </button>
+                    </fieldset>
                   </form>
                 </div>
               )}

@@ -507,3 +507,10 @@ TypeScript and scoped lint pass; focused mocked checks cover invalid/valid attac
 Latest: `codex/broadcast-campaign-monitor`, based on merged #580 (`99c95fd4`). All running campaigns returned by overview are now polled sequentially. A failed status read does not prevent other campaigns in that round from updating; a visible read-only retry resumes updates. History preserves its row order and displays all API-returned rows rather than silently truncating to five. The progress summary identifies its campaign.
 
 TypeScript/scoped lint and focused mocked broadcast checks pass, including two concurrent running campaigns, one failing status request and six history rows. No real messages sent. Native and visual review remain outstanding. Durable uncertain-send recovery/backend idempotency remain unresolved; the current acknowledgment guard still lasts only for the mounted panel. Next: evaluate tenant-scoped backend idempotency before claiming reliable resend protection, or continue the remaining identity/bill/data presentation work with this limitation documented.
+
+
+## Business identity / tax presentation checkpoint
+
+Latest branch `codex/business-identity-settings`, based on merged #581 (`73893f0f`). Company identity and desktop GST forms now use workspace form spacing and pending-save disabled fieldsets. Duplicate GST controls are extracted into BusinessTaxFields with unique labels, aria-pressed presets, a visible zero custom rate, and narrow-screen stacking. Existing preset values, Admin gates, company/GST tab placement and profile save implementation are unchanged. No tax-rate correctness or compliance claim is made.
+
+TypeScript, formatting, whitespace checks and scoped lint pass (three existing SettingsView warnings). No new browser or native tests run for this presentation extraction; authenticated visual/keyboard and profile-save integration review remain pending. No real profile data changed. Next: remaining company appearance and billing/data settings presentation. Durable campaign duplicate-send prevention remains a separate backend reliability task.

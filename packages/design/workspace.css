@@ -3363,3 +3363,28 @@ html.dark .communications-panel button.communications-primary {
 .care-mobile .broadcast-workspace fieldset {
   padding: 16px;
 }
+
+.identity-settings-form {
+  padding: clamp(12px, 2vw, 24px);
+}
+.identity-rate-options {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.identity-rate-options legend {
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+.identity-settings-form .identity-rate-options button[aria-pressed='true'] {
+  background: var(--workspace-ink);
+  color: var(--workspace-sheet) !important;
+}
+.identity-tax-fields {
+  align-items: start;
+}
+@media (max-width: 650px) {
+  .identity-tax-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
