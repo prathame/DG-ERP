@@ -18,6 +18,7 @@ export function PercentProgressBar({
     <div
       className={cn('space-y-1.5', className)}
       role="progressbar"
+      aria-label={label || 'Working…'}
       aria-valuenow={pct}
       aria-valuemin={0}
       aria-valuemax={100}
