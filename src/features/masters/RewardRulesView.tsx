@@ -1,327 +1,398 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Pencil, Trash2, ArrowLeft, Download } from 'lucide-react';
-import { cn, exportToCsv } from '../../lib/utils';
-import { api } from '../../api';
-import type { RewardRule } from '../../api';
-import { useToast, LoadingSpinner } from '../../components/ui';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { exportToCsv } from '../../lib/utils';
+import { api, type RewardRule } from '../../api';
+import { LoadingSpinner, AppModal } from '../../components/ui';
 import { canWriteAccess, type AccessLevel } from '../../lib/tabAccess';
+import { CustomerCareSurface } from '../customer-care/CustomerCareSurface';
+import { ReportLedger } from '../../../packages/design/reports';
 
+type RedemptionSettings = { minBalance: number; minPoints: number };
 export function RewardRulesView({ onBack, accessLevel = 'full' }: { onBack: () => void; accessLevel?: AccessLevel }) {
   const canWrite = canWriteAccess(accessLevel);
-  const { toast } = useToast();
   const [list, setList] = useState<RewardRule[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<RewardRule | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RewardRule | null>(null);
   const [form, setForm] = useState({ productsSoldThreshold: 10, rewardPoints: 100, description: '' });
-  const [submitting, setSubmitting] = useState(false);
-  const [redemptionSettings, setRedemptionSettings] = useState<{ minBalance: number; minPoints: number } | null>(null);
-  const [redemptionForm, setRedemptionForm] = useState({ minBalance: 100, minPoints: 50 });
-  const [redemptionSubmitting, setRedemptionSubmitting] = useState(false);
+  const [busy, setBusy] = useState<'rule' | 'delete' | 'settings' | null>(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const [settings, setSettings] = useState<RedemptionSettings | null>(null);
+  const [redemptionForm, setRedemptionForm] = useState<RedemptionSettings>({ minBalance: 100, minPoints: 50 });
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [settingsSaveError, setSettingsSaveError] = useState<string | null>(null);
+  const [settingsSaved, setSettingsSaved] = useState(false);
+  const pending = useRef(false);
+  const rulesVersion = useRef(0);
+  const settingsVersion = useRef(0);
 
-  const load = () => {
-    Promise.all([api.rewardRules.list(), api.redemptionSettings.get()])
-      .then(([r, rs]) => {
-        setList(r);
-        setRedemptionSettings(rs);
-        setRedemptionForm({ minBalance: rs.minBalance, minPoints: rs.minPoints });
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  };
-  useEffect(() => {
+  const loadRules = useCallback(async () => {
+    const version = ++rulesVersion.current;
     setLoading(true);
-    load();
-  }, []);
-
-  const handleRedemptionSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canWrite) return;
-    setRedemptionSubmitting(true);
+    setLoadError(null);
     try {
-      const updated = await api.redemptionSettings.update(redemptionForm);
-      setRedemptionSettings(updated);
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to update', 'error');
+      const rows = await api.rewardRules.list();
+      if (version === rulesVersion.current) setList(rows);
+    } catch (error) {
+      if (version === rulesVersion.current)
+        setLoadError(error instanceof Error ? error.message : 'Reward rules could not load');
     } finally {
-      setRedemptionSubmitting(false);
+      if (version === rulesVersion.current) setLoading(false);
+    }
+  }, []);
+  const loadSettings = useCallback(async () => {
+    const version = ++settingsVersion.current;
+    setSettingsLoading(true);
+    setSettingsError(null);
+    try {
+      const value = await api.redemptionSettings.get();
+      if (version === settingsVersion.current) {
+        setSettings(value);
+        setRedemptionForm(value);
+      }
+    } catch (error) {
+      if (version === settingsVersion.current)
+        setSettingsError(error instanceof Error ? error.message : 'Redemption settings could not load');
+    } finally {
+      if (version === settingsVersion.current) setSettingsLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    void loadRules();
+    void loadSettings();
+    return () => {
+      rulesVersion.current += 1;
+      settingsVersion.current += 1;
+    };
+  }, [loadRules, loadSettings]);
+  const ruleBlocked = loading || !!loadError || !!busy;
+  const settingsBlocked = !canWrite || settingsLoading || !!settingsError || !settings || !!busy;
+  const closeEditor = () => {
+    if (!pending.current) setModalOpen(false);
+  };
+  const closeDelete = () => {
+    if (!pending.current) setDeleteTarget(null);
+  };
+
+  const openEditor = (rule?: RewardRule) => {
+    if (!canWrite || ruleBlocked) return;
+    setEditing(rule || null);
+    setForm(
+      rule
+        ? {
+            productsSoldThreshold: rule.productsSoldThreshold,
+            rewardPoints: rule.rewardPoints,
+            description: rule.description || '',
+          }
+        : { productsSoldThreshold: 10, rewardPoints: 100, description: '' },
+    );
+    setMutationError(null);
+    setModalOpen(true);
+  };
+  const saveSettings = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (pending.current || settingsBlocked) return;
+    pending.current = true;
+    setBusy('settings');
+    setSettingsSaveError(null);
+    setSettingsSaved(false);
+    try {
+      const value = await api.redemptionSettings.update(redemptionForm);
+      setSettings(value);
+      setRedemptionForm(value);
+      setSettingsSaved(true);
+    } catch (error) {
+      setSettingsSaveError(error instanceof Error ? error.message : 'Settings could not save');
+    } finally {
+      pending.current = false;
+      setBusy(null);
     }
   };
-
-  const openAdd = () => {
-    if (!canWrite) return;
-    setEditing(null);
-    setForm({ productsSoldThreshold: 10, rewardPoints: 100, description: '' });
-    setModalOpen(true);
-  };
-  const openEdit = (r: RewardRule) => {
-    if (!canWrite) return;
-    setEditing(r);
-    setForm({
-      productsSoldThreshold: r.productsSoldThreshold,
-      rewardPoints: r.rewardPoints,
-      description: r.description || '',
-    });
-    setModalOpen(true);
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canWrite) return;
-    setSubmitting(true);
+  const saveRule = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canWrite || pending.current || ruleBlocked) return;
+    pending.current = true;
+    setBusy('rule');
+    setMutationError(null);
     const data = {
       productsSoldThreshold: form.productsSoldThreshold,
       rewardPoints: form.rewardPoints,
       description: form.description || undefined,
     };
-    (editing ? api.rewardRules.update(editing.id, data) : api.rewardRules.create(data))
-      .then(() => {
-        setModalOpen(false);
-        load();
-      })
-      .catch(err => toast(err.message, 'error'))
-      .finally(() => setSubmitting(false));
+    try {
+      if (editing) await api.rewardRules.update(editing.id, data);
+      else await api.rewardRules.create(data);
+      setModalOpen(false);
+      await loadRules();
+    } catch (error) {
+      setMutationError(error instanceof Error ? error.message : 'Rule could not save');
+    } finally {
+      pending.current = false;
+      setBusy(null);
+    }
   };
-
-  const handleDelete = () => {
-    if (!canWrite || !deleteTarget) return;
-    api.rewardRules
-      .delete(deleteTarget.id)
-      .then(() => {
-        setDeleteTarget(null);
-        load();
-      })
-      .catch(err => toast(err.message, 'error'));
+  const deleteRule = async () => {
+    if (!canWrite || !deleteTarget || pending.current || ruleBlocked) return;
+    pending.current = true;
+    setBusy('delete');
+    setMutationError(null);
+    try {
+      await api.rewardRules.delete(deleteTarget.id);
+      setDeleteTarget(null);
+      await loadRules();
+    } catch (error) {
+      setMutationError(error instanceof Error ? error.message : 'Rule could not delete');
+    } finally {
+      pending.current = false;
+      setBusy(null);
+    }
   };
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
-      <div className="flex items-center gap-4 flex-wrap">
-        <button type="button" onClick={onBack} className="p-2 hover:bg-gray-100 rounded-lg">
-          <ArrowLeft size={20} />
-        </button>
-        <div className="flex-1">
-          <h2 className="text-xl font-bold">Reward Rules</h2>
-          <p className="text-sm text-gray-500">Define reward milestones for vendor sales</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              list.length &&
-              exportToCsv(
-                list.map(r => ({
-                  id: r.id,
-                  productsSoldThreshold: r.productsSoldThreshold,
-                  rewardPoints: r.rewardPoints,
-                  description: r.description ?? '',
-                })),
-                'reward-rules',
-              )
-            }
-            disabled={!list.length}
-            className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Download size={18} /> Export CSV
-          </button>
-          {canWrite && (
+    <>
+      <CustomerCareSurface
+        title="Reward rules"
+        description="Define vendor sales milestones and redemption minimums."
+        summary={
+          <>
+            <section className="business-sheet accounts-register-controls" aria-label="Redemption settings">
+              <h3>Redemption settings</h3>
+              <p className="record-field-hint">Minimum balance and points required for a redemption.</p>
+              {settingsLoading ? (
+                <p role="status">Loading settings…</p>
+              ) : settingsError ? (
+                <div role="alert">
+                  <p className="record-field-error">{settingsError}</p>
+                  <div className="business-actions">
+                    <button type="button" disabled={!!busy} onClick={() => void loadSettings()}>
+                      Retry settings
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                settings && (
+                  <form onSubmit={saveSettings}>
+                    <fieldset disabled={settingsBlocked} className="voucher-editor-fields record-editor-grid">
+                      <label className="business-field">
+                        <span>Minimum balance to redeem (pts)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={redemptionForm.minBalance}
+                          onChange={event => {
+                            setSettingsSaved(false);
+                            setRedemptionForm({ ...redemptionForm, minBalance: Number(event.target.value) });
+                          }}
+                        />
+                      </label>
+                      <label className="business-field">
+                        <span>Minimum points per redemption</span>
+                        <input
+                          type="number"
+                          min={1}
+                          value={redemptionForm.minPoints}
+                          onChange={event => {
+                            setSettingsSaved(false);
+                            setRedemptionForm({ ...redemptionForm, minPoints: Number(event.target.value) });
+                          }}
+                        />
+                      </label>
+                    </fieldset>
+                    {settingsSaveError && (
+                      <p className="record-field-error" role="alert">
+                        {settingsSaveError}
+                      </p>
+                    )}
+                    {settingsSaved && <p role="status">Redemption settings saved.</p>}
+                    {canWrite && (
+                      <div className="business-actions">
+                        <button type="submit" disabled={settingsBlocked}>
+                          {busy === 'settings' ? 'Saving…' : 'Save redemption settings'}
+                        </button>
+                      </div>
+                    )}
+                  </form>
+                )
+              )}
+            </section>
+            <section className="business-sheet care-balance">
+              <p>Reward milestones</p>
+              <strong>{loading ? 'Loading…' : loadError ? 'Unavailable' : list.length}</strong>
+              <p className="record-field-hint">Each rule pairs a products-sold threshold with reward points.</p>
+              {!canWrite && <p>View-only access</p>}
+            </section>
+          </>
+        }
+        controls={
+          <div className="business-actions">
+            <button type="button" disabled={!!busy} onClick={onBack}>
+              Back to masters
+            </button>
             <button
               type="button"
-              onClick={openAdd}
-              className="flex items-center gap-2 px-4 py-2 bg-brand text-white rounded-xl text-sm font-bold"
-            >
-              <Plus size={18} /> Add Rule
-            </button>
-          )}
-        </div>
-      </div>
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-        <h3 className="font-bold text-lg mb-4">Redemption Settings</h3>
-        <p className="text-sm text-gray-500 mb-4">
-          When can users redeem points? Set minimum balance and minimum points per redemption.
-        </p>
-        <form onSubmit={handleRedemptionSave} className="flex flex-wrap items-end gap-4">
-          <div>
-            <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Min balance to redeem (pts)</label>
-            <input
-              type="number"
-              min={0}
-              value={redemptionForm.minBalance || ''}
-              onChange={e =>
-                setRedemptionForm({ ...redemptionForm, minBalance: e.target.value === '' ? 0 : Number(e.target.value) })
+              disabled={ruleBlocked || !list.length}
+              onClick={() =>
+                exportToCsv(
+                  list.map(rule => ({
+                    id: rule.id,
+                    productsSoldThreshold: rule.productsSoldThreshold,
+                    rewardPoints: rule.rewardPoints,
+                    description: rule.description ?? '',
+                  })),
+                  'reward-rules',
+                )
               }
-              className="w-32 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-            />
-          </div>
-          <div>
-            <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Min points per redemption</label>
-            <input
-              type="number"
-              min={1}
-              value={redemptionForm.minPoints || ''}
-              onChange={e =>
-                setRedemptionForm({ ...redemptionForm, minPoints: e.target.value === '' ? 0 : Number(e.target.value) })
-              }
-              className="w-32 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-            />
-          </div>
-          {canWrite && (
-            <button
-              type="submit"
-              disabled={redemptionSubmitting}
-              className="px-4 py-2 bg-brand text-white rounded-xl font-bold text-sm"
             >
-              {redemptionSubmitting ? 'Saving...' : 'Save'}
+              Export CSV
             </button>
+            {canWrite && (
+              <button type="button" className="business-primary" disabled={ruleBlocked} onClick={() => openEditor()}>
+                Add rule
+              </button>
+            )}
+          </div>
+        }
+      >
+        {loading ? (
+          <div className="business-empty" role="status">
+            <LoadingSpinner /> Loading reward rules…
+          </div>
+        ) : loadError ? (
+          <div className="business-sheet accounts-register-controls" role="alert">
+            <p className="record-field-error">{loadError}</p>
+            <div className="business-actions">
+              <button type="button" disabled={!!busy} onClick={() => void loadRules()}>
+                Retry rules
+              </button>
+            </div>
+          </div>
+        ) : (
+          <ReportLedger
+            title="Sales milestones"
+            columns={[
+              { key: 'threshold', label: 'Products sold' },
+              { key: 'points', label: 'Reward points', numeric: true },
+              { key: 'description', label: 'Description' },
+              ...(canWrite ? [{ key: 'actions', label: 'Actions' }] : []),
+            ]}
+            rows={list.map(rule => ({
+              id: rule.id,
+              cells: {
+                threshold: `${rule.productsSoldThreshold} sold`,
+                points: `${rule.rewardPoints} pts`,
+                description: rule.description || '—',
+                actions: canWrite ? (
+                  <div className="business-actions">
+                    <button
+                      type="button"
+                      disabled={ruleBlocked}
+                      aria-label={`Edit rule for ${rule.productsSoldThreshold} sold`}
+                      onClick={() => openEditor(rule)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      disabled={ruleBlocked}
+                      aria-label={`Delete rule for ${rule.productsSoldThreshold} sold`}
+                      onClick={() => {
+                        setMutationError(null);
+                        setDeleteTarget(rule);
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                ) : null,
+              },
+            }))}
+            empty="No reward rules yet."
+          />
+        )}
+      </CustomerCareSurface>
+      {canWrite && modalOpen && (
+        <AppModal
+          title={editing ? 'Edit reward rule' : 'Add reward rule'}
+          onClose={closeEditor}
+          closeDisabled={!!busy}
+          footer={
+            <div className="business-actions">
+              <button type="button" disabled={!!busy} onClick={closeEditor}>
+                Cancel
+              </button>
+              <button type="submit" form="reward-rule-editor" disabled={ruleBlocked}>
+                {busy === 'rule' ? 'Saving…' : 'Save rule'}
+              </button>
+            </div>
+          }
+        >
+          <form id="reward-rule-editor" onSubmit={saveRule}>
+            {mutationError && (
+              <p className="record-field-error" role="alert">
+                {mutationError}
+              </p>
+            )}
+            <fieldset disabled={ruleBlocked} className="voucher-editor-fields record-editor-grid">
+              <label className="business-field">
+                <span>Products sold threshold</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={form.productsSoldThreshold}
+                  onChange={event => setForm({ ...form, productsSoldThreshold: Number(event.target.value) })}
+                />
+              </label>
+              <label className="business-field">
+                <span>Reward points</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={form.rewardPoints}
+                  onChange={event => setForm({ ...form, rewardPoints: Number(event.target.value) })}
+                />
+              </label>
+              <label className="business-field">
+                <span>Description</span>
+                <input
+                  value={form.description}
+                  onChange={event => setForm({ ...form, description: event.target.value })}
+                  placeholder="e.g. 10 products sold = 100 pts"
+                />
+              </label>
+            </fieldset>
+          </form>
+        </AppModal>
+      )}
+      {canWrite && deleteTarget && (
+        <AppModal
+          title="Delete reward rule"
+          onClose={closeDelete}
+          closeDisabled={!!busy}
+          footer={
+            <div className="business-actions">
+              <button type="button" disabled={!!busy} onClick={closeDelete}>
+                Keep rule
+              </button>
+              <button type="button" className="record-danger" disabled={ruleBlocked} onClick={() => void deleteRule()}>
+                {busy === 'delete' ? 'Deleting…' : 'Delete rule'}
+              </button>
+            </div>
+          }
+        >
+          <p>
+            Delete the milestone for {deleteTarget.productsSoldThreshold} products sold and {deleteTarget.rewardPoints}{' '}
+            reward points?
+          </p>
+          {deleteTarget.description && <p className="record-field-hint">{deleteTarget.description}</p>}
+          {mutationError && (
+            <p className="record-field-error" role="alert">
+              {mutationError}
+            </p>
           )}
-        </form>
-      </div>
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="text-xs font-bold text-gray-400 uppercase border-b border-gray-50">
-                <th className="px-6 py-4">Threshold</th>
-                <th className="px-6 py-4">Points</th>
-                <th className="px-6 py-4">Description</th>
-                <th className="px-6 py-4">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center">
-                    <LoadingSpinner />
-                  </td>
-                </tr>
-              ) : (
-                list.map(r => (
-                  <tr key={r.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 text-sm">{r.productsSoldThreshold} sold</td>
-                    <td className="px-6 py-4 text-sm font-bold text-emerald-600">{r.rewardPoints} pts</td>
-                    <td className="px-6 py-4 text-sm text-gray-600">{r.description || '-'}</td>
-                    <td className="px-6 py-4 flex gap-2">
-                      {canWrite && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => openEdit(r)}
-                            className="p-2 text-brand hover:bg-orange-50 rounded-lg"
-                          >
-                            <Pencil size={16} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(r)}
-                            className="p-2 text-rose-600 hover:bg-rose-50 rounded-lg"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <AnimatePresence>
-        {modalOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/40" onClick={() => setModalOpen(false)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="relative bg-white w-full max-w-md rounded-2xl shadow-xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
-            >
-              <h3 className="text-lg font-bold mb-4">{editing ? 'Edit Reward Rule' : 'Add Reward Rule'}</h3>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase">Products sold threshold</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={form.productsSoldThreshold || ''}
-                    onChange={e =>
-                      setForm({ ...form, productsSoldThreshold: e.target.value === '' ? 0 : Number(e.target.value) })
-                    }
-                    className="w-full mt-1 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase">Reward points</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={form.rewardPoints || ''}
-                    onChange={e =>
-                      setForm({ ...form, rewardPoints: e.target.value === '' ? 0 : Number(e.target.value) })
-                    }
-                    className="w-full mt-1 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase">Description</label>
-                  <input
-                    placeholder="e.g. 10 Submersible sold = 100 pts"
-                    value={form.description}
-                    onChange={e => setForm({ ...form, description: e.target.value })}
-                    className="w-full mt-1 px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand"
-                  />
-                </div>
-                <div className="flex gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setModalOpen(false)}
-                    className="flex-1 py-2 border rounded-lg font-medium"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="flex-1 py-2 bg-brand text-white rounded-lg font-bold"
-                  >
-                    {submitting ? 'Saving...' : 'Save'}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-        {deleteTarget && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/40" onClick={() => setDeleteTarget(null)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="relative bg-white w-full max-w-md rounded-2xl shadow-xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
-            >
-              <p className="text-gray-600 mb-6">Delete this reward rule?</p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDeleteTarget(null)}
-                  className="flex-1 py-2 border rounded-lg font-medium"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  className="flex-1 py-2 bg-rose-600 text-white rounded-lg font-bold"
-                >
-                  Delete
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+        </AppModal>
+      )}
+    </>
   );
 }
