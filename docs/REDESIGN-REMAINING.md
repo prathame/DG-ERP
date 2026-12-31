@@ -8,7 +8,7 @@ Work in `/Users/apple/personal/DG-ERP/.worktrees/redesign`. Preserve the origina
 
 Deliver a coherent workflow per PR: implementation, relevant failure handling, focused tests, visual review where practical, and updated notes. Do not split small styling changes across separate PRs. Keep destructive operations and real messages out of development verification; use mocked APIs or disposable companies.
 
-## Current batch: settings reliability
+## Previous batch: settings reliability (merged #586)
 
 - [x] Prevent failed billing loads from exposing writable defaults; provide retry.
 - [x] Preserve drafts on failed billing saves; guard concurrent saves and pending image reads.
@@ -19,11 +19,19 @@ Deliver a coherent workflow per PR: implementation, relevant failure handling, f
 - [ ] Authenticated SettingsView integration, both themes and native file picker/preview review.
 - [ ] Real backup/restore recovery on disposable data and physical devices.
 
+## Current batch: hospitality guest queue
+
+- [x] Dedicated web reception workspace, desktop queue board and mobile list navigation with expandable arrival entry.
+- [x] Token issue, call-next, direct call, seating, no-show and departure use the existing API contracts and server ordering.
+- [x] Sequential refresh, stale-response cleanup, visible load/mutation errors and global pending-action protection.
+- [x] Managed platform seating dialog, latest called-guest/table availability, keyboard dismissal and pending-close guard.
+- [ ] Authenticated Host/Waiter/Admin role review, backend race validation and physical-device interaction.
+
 ## Remaining implementation batches
 
 | Batch | Scope | Completion evidence |
 | --- | --- | --- |
-| Hospitality workflows | Floor, waiter, kitchen, queue, parcels, menu, members and reports; role-specific tablet/phone/desktop layouts | Order lifecycle, role restrictions, keyboard/touch and printer checks with disposable data |
+| Hospitality workflows | Guest queue adapted in current batch; floor/order entry, waiter, kitchen, parcels, menu, members and reports remain | Order lifecycle, role restrictions, keyboard/touch and printer checks with disposable data |
 | Service and administration | Service-specific distribution, super-admin and tenant screens, Cash Book consistency | Tenant/branch boundaries, role matrix and workflow checks |
 | Platform completion | Desktop/mobile analytics, remaining order headers and shared form presentation, consistency audit | Screen inventory reviewed across web, Electron and native phone; documented intentional sharing |
 | Durable communication recovery | Tenant-scoped submission idempotency and recovery after reload; retain current UI safeguards | Lost-response/retry/reload/concurrency tests proving no duplicate campaign creation |
@@ -47,3 +55,9 @@ Do not assign a completion percentage from PR count. Track the unchecked work an
 ## Settings batch verification
 
 Six checks passed with `PLAYWRIGHT_CHANNEL=chrome npx playwright test -c playwright.workspace.config.ts --grep 'settings reliability batch'`. TypeScript, scoped ESLint (only three existing SettingsView warnings), Prettier and whitespace checks passed. Narrow backup form screenshot reviewed. Browser fixtures use mocked APIs and simulated offline preferences, not native persistence or actual backups.
+
+## Queue batch verification
+
+Six focused mocked browser checks cover issue/call/seat/no-show/leave, initial and post-write refresh failures, draft retention, pending-dialog protection and stale availability. Web/desktop/light and mobile/dark screenshots reviewed. The fixtures simulate platform shells; no live guests/tables were changed. Parent application permission gates and backend policies were not modified. Ambiguous failed mutations are surfaced for review, not automatically repeated; durable idempotency and backend concurrent seating behavior are not established by these UI checks.
+
+Next coherent implementation batch: hospitality floor and table-order workflow, including its related dialogs and failure handling. Keep the queue integration/native checks above on the verification backlog.
