@@ -1,18 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { cn } from '../../lib/utils';
+import { useEffect, useRef, useState } from 'react';
 import { hospApi, type HospTable } from './hospApi';
-import {
-  hospCardClass,
-  hospDangerBtn,
-  hospEyebrowClass,
-  hospInputClass,
-  hospPageClass,
-  hospPrimaryBtn,
-  hospSecondaryBtn,
-  hospSubClass,
-  hospTitleClass,
-  useHospShell,
-} from './hospUi';
+import { AppModal } from '../../components/ui';
+import { isMobileAppShell, isElectronAppShell } from '../../lib/mobileAppShell';
+import { ReportLayoutContext, ReportLedger, ReportMetrics } from '../../../packages/design/reports';
+import { WebQueueLayout } from '../../../apps/web/features/hospitality/WebQueueLayout';
+import { DesktopQueueLayout } from '../../../apps/desktop/src/features/hospitality/DesktopQueueLayout';
+import { MobileQueueLayout } from '../../../apps/mobile/src/features/hospitality/MobileQueueLayout';
 
 type QueueEntry = {
   id: string;
@@ -24,225 +17,314 @@ type QueueEntry = {
 };
 
 export function HospitalityQueueView() {
-  const shell = useHospShell();
+  const mode = isMobileAppShell() ? 'mobile' : isElectronAppShell() ? 'desktop' : 'web';
+  const Layout = mode === 'mobile' ? MobileQueueLayout : mode === 'desktop' ? DesktopQueueLayout : WebQueueLayout;
   const [entries, setEntries] = useState<QueueEntry[]>([]);
   const [nowServing, setNowServing] = useState<string | null>(null);
   const [tables, setTables] = useState<HospTable[]>([]);
   const [guestName, setGuestName] = useState('');
   const [partySize, setPartySize] = useState(2);
-  const [seatFor, setSeatFor] = useState<QueueEntry | null>(null);
-  const [error, setError] = useState('');
+  const [seatId, setSeatId] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [refreshing, setRefreshing] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [version, setVersion] = useState(0);
+  const [busy, setBusy] = useState<string | null>(null);
+  const pending = useRef(false);
+  const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const [q, t] = await Promise.all([hospApi.queue(), hospApi.tables()]);
-      setEntries(q.entries as QueueEntry[]);
-      setNowServing(q.nowServing);
-      setTables(t.tables.filter(x => x.status === 'available'));
-      setError('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed');
-    }
-  }, []);
-
+  // Sequential refreshes; cleanup ignores stale results when a mutation starts or this screen closes.
   useEffect(() => {
+    if (busy) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
+      setRefreshing(true);
+      try {
+        const [queue, floor] = await Promise.all([hospApi.queue(), hospApi.tables()]);
+        if (!active || pending.current) return;
+        setEntries(queue.entries as QueueEntry[]);
+        setNowServing(queue.nowServing);
+        setTables(floor.tables.filter(table => table.status === 'available'));
+        setLoaded(true);
+        setLoadError(false);
+        timer = setTimeout(load, 4000);
+      } catch {
+        if (active && !pending.current) setLoadError(true);
+      } finally {
+        if (active && !pending.current) setRefreshing(false);
+      }
+    };
     void load();
-    const t = window.setInterval(() => void load(), 4000);
-    return () => window.clearInterval(t);
-  }, [load]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [version, busy]);
 
-  const waiting = entries.filter(e => e.status === 'waiting');
-  const called = entries.filter(e => e.status === 'called');
+  const unavailable = !loaded || loadError || refreshing || !!busy;
+  const waiting = entries.filter(entry => entry.status === 'waiting');
+  const called = entries.filter(entry => entry.status === 'called');
+  const seatFor = called.find(entry => entry.id === seatId);
 
-  const sheetClass = cn(
-    'w-full max-w-lg max-h-[80vh] overflow-auto rounded-t-2xl p-4',
-    shell === 'desktopGlass' && 'dg-glass-card border border-[var(--dg-card-border)]',
-    shell === 'capGlass' && 'dg-m-glass-card border border-[var(--dg-card-border)]',
-    shell === 'classic' && 'bg-white',
+  const mutate = async (label: string, action: () => Promise<unknown>, success?: () => void) => {
+    if (pending.current || unavailable) return;
+    pending.current = true;
+    setBusy(label);
+    setNotice(null);
+    try {
+      await action();
+      success?.();
+      setNotice({
+        error: false,
+        text:
+          (
+            {
+              'Issue token': 'Token issued.',
+              'Call next': 'Next party called.',
+              'Call guest': 'Guest called.',
+              'No-show': 'Guest marked as a no-show.',
+              'Remove from queue': 'Guest removed from the queue.',
+              'Seat guest': 'Guest seated.',
+            } as Record<string, string>
+          )[label] || `${label} completed.`,
+      });
+    } catch {
+      setNotice({
+        error: true,
+        text: `${label} could not be confirmed. Review the refreshed queue before trying again.`,
+      });
+    } finally {
+      setRefreshing(true);
+      pending.current = false;
+      setBusy(null);
+    }
+  };
+
+  const ledger = (rows: QueueEntry[], isCalled: boolean) => (
+    <ReportLedger
+      title={isCalled ? 'Called guests' : 'Waiting guests'}
+      summary={`${rows.length} ${rows.length === 1 ? 'party' : 'parties'}`}
+      empty={isCalled ? 'No guests have been called.' : 'No guests are waiting.'}
+      columns={[
+        { key: 'guest', label: 'Guest / token' },
+        { key: 'party', label: 'Party size', numeric: true },
+        { key: 'actions', label: 'Actions' },
+      ]}
+      rows={rows.map((entry, index) => ({
+        id: entry.id,
+        cells: {
+          guest: (
+            <>
+              <strong>
+                {entry.token} · {entry.guest_name}
+              </strong>
+              {!isCalled && <span className="queue-position">Position {index + 1}</span>}
+            </>
+          ),
+          party: entry.party_size,
+          actions: (
+            <div className="queue-actions">
+              {isCalled ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={unavailable}
+                    onClick={() => setSeatId(entry.id)}
+                    aria-label={`Seat ${entry.token}`}
+                  >
+                    Seat
+                  </button>
+                  <button
+                    type="button"
+                    disabled={unavailable}
+                    onClick={() => void mutate('No-show', () => hospApi.noShow(entry.id))}
+                    aria-label={`Mark ${entry.token} no-show`}
+                  >
+                    No-show
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={unavailable}
+                    onClick={() => void mutate('Call guest', () => hospApi.call(entry.id))}
+                    aria-label={`Call ${entry.token}`}
+                  >
+                    Call
+                  </button>
+                  <button
+                    type="button"
+                    disabled={unavailable}
+                    onClick={() => void mutate('Remove from queue', () => hospApi.leave(entry.id))}
+                    aria-label={`Remove ${entry.token} from queue`}
+                  >
+                    Leave
+                  </button>
+                </>
+              )}
+            </div>
+          ),
+        },
+      }))}
+    />
   );
 
   return (
-    <div className={hospPageClass(shell)}>
-      <div className="flex justify-between items-end gap-3 flex-wrap">
-        <div>
-          <p className={hospEyebrowClass(shell)}>Hospitality</p>
-          <h1 className={hospTitleClass(shell)}>Entry queue</h1>
-          <p className={hospSubClass(shell)}>First come, first enter</p>
-        </div>
-        <button
-          type="button"
-          className={hospPrimaryBtn(shell)}
-          disabled={waiting.length === 0}
-          onClick={async () => {
-            await hospApi.callNext();
-            await load();
-          }}
-        >
-          Call next
-        </button>
-      </div>
-
-      {error && <p className={cn('text-sm', shell === 'classic' ? 'text-rose-600' : 'text-rose-500')}>{error}</p>}
-
-      <div className={cn('grid gap-4', shell === 'capGlass' ? 'grid-cols-1' : 'md:grid-cols-2')}>
-        <div
-          className={cn(
-            'rounded-2xl p-6 min-h-[140px] flex flex-col justify-center text-white',
-            shell === 'classic' && 'bg-brand shadow-lg shadow-brand/20',
-            shell === 'desktopGlass' && 'dg-bg-primary',
-            shell === 'capGlass' && 'dg-m-bg-primary',
-          )}
-        >
-          <div className="text-xs uppercase tracking-wider opacity-80">Now serving</div>
-          <div className="text-5xl font-bold mt-1 tracking-tight">{nowServing || '—'}</div>
-        </div>
-        <form
-          className={cn(hospCardClass(shell), 'p-4 space-y-3')}
-          onSubmit={async e => {
-            e.preventDefault();
-            try {
-              await hospApi.addQueue(guestName, partySize);
-              setGuestName('');
-              setPartySize(2);
-              await load();
-            } catch (err) {
-              setError(err instanceof Error ? err.message : 'Failed');
-            }
-          }}
-        >
-          <p className={cn('font-semibold', shell === 'desktopGlass' && 'dg-ink', shell === 'capGlass' && 'dg-m-ink')}>
-            Add to queue
-          </p>
-          <input
-            className={hospInputClass(shell)}
-            placeholder="Guest name"
-            value={guestName}
-            onChange={e => setGuestName(e.target.value)}
-            required
+    <ReportLayoutContext.Provider value={mode}>
+      <Layout
+        calledCount={called.length}
+        waitingCount={waiting.length}
+        summary={
+          <ReportMetrics
+            items={[
+              { label: 'Now serving', value: loaded ? nowServing || '—' : 'Loading…' },
+              { label: 'Waiting parties', value: loaded ? waiting.length : '—' },
+              { label: 'Available tables', value: loaded ? tables.length : '—' },
+            ]}
           />
-          <input
-            type="number"
-            min={1}
-            max={20}
-            className={hospInputClass(shell)}
-            value={partySize}
-            onChange={e => setPartySize(Number(e.target.value))}
-          />
-          <button type="submit" className={hospPrimaryBtn(shell)}>
-            Issue token
-          </button>
-        </form>
-      </div>
-
-      <h3 className={cn('font-semibold', shell === 'desktopGlass' && 'dg-ink', shell === 'capGlass' && 'dg-m-ink')}>
-        Called
-      </h3>
-      {called.length === 0 ? (
-        <div className={cn(hospCardClass(shell), 'p-4 text-sm', hospSubClass(shell))}>No one called yet</div>
-      ) : (
-        <div className="space-y-2">
-          {called.map(e => (
-            <div key={e.id} className={cn(hospCardClass(shell), 'p-3 flex justify-between items-center gap-2')}>
-              <div>
-                <strong className={shell === 'desktopGlass' ? 'dg-ink' : shell === 'capGlass' ? 'dg-m-ink' : ''}>
-                  {e.token} · {e.guest_name}
-                </strong>
-                <div className={cn('text-xs', hospSubClass(shell))}>{e.party_size} guests</div>
-              </div>
-              <div className="flex gap-2 flex-wrap justify-end">
-                <button type="button" className={hospPrimaryBtn(shell)} onClick={() => setSeatFor(e)}>
-                  Seat
-                </button>
-                <button
-                  type="button"
-                  className={hospDangerBtn(shell)}
-                  onClick={async () => {
-                    await hospApi.noShow(e.id);
-                    await load();
-                  }}
-                >
-                  No-show
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <h3 className={cn('font-semibold', shell === 'desktopGlass' && 'dg-ink', shell === 'capGlass' && 'dg-m-ink')}>
-        Waiting ({waiting.length})
-      </h3>
-      <div className="space-y-2">
-        {waiting.map((e, idx) => (
-          <div key={e.id} className={cn(hospCardClass(shell), 'p-3 flex justify-between items-center gap-2')}>
-            <div>
-              <strong className={shell === 'desktopGlass' ? 'dg-ink' : shell === 'capGlass' ? 'dg-m-ink' : ''}>
-                #{idx + 1} · {e.token} · {e.guest_name}
-              </strong>
-              <div className={cn('text-xs', hospSubClass(shell))}>{e.party_size} guests</div>
-            </div>
-            <div className="flex gap-2 flex-wrap justify-end">
-              <button
-                type="button"
-                className={hospSecondaryBtn(shell)}
-                onClick={async () => {
-                  await hospApi.call(e.id);
-                  await load();
-                }}
-              >
-                Call
-              </button>
-              <button
-                type="button"
-                className={cn('text-sm px-2', hospSubClass(shell))}
-                onClick={async () => {
-                  await hospApi.leave(e.id);
-                  await load();
-                }}
-              >
-                Leave
-              </button>
-            </div>
+        }
+        toolbar={
+          <div className="queue-toolbar">
+            <button
+              type="button"
+              className="queue-primary"
+              disabled={unavailable || !waiting.length}
+              onClick={() => void mutate('Call next', () => hospApi.callNext())}
+            >
+              {busy === 'Call next' ? 'Calling…' : 'Call next'}
+            </button>
+            <button type="button" disabled={!!busy || refreshing} onClick={() => setVersion(v => v + 1)}>
+              Refresh queue
+            </button>
+            {refreshing && <span role="status">Refreshing queue…</span>}
           </div>
-        ))}
-      </div>
-
-      {seatFor && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-end justify-center" onClick={() => setSeatFor(null)}>
-          <div className={sheetClass} onClick={e => e.stopPropagation()}>
-            <h2 className={hospTitleClass(shell)}>Seat {seatFor.token}</h2>
-            <p className={cn(hospSubClass(shell), 'mb-3')}>
-              {seatFor.guest_name} · party of {seatFor.party_size}
-            </p>
-            {tables.length === 0 ? (
-              <p className={hospSubClass(shell)}>No free tables</p>
-            ) : (
-              <div className="grid grid-cols-3 gap-2">
-                {tables.map(t => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={cn(
-                      'aspect-square rounded-xl p-2 border-2 text-left',
-                      shell === 'classic'
-                        ? 'border-emerald-200 bg-emerald-50'
-                        : 'border-emerald-400/40 bg-emerald-500/10',
-                    )}
-                    onClick={async () => {
-                      await hospApi.seat(seatFor.id, t.id);
-                      setSeatFor(null);
-                      await load();
-                    }}
-                  >
-                    <div className="font-bold">{t.name}</div>
-                    <div className={cn('text-xs', hospSubClass(shell))}>{t.seats} seats</div>
-                  </button>
-                ))}
+        }
+        notice={
+          <>
+            {loadError && (
+              <div className="communications-notice" role="alert">
+                Queue or table availability could not be refreshed. Actions are paused. Use Refresh queue to retry.
               </div>
             )}
+            {notice && (
+              <p className="communications-notice" role={notice.error ? 'alert' : 'status'}>
+                {notice.text}
+              </p>
+            )}
+          </>
+        }
+        intake={
+          <form
+            className="business-sheet queue-intake"
+            onSubmit={event => {
+              event.preventDefault();
+              if (!guestName.trim() || !Number.isInteger(partySize) || partySize < 1 || partySize > 20) return;
+              void mutate(
+                'Issue token',
+                () => hospApi.addQueue(guestName, partySize),
+                () => {
+                  setGuestName('');
+                  setPartySize(2);
+                },
+              );
+            }}
+          >
+            <fieldset disabled={unavailable}>
+              <legend>Add arriving guests</legend>
+              <label className="business-field">
+                Guest name
+                <input
+                  required
+                  value={guestName}
+                  onChange={event => setGuestName(event.target.value)}
+                  autoComplete="off"
+                />
+              </label>
+              <label className="business-field">
+                Party size
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={20}
+                  step={1}
+                  value={partySize}
+                  onChange={event => setPartySize(Number(event.target.value))}
+                />
+              </label>
+              <button type="submit" className="queue-primary">
+                {busy === 'Issue token' ? 'Issuing…' : 'Issue token'}
+              </button>
+            </fieldset>
+          </form>
+        }
+        called={loaded ? ledger(called, true) : <p role="status">Loading called guests…</p>}
+        waiting={loaded ? ledger(waiting, false) : <p role="status">Loading waiting guests…</p>}
+      />
+      {seatId && (
+        <AppModal
+          title={seatFor ? `Seat ${seatFor.token}` : 'Guest status changed'}
+          size="lg"
+          closeDisabled={!!busy}
+          onClose={() => {
+            if (!pending.current) setSeatId(null);
+          }}
+          footer={
+            <button type="button" className="queue-dialog-button" disabled={!!busy} onClick={() => setSeatId(null)}>
+              Cancel
+            </button>
+          }
+        >
+          <div className="queue-seating">
+            {notice?.error && <p role="alert">{notice.text}</p>}
+            {loadError && (
+              <p role="alert">
+                Table availability could not be refreshed. Close this dialog and refresh the queue before seating.
+              </p>
+            )}
+            {!seatFor ? (
+              <p role="alert">
+                This guest is no longer in the called queue. Close this dialog to review the latest queue.
+              </p>
+            ) : (
+              <>
+                <p>
+                  {seatFor.guest_name} · party of {seatFor.party_size}
+                </p>
+                <p className="communications-help">Choose an available table. Seat counts are shown for reference.</p>
+                {!tables.length ? (
+                  <p>No free tables.</p>
+                ) : (
+                  <div className="queue-table-options">
+                    {tables.map(table => (
+                      <button
+                        type="button"
+                        disabled={unavailable}
+                        key={table.id}
+                        onClick={() =>
+                          void mutate(
+                            'Seat guest',
+                            () => hospApi.seat(seatFor.id, table.id),
+                            () => setSeatId(null),
+                          )
+                        }
+                      >
+                        <strong>{table.name}</strong>
+                        <span>
+                          {table.seats} seats{table.zone ? ` · ${table.zone}` : ''}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+            {busy && <p role="status">{busy}…</p>}
           </div>
-        </div>
+        </AppModal>
       )}
-    </div>
+    </ReportLayoutContext.Provider>
   );
 }

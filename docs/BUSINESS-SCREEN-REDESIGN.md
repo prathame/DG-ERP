@@ -2,7 +2,7 @@
 
 > Current plan: [REDESIGN-REMAINING.md](REDESIGN-REMAINING.md). This supersedes older “next” instructions below. Deliver complete workflow batches, not small styling PRs.
 
-Current checkpoint: `codex/settings-reliability`, based on merged #585 (`a97958ef`). Billing load/save/image recovery and explicit backup preference saves are grouped in this batch. See the current plan for implementation and verification boundaries.
+Current checkpoint: `codex/hospitality-queue`, based on merged #586 (`004f2967`). Full guest-queue workflow adapted across three app-owned layouts, with managed seating and request recovery. See REDESIGN-REMAINING.md for remaining work and verification boundaries.
 
 This is an incremental redesign, not a claim that every business screen is finished. The approved landing page, login film and warm-paper/charcoal brand remain the reference.
 
@@ -544,3 +544,12 @@ Billing loads now distinguish failure from defaults and provide retry. Bank look
 BackupPreferences replaces four overlapping auto-save handlers with one explicit validated save. Initial failures expose retry; write failures retain drafts and display errors; controls lock while pending. Empty email is explicitly cleared, offline frequencies normalize to supported choices, and parent last-backup timestamps survive preference updates. Parent Admin/platform gates and export/restore handlers remain.
 
 Focused mocked browser coverage verifies load/save failure recovery, GST coupling, pending controls, bank retry, image read failure/success, explicit backup saves, offline frequency normalization and custom interval validation. No real company settings, backups, restores or messages were changed. Full authenticated/native integration remains unverified.
+
+
+## Hospitality guest-queue workflow checkpoint
+
+Web uses an intake column and stacked ledgers, desktop uses reception controls beside a two-lane board, and mobile uses called/waiting cards with expandable intake. App-owned layout files share a presentation-only slot contract. The queue controller retains server ordering, API paths/payloads and parent application permission gates. No capacity restriction was added beyond displaying existing seat counts.
+
+Issue token, call-next, call, seat, no-show and leave all use a synchronous pending guard and visible errors. Polling waits for the previous refresh and stops on failure; read-only refresh recovers without repeating an acknowledged mutation. Failed mutation results prompt queue review. Drafts survive failures; successful token creation clears intake before refresh. AppModal supplies platform presentation/focus handling; closing is blocked during a seating request. Refreshes remove unavailable tables and invalidate guests no longer called.
+
+Six focused mocked workflow checks pass; TypeScript, scoped lint, formatting and whitespace checks pass. Web, desktop and mobile screenshots reviewed. No live guest/table writes performed. Full authenticated role/backend-race and physical-device review remain pending. Next: complete floor/table-order workflow as one coherent batch.

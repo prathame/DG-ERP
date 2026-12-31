@@ -2783,3 +2783,214 @@ test('settings reliability batch validates custom backup intervals and narrow la
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('backup-preferences-mobile.png'), fullPage: true });
 });
+
+test.describe('hospitality queue workflow', () => {
+  const fixture = '/tests/e2e/fixtures/hospitality-queue.html';
+  const waiting = {
+    id: 'guest',
+    token: 'Q01',
+    guest_name: 'Demo guest',
+    party_size: 3,
+    status: 'waiting',
+    table_name: null,
+  };
+  const table = {
+    id: 'table',
+    name: 'Garden 1',
+    seats: 4,
+    zone: 'Garden',
+    status: 'available',
+    open_order_id: null,
+    open_items: 0,
+  };
+
+  test('failed overview blocks actions and retries without losing the draft', async ({ page }) => {
+    let fail = true;
+    await page.route('**/api/hospitality/**', r => {
+      if (fail) return r.fulfill({ status: 503, json: { error: 'Unavailable' } });
+      return r.fulfill({
+        json: r.request().url().endsWith('/queue') ? { entries: [waiting], nowServing: null } : { tables: [table] },
+      });
+    });
+    await page.goto(fixture);
+    await expect(page.getByRole('alert')).toContainText('Actions are paused');
+    await expect(page.getByRole('button', { name: 'Call next', exact: true })).toBeDisabled();
+    await expect(page.getByLabel('Guest name')).toBeDisabled();
+    fail = false;
+    await page.getByRole('button', { name: 'Refresh queue' }).click();
+    await page.getByLabel('Guest name').fill('Arrival draft');
+    fail = true;
+    await page.getByRole('button', { name: 'Refresh queue' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByLabel('Guest name')).toHaveValue('Arrival draft');
+    await expect(page.getByRole('button', { name: 'Call Q01', exact: true })).toBeDisabled();
+  });
+
+  test('web issue, call-next and seating preserve payloads and protect pending dialogs', async ({ page }, testInfo) => {
+    let entries: (typeof waiting)[] = [];
+    const writes: { path: string; body: unknown }[] = [];
+    let release: (() => void) | undefined;
+    await page.route('**/api/hospitality/**', async r => {
+      const path = new URL(r.request().url()).pathname;
+      if (r.request().method() === 'POST') {
+        writes.push({ path, body: r.request().postDataJSON() });
+        if (path.endsWith('/queue')) entries = [waiting];
+        if (path.endsWith('/call-next')) entries = [{ ...waiting, status: 'called' }];
+        if (path.endsWith('/seat')) {
+          await new Promise<void>(resolve => {
+            release = resolve;
+          });
+          entries = [];
+        }
+        return r.fulfill({ json: { ok: true } });
+      }
+      return r.fulfill({
+        json: path.endsWith('/queue')
+          ? { entries, nowServing: entries.find(e => e.status === 'called')?.token || null }
+          : { tables: [table, { ...table, id: 'busy', name: 'Occupied table', status: 'occupied' }] },
+      });
+    });
+    await page.goto(fixture);
+    await page.getByLabel('Guest name').fill('Demo guest');
+    await page.getByLabel('Party size').fill('3');
+    await page.getByRole('button', { name: 'Issue token', exact: true }).click();
+    await expect(page.getByLabel('Guest name')).toHaveValue('');
+    await page.getByRole('button', { name: 'Call next', exact: true }).click();
+    await page.getByRole('button', { name: 'Seat Q01' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('button', { name: /Occupied table/ })).toHaveCount(0);
+    await dialog.getByRole('button', { name: /Garden 1/ }).click();
+    await expect(dialog.getByRole('button', { name: /Garden 1/ })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => writes.length).toBe(3);
+    expect(writes[0].body).toEqual({ guestName: 'Demo guest', partySize: 3 });
+    expect(writes[2].body).toEqual({ tableId: 'table' });
+    release!();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText('No guests have been called.')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('queue-web.png'), fullPage: true });
+  });
+
+  test('mobile list navigation, no-show and leave retain server order and actions', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let entries = [
+      { ...waiting, status: 'called' },
+      { ...waiting, id: 'second', token: 'Q02', guest_name: 'Next guest' },
+    ];
+    const writes: string[] = [];
+    await page.route('**/api/hospitality/**', r => {
+      const path = new URL(r.request().url()).pathname;
+      if (r.request().method() === 'POST') {
+        writes.push(path);
+        entries = path.endsWith('/no-show')
+          ? entries.filter(e => e.id !== 'guest')
+          : entries.filter(e => e.id !== 'second');
+        return r.fulfill({ json: { ok: true } });
+      }
+      return r.fulfill({ json: path.endsWith('/queue') ? { entries, nowServing: 'Q01' } : { tables: [table] } });
+    });
+    await page.goto(`${fixture}?mobile&dark`);
+    await expect(page.locator('.queue-mobile')).toBeVisible();
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Mark Q01 no-show' }).click();
+    await expect(page.getByText('No guests have been called.')).toBeVisible();
+    await page.getByRole('button', { name: 'Waiting (1)', exact: true }).click();
+    await expect(page.getByText('Position 1')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('queue-mobile.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Remove Q02 from queue' }).click();
+    await expect(page.getByText('No guests are waiting.')).toBeVisible();
+    expect(writes).toEqual(['/api/hospitality/queue/guest/no-show', '/api/hospitality/queue/second/leave']);
+  });
+
+  test('desktop failed token creation keeps draft; failed post-success refresh retries reads only', async ({
+    page,
+  }, testInfo) => {
+    let writes = 0;
+    let refreshFail = false;
+    await page.route('**/api/hospitality/**', r => {
+      if (r.request().method() === 'POST') {
+        writes++;
+        if (writes === 1) return r.fulfill({ status: 503, json: { error: 'Unavailable' } });
+        refreshFail = true;
+        return r.fulfill({ json: { ok: true } });
+      }
+      if (refreshFail) return r.fulfill({ status: 503, json: { error: 'Unavailable' } });
+      return r.fulfill({
+        json: r.request().url().endsWith('/queue')
+          ? { entries: writes > 1 ? [waiting] : [], nowServing: null }
+          : { tables: [] },
+      });
+    });
+    await page.goto(`${fixture}?desktop`);
+    await expect(page.locator('.queue-desktop')).toBeVisible();
+    await page.getByLabel('Guest name').fill('Preserved guest');
+    await page.getByRole('button', { name: 'Issue token', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('could not be confirmed');
+    await expect(page.getByLabel('Guest name')).toHaveValue('Preserved guest');
+    await page.getByRole('button', { name: 'Issue token', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('Actions are paused');
+    await expect(page.getByLabel('Guest name')).toHaveValue('');
+    refreshFail = false;
+    await page.getByRole('button', { name: 'Refresh queue' }).click();
+    await expect(page.getByRole('button', { name: 'Call Q01', exact: true })).toBeEnabled();
+    expect(writes).toBe(2);
+    await page.screenshot({ path: testInfo.outputPath('queue-desktop.png'), fullPage: true });
+  });
+
+  test('seating dialog refreshes table and guest availability before a selection', async ({ page }) => {
+    let currentEntries = [{ ...waiting, status: 'called' }];
+    let currentTables = [table];
+    await page.route('**/api/hospitality/**', r =>
+      r.fulfill({
+        json: r.request().url().endsWith('/queue')
+          ? { entries: currentEntries, nowServing: 'Q01' }
+          : { tables: currentTables },
+      }),
+    );
+    await page.goto(fixture);
+    await page.getByRole('button', { name: 'Seat Q01' }).click();
+    currentTables = [];
+    await expect(page.getByRole('dialog').getByText('No free tables.')).toBeVisible({ timeout: 10000 });
+    currentEntries = [];
+    await expect(page.getByRole('dialog').getByText(/no longer in the called queue/)).toBeVisible({ timeout: 10000 });
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+});
+
+test('hospitality queue workflow direct call and failed seating remain recoverable', async ({ page }) => {
+  let status = 'waiting';
+  let calls = 0;
+  let seats = 0;
+  await page.route('**/api/hospitality/**', r => {
+    const path = new URL(r.request().url()).pathname;
+    if (r.request().method() === 'POST') {
+      if (path.endsWith('/call')) {
+        calls++;
+        status = 'called';
+        return r.fulfill({ json: { ok: true } });
+      }
+      seats++;
+      return r.fulfill({ status: 409, json: { error: 'Table is no longer available' } });
+    }
+    return r.fulfill({
+      json: path.endsWith('/queue')
+        ? {
+            entries: [{ id: 'guest', token: 'Q01', guest_name: 'Guest', party_size: 2, status, table_name: null }],
+            nowServing: status === 'called' ? 'Q01' : null,
+          }
+        : { tables: seats ? [] : [{ id: 'table', name: 'T1', seats: 4, zone: '', status: 'available' }] },
+    });
+  });
+  await page.goto('/tests/e2e/fixtures/hospitality-queue.html');
+  await page.getByRole('button', { name: 'Call Q01', exact: true }).click();
+  await page.getByRole('button', { name: 'Seat Q01' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /T1/ }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('could not be confirmed');
+  await expect(page.getByRole('dialog').getByText('No free tables.')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  expect(calls).toBe(1);
+  expect(seats).toBe(1);
+});
