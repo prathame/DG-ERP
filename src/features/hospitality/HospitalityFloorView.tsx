@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Loader2, Pencil, Plus, RefreshCw, Search, Trash2, Upload } from 'lucide-react';
+import { AppModal } from '../../components/ui';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { CsvImport } from '../../components/ui/CsvImport';
 import { useToast } from '../../components/ui/Toast';
@@ -69,25 +70,36 @@ export function HospitalityFloorView() {
     onYes: () => void;
   } | null>(null);
   const [saving, setSaving] = useState(false);
+  const savePending = useRef(false);
+  const loadingRequest = useRef(false);
+  const mounted = useRef(true);
   const [csvImportOpen, setCsvImportOpen] = useState(false);
 
   const load = useCallback(async () => {
+    if (loadingRequest.current) return;
+    loadingRequest.current = true;
     try {
       const data = await hospApi.tables();
+      if (!mounted.current) return;
       setTables(data.tables);
       setSelected(prev => (prev ? data.tables.find(t => t.id === prev.id) || null : null));
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load tables');
+      if (mounted.current) setError(e instanceof Error ? e.message : 'Failed to load tables');
     } finally {
-      setLoading(false);
+      loadingRequest.current = false;
+      if (mounted.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    mounted.current = true;
     void load();
     const t = window.setInterval(() => void load(), 4000);
-    return () => window.clearInterval(t);
+    return () => {
+      mounted.current = false;
+      window.clearInterval(t);
+    };
   }, [load]);
 
   const empty = tables.length === 0;
@@ -137,11 +149,12 @@ export function HospitalityFloorView() {
   );
 
   async function saveTable() {
-    if (!tableForm) return;
+    if (!tableForm || !isAdmin || savePending.current) return;
     if (!tableForm.name.trim()) {
       toast('Table name required', 'error');
       return;
     }
+    savePending.current = true;
     setSaving(true);
     const body = {
       name: tableForm.name.trim(),
@@ -157,6 +170,7 @@ export function HospitalityFloorView() {
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Save failed', 'error');
     } finally {
+      savePending.current = false;
       setSaving(false);
     }
   }
@@ -175,7 +189,7 @@ export function HospitalityFloorView() {
   }
 
   return (
-    <div className={hospPageClass(shell)}>
+    <div className={cn(hospPageClass(shell), 'hospitality-floor-workspace', `floor-${shell}`)}>
       <div
         className={cn(
           'sticky top-0 z-10 -mx-3 px-3 pb-3 pt-1 space-y-3',
@@ -332,7 +346,11 @@ export function HospitalityFloorView() {
         )}
       </div>
 
-      {error && <p className={cn('text-sm', shell === 'classic' ? 'text-rose-600' : 'text-rose-500')}>{error}</p>}
+      {error && (
+        <p role="alert" className={cn('text-sm', shell === 'classic' ? 'text-rose-600' : 'text-rose-500')}>
+          {error}
+        </p>
+      )}
 
       {empty ? (
         <div className={cn(hospCardClass(shell), 'p-8 text-center space-y-4')}>
@@ -478,60 +496,57 @@ export function HospitalityFloorView() {
       )}
 
       {tableForm && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/40"
-          onClick={() => setTableForm(null)}
+        <AppModal
+          title={tableForm.id ? 'Edit table' : 'Add table'}
+          size="md"
+          closeDisabled={saving}
+          onClose={() => {
+            if (!savePending.current) setTableForm(null);
+          }}
         >
-          <div
-            className={cn(hospCardClass(shell), 'w-full max-w-md p-5 max-h-[90vh] overflow-y-auto shadow-2xl')}
-            onClick={e => e.stopPropagation()}
+          <form
+            className="floor-table-editor"
+            onSubmit={e => {
+              e.preventDefault();
+              void saveTable();
+            }}
           >
-            <div className="flex justify-between items-center mb-4">
-              <h3
-                className={cn(
-                  'font-bold text-base',
-                  shell === 'desktopGlass' && 'dg-ink',
-                  shell === 'capGlass' && 'dg-m-ink',
-                )}
-              >
-                {tableForm.id ? 'Edit table' : 'Add table'}
-              </h3>
-              <button type="button" className={cn('text-sm', hospSubClass(shell))} onClick={() => setTableForm(null)}>
-                Close
+            <fieldset disabled={saving}>
+              <legend className="sr-only">Table details</legend>
+              <label className="business-field">
+                Name / number
+                <input
+                  required
+                  value={tableForm.name}
+                  onChange={e => setTableForm({ ...tableForm, name: e.target.value })}
+                  placeholder="T1, Garden-2"
+                />
+              </label>
+              <label className="business-field">
+                Seats
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  required
+                  value={tableForm.seats}
+                  onChange={e => setTableForm({ ...tableForm, seats: e.target.value })}
+                />
+              </label>
+              <label className="business-field">
+                Zone
+                <input
+                  value={tableForm.zone}
+                  onChange={e => setTableForm({ ...tableForm, zone: e.target.value })}
+                  placeholder="Main"
+                />
+              </label>
+              <button type="submit" className={hospPrimaryBtn(shell)}>
+                {saving ? 'Saving…' : 'Save table'}
               </button>
-            </div>
-            <label className={cn('block text-xs font-bold mb-1', hospSubClass(shell))}>Name / number</label>
-            <input
-              className={hospInputClass(shell)}
-              value={tableForm.name}
-              onChange={e => setTableForm({ ...tableForm, name: e.target.value })}
-              placeholder="e.g. T1, Garden-2"
-              autoFocus
-            />
-            <label className={cn('block text-xs font-bold mb-1 mt-3', hospSubClass(shell))}>Seats</label>
-            <input
-              className={hospInputClass(shell)}
-              inputMode="numeric"
-              value={tableForm.seats}
-              onChange={e => setTableForm({ ...tableForm, seats: e.target.value })}
-            />
-            <label className={cn('block text-xs font-bold mb-1 mt-3', hospSubClass(shell))}>Zone</label>
-            <input
-              className={hospInputClass(shell)}
-              value={tableForm.zone}
-              onChange={e => setTableForm({ ...tableForm, zone: e.target.value })}
-              placeholder="e.g. Main, Garden"
-            />
-            <button
-              type="button"
-              className={cn(hospPrimaryBtn(shell), 'w-full mt-4')}
-              disabled={saving}
-              onClick={() => void saveTable()}
-            >
-              {saving ? 'Saving…' : 'Save table'}
-            </button>
-          </div>
-        </div>
+            </fieldset>
+          </form>
+        </AppModal>
       )}
 
       {confirm && (

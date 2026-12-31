@@ -19,7 +19,7 @@ Deliver a coherent workflow per PR: implementation, relevant failure handling, f
 - [ ] Authenticated SettingsView integration, both themes and native file picker/preview review.
 - [ ] Real backup/restore recovery on disposable data and physical devices.
 
-## Current batch: hospitality guest queue
+## Previous batch: hospitality guest queue (merged #587)
 
 - [x] Dedicated web reception workspace, desktop queue board and mobile list navigation with expandable arrival entry.
 - [x] Token issue, call-next, direct call, seating, no-show and departure use the existing API contracts and server ordering.
@@ -61,3 +61,11 @@ Six checks passed with `PLAYWRIGHT_CHANNEL=chrome npx playwright test -c playwri
 Six focused mocked browser checks cover issue/call/seat/no-show/leave, initial and post-write refresh failures, draft retention, pending-dialog protection and stale availability. Web/desktop/light and mobile/dark screenshots reviewed. The fixtures simulate platform shells; no live guests/tables were changed. Parent application permission gates and backend policies were not modified. Ambiguous failed mutations are surfaced for review, not automatically repeated; durable idempotency and backend concurrent seating behavior are not established by these UI checks.
 
 Next coherent implementation batch: hospitality floor and table-order workflow, including its related dialogs and failure handling. Keep the queue integration/native checks above on the verification backlog.
+
+## Current batch: floor and table-order workflow
+
+Managed platform dialogs now cover table editing and order entry. Wide web/desktop order content is arranged in two columns; mobile remains stacked. Existing floor shell/zone ordering, import/export and admin management remain. Menu load failure can retry without repeating the table-open mutation. Direct item/bill/payment/cancel actions guard pending requests and expose errors; membership work locks the parent dialog while pending. Modifier deselection preserves other selections. Billed orders no longer offer menu additions. Parent available-state detection closes billed orders only on an observed status transition. Floor reads no longer overlap and ignore results after unmount.
+
+Four focused mocked browser checks cover table editing, menu recovery, modifier/quantity/note payloads, pending Escape protection, billing/payment, waiter restrictions, failed billing, queued item removal and cancellation. TypeScript, scoped lint, formatting and whitespace pass. No real financial/table changes performed. Native/printing, backend role/concurrency, CSV import, bulk management and full membership/discount integration remain unverified. Existing bulk operations have not received a complete pending/error audit.
+
+Next coherent batch: kitchen and waiter ticket handling, keeping floor bulk-management and physical-device validation on the backlog. Floor presentation still uses the existing shell adaptations; complete app-folder ownership remains a platform-completion task.

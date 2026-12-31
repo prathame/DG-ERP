@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
+import { AppModal } from '../../components/ui';
 import { Trash2 } from 'lucide-react';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useToast } from '../../components/ui/Toast';
@@ -16,7 +17,6 @@ import {
   hospPrimaryBtn,
   hospSecondaryBtn,
   hospSubClass,
-  hospTitleClass,
   useHospShell,
 } from './hospUi';
 
@@ -40,6 +40,7 @@ export function TableOrderDrawer({
   const isAdmin = canMarkPaid;
   const [detail, setDetail] = useState<HospOrderDetail | null>(null);
   const [tableStatus, setTableStatus] = useState(table.status);
+  const previousTableStatus = useRef(table.status);
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([]);
   const [menu, setMenu] = useState<HospMenuItem[]>([]);
   const [catId, setCatId] = useState<string | null>(null);
@@ -49,6 +50,10 @@ export function TableOrderDrawer({
   const [qty, setQty] = useState(1);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const [memberBusy, setMemberBusy] = useState(false);
+  const [menuVersion, setMenuVersion] = useState(0);
+  const [menuError, setMenuError] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
 
   function applyDetail(next: HospOrderDetail) {
@@ -61,27 +66,80 @@ export function TableOrderDrawer({
     (detail.order.status === 'open' || detail.order.status === 'billed') &&
     (isAdmin || (detail.order.status === 'open' && detail.items.length === 0));
 
-  // Open once per table — do not re-open when status flips to available (would re-occupy).
+  // Opening is a mutation: menu recovery must never repeat it automatically.
   useEffect(() => {
+    let active = true;
     setBusy(true);
-    setTableStatus(table.status);
+    pending.current = true;
     setDetail(null);
-    Promise.all([hospApi.openTable(table.id), hospApi.menu()])
-      .then(([opened, m]) => {
-        applyDetail(opened);
-        setCategories(m.categories);
-        setMenu(m.items);
-        setCatId(m.categories[0]?.id ?? null);
+    setError('');
+    hospApi
+      .openTable(table.id)
+      .then(opened => {
+        if (active) applyDetail(opened);
       })
-      .catch(e => setError(e instanceof Error ? e.message : 'Failed'))
-      .finally(() => setBusy(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally table.id only
+      .catch(e => {
+        if (active)
+          setError(
+            e instanceof Error ? e.message : 'Could not open table. Close and review the floor before retrying.',
+          );
+      })
+      .finally(() => {
+        if (active) {
+          pending.current = false;
+          setBusy(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, [table.id]);
+  useEffect(() => {
+    let active = true;
+    setMenuError(false);
+    hospApi
+      .menu()
+      .then(m => {
+        if (active) {
+          setCategories(m.categories);
+          setMenu(m.items);
+          setCatId(m.categories[0]?.id ?? null);
+        }
+      })
+      .catch(() => {
+        if (active) setMenuError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [menuVersion]);
+
+  async function runAction(action: () => Promise<void>) {
+    if (pending.current || memberBusy) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await action();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Action could not be confirmed. Review the order before retrying.');
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
 
   // Poll/parent refresh: Admin payment done frees table → close drawer for Waiter
   useEffect(() => {
-    setTableStatus(table.status);
-    if (table.status === 'available' && detail?.order.status === 'billed') {
+    const previous = previousTableStatus.current;
+    previousTableStatus.current = table.status;
+    if (previous !== table.status) setTableStatus(table.status);
+    if (
+      !pending.current &&
+      previous !== 'available' &&
+      table.status === 'available' &&
+      detail?.order.status === 'billed'
+    ) {
       onClose();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to status / billed state
@@ -93,7 +151,11 @@ export function TableOrderDrawer({
   );
 
   async function addItem() {
-    if (!detail || !picking) return;
+    if (!detail || !picking || detail.order.status !== 'open') return;
+    if (!Number.isInteger(qty) || qty < 1) {
+      setError('Enter a whole quantity of at least 1');
+      return;
+    }
     for (const g of picking.modifierGroups) {
       if (!g.required) continue;
       if (!selectedMods.some(id => g.modifiers.some(m => m.id === id))) {
@@ -159,37 +221,29 @@ export function TableOrderDrawer({
     printBillInWindow(w, generateTableBillHtml(detail, tableLabel, sessionCompanyName(), header), `Bill-${tableLabel}`);
   }
 
-  const sheetClass = cn(
-    'w-full max-w-xl max-h-[92vh] overflow-auto rounded-t-2xl pt-4 px-4 shadow-xl',
-    // Bottom inset so the dish grid isn’t flush against the viewport / home indicator
-    'pb-[max(1.5rem,var(--safe-bottom))]',
-    shell === 'desktopGlass' && 'dg-glass-card border border-[var(--dg-card-border)]',
-    shell === 'capGlass' && 'dg-m-glass-card border border-[var(--dg-card-border)]',
-    shell === 'classic' && 'bg-white',
-  );
-
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-end justify-center" onClick={onClose}>
-      <div className={sheetClass} onClick={e => e.stopPropagation()}>
-        <div className="flex justify-between items-start mb-3">
-          <div>
-            <h2 className={hospTitleClass(shell)}>{table.name}</h2>
-            <p className={hospSubClass(shell)}>
-              {table.seats} seats · {tableStatus}
-            </p>
-          </div>
-          <button type="button" className={cn('text-sm', hospSubClass(shell))} onClick={onClose}>
-            Close
-          </button>
-        </div>
-
+    <AppModal
+      title={table.name}
+      size="xl"
+      closeDisabled={busy || memberBusy}
+      onClose={() => {
+        if (!pending.current && !memberBusy) onClose();
+      }}
+    >
+      <fieldset disabled={busy || memberBusy} className="table-order-workspace">
+        <legend className="sr-only">Table order</legend>
+        <p>
+          {table.seats} seats · {tableStatus}
+        </p>
         {busy && !detail && <p className={cn('text-sm', hospSubClass(shell))}>Opening table…</p>}
         {error && (
-          <p className={cn('text-sm mb-2', shell === 'classic' ? 'text-rose-600' : 'text-rose-500')}>{error}</p>
+          <p role="alert" className={cn('text-sm mb-2', shell === 'classic' ? 'text-rose-600' : 'text-rose-500')}>
+            {error}
+          </p>
         )}
 
         {detail && (
-          <>
+          <div className="table-order-columns" data-order-status={detail.order.status}>
             <div className={cn(hospCardClass(shell), 'p-3 mb-3')}>
               <p
                 className={cn(
@@ -238,7 +292,7 @@ export function TableOrderDrawer({
                           type="button"
                           className={cn(hospDangerBtn(shell), 'h-8 min-h-0 px-2')}
                           aria-label={`Remove ${item.name}`}
-                          onClick={() => void removeQueuedItem(item.id)}
+                          onClick={() => void runAction(() => removeQueuedItem(item.id))}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -251,6 +305,7 @@ export function TableOrderDrawer({
                 <OrderMemberDiscountPanel
                   detail={detail}
                   onDetail={applyDetail}
+                  onBusyChange={setMemberBusy}
                   disabled={detail.order.status !== 'open'}
                 />
               </div>
@@ -267,11 +322,13 @@ export function TableOrderDrawer({
                       hospPrimaryBtn(shell),
                       shell === 'classic' && 'bg-orange-600 shadow-orange-600/20 hover:bg-orange-700',
                     )}
-                    onClick={async () => {
-                      applyDetail(await hospApi.bill(detail.order.id));
-                      setTableStatus('billing');
-                      onChanged();
-                    }}
+                    onClick={() =>
+                      void runAction(async () => {
+                        applyDetail(await hospApi.bill(detail.order.id));
+                        setTableStatus('billing');
+                        onChanged();
+                      })
+                    }
                   >
                     Bill table
                   </button>
@@ -286,12 +343,14 @@ export function TableOrderDrawer({
                         shell === 'capGlass' && 'rounded-full h-9 px-3 text-[11px] bg-emerald-600',
                         shell === 'classic' && 'rounded-xl bg-emerald-700',
                       )}
-                      onClick={async () => {
-                        await hospApi.close(detail.order.id);
-                        setTableStatus('available');
-                        onChanged();
-                        onClose();
-                      }}
+                      onClick={() =>
+                        void runAction(async () => {
+                          await hospApi.close(detail.order.id);
+                          setTableStatus('available');
+                          onChanged();
+                          onClose();
+                        })
+                      }
                     >
                       Payment done
                     </button>
@@ -313,157 +372,172 @@ export function TableOrderDrawer({
               </div>
             </div>
 
-            {!picking ? (
-              <>
-                <div className="flex gap-2 overflow-x-auto mb-3 pb-1">
-                  {categories.map(c => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setCatId(c.id)}
-                      className={cn('whitespace-nowrap', catId === c.id ? hospChipActive(shell) : hospChipIdle(shell))}
-                    >
-                      {c.name}
-                    </button>
-                  ))}
+            <section className="table-order-menu">
+              {menuError && (
+                <div role="alert">
+                  Menu could not be loaded.{' '}
+                  <button type="button" onClick={() => setMenuVersion(v => v + 1)}>
+                    Retry menu
+                  </button>
                 </div>
-                <div className="grid grid-cols-2 gap-2 pb-2">
-                  {filtered.map(item => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={cn(
-                        hospCardClass(shell),
-                        'p-3 text-left transition',
-                        shell === 'classic' ? 'hover:border-brand border border-transparent' : 'hover:opacity-90',
-                      )}
-                      onClick={() => {
-                        setPicking(item);
-                        setSelectedMods([]);
-                        setNotes('');
-                        setQty(1);
-                        setError('');
-                      }}
-                    >
-                      <div
-                        className={cn(
-                          'font-semibold text-sm',
-                          shell === 'desktopGlass' && 'dg-ink',
-                          shell === 'capGlass' && 'dg-m-ink',
-                        )}
-                      >
-                        {item.name}
-                      </div>
-                      <div className={cn('text-xs line-clamp-2', hospSubClass(shell))}>{item.description}</div>
-                      <div
-                        className={cn(
-                          'font-bold mt-1',
-                          shell === 'classic' ? 'text-brand' : 'text-[var(--dg-primary)]',
-                        )}
-                      >
-                        ₹{item.price}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <div className={cn(hospCardClass(shell), 'p-3 space-y-3')}>
-                <p
-                  className={cn(
-                    'font-semibold',
-                    shell === 'desktopGlass' && 'dg-ink',
-                    shell === 'capGlass' && 'dg-m-ink',
-                  )}
-                >
-                  Customize {picking.name} · ₹{picking.price}
-                </p>
-                {picking.modifierGroups.map(g => (
-                  <div key={g.id}>
-                    <p className={cn('text-xs mb-1', hospSubClass(shell))}>
-                      {g.name}
-                      {g.required ? ' (required)' : ''}
-                    </p>
-                    <div className="space-y-1">
-                      {g.modifiers.map(m => (
-                        <label
-                          key={m.id}
+              )}
+              {detail.order.status === 'open' &&
+                (!picking ? (
+                  <>
+                    <div className="flex gap-2 overflow-x-auto mb-3 pb-1">
+                      {categories.map(c => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          aria-pressed={catId === c.id}
+                          onClick={() => setCatId(c.id)}
                           className={cn(
-                            'flex gap-2 items-center px-2 py-1.5 text-sm rounded-lg border',
-                            shell === 'classic' ? 'border-gray-200' : 'border-[var(--dg-card-border)]',
-                            shell === 'desktopGlass' && 'dg-ink',
-                            shell === 'capGlass' && 'dg-m-ink',
+                            'whitespace-nowrap',
+                            catId === c.id ? hospChipActive(shell) : hospChipIdle(shell),
                           )}
                         >
-                          <input
-                            type={g.maxSelect === 1 ? 'radio' : 'checkbox'}
-                            name={`g-${g.id}`}
-                            checked={selectedMods.includes(m.id)}
-                            onChange={() => {
-                              setSelectedMods(prev => {
-                                const inGroup = g.modifiers.map(x => x.id);
-                                const without = prev.filter(id => !inGroup.includes(id));
-                                if (prev.includes(m.id)) return without;
-                                if (g.maxSelect === 1) return [...without, m.id];
-                                const cur = prev.filter(id => inGroup.includes(id));
-                                if (cur.length >= g.maxSelect) return prev;
-                                return [...without, ...cur, m.id];
-                              });
-                            }}
-                          />
-                          <span>
-                            {m.name}
-                            {m.price_delta > 0 ? ` (+₹${m.price_delta})` : ''}
-                          </span>
-                        </label>
+                          {c.name}
+                        </button>
                       ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pb-2">
+                      {filtered.map(item => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={cn(
+                            hospCardClass(shell),
+                            'p-3 text-left transition',
+                            shell === 'classic' ? 'hover:border-brand border border-transparent' : 'hover:opacity-90',
+                          )}
+                          onClick={() => {
+                            setPicking(item);
+                            setSelectedMods([]);
+                            setNotes('');
+                            setQty(1);
+                            setError('');
+                          }}
+                        >
+                          <div
+                            className={cn(
+                              'font-semibold text-sm',
+                              shell === 'desktopGlass' && 'dg-ink',
+                              shell === 'capGlass' && 'dg-m-ink',
+                            )}
+                          >
+                            {item.name}
+                          </div>
+                          <div className={cn('text-xs line-clamp-2', hospSubClass(shell))}>{item.description}</div>
+                          <div
+                            className={cn(
+                              'font-bold mt-1',
+                              shell === 'classic' ? 'text-brand' : 'text-[var(--dg-primary)]',
+                            )}
+                          >
+                            ₹{item.price}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div className={cn(hospCardClass(shell), 'p-3 space-y-3')}>
+                    <p
+                      className={cn(
+                        'font-semibold',
+                        shell === 'desktopGlass' && 'dg-ink',
+                        shell === 'capGlass' && 'dg-m-ink',
+                      )}
+                    >
+                      Customize {picking.name} · ₹{picking.price}
+                    </p>
+                    {picking.modifierGroups.map(g => (
+                      <div key={g.id}>
+                        <p className={cn('text-xs mb-1', hospSubClass(shell))}>
+                          {g.name}
+                          {g.required ? ' (required)' : ''}
+                        </p>
+                        <div className="space-y-1">
+                          {g.modifiers.map(m => (
+                            <label
+                              key={m.id}
+                              className={cn(
+                                'flex gap-2 items-center px-2 py-1.5 text-sm rounded-lg border',
+                                shell === 'classic' ? 'border-gray-200' : 'border-[var(--dg-card-border)]',
+                                shell === 'desktopGlass' && 'dg-ink',
+                                shell === 'capGlass' && 'dg-m-ink',
+                              )}
+                            >
+                              <input
+                                type={g.maxSelect === 1 ? 'radio' : 'checkbox'}
+                                name={`g-${g.id}`}
+                                checked={selectedMods.includes(m.id)}
+                                onChange={() => {
+                                  setSelectedMods(prev => {
+                                    const inGroup = g.modifiers.map(x => x.id);
+                                    const without = prev.filter(id => !inGroup.includes(id));
+                                    if (prev.includes(m.id)) return prev.filter(id => id !== m.id);
+                                    if (g.maxSelect === 1) return [...without, m.id];
+                                    const cur = prev.filter(id => inGroup.includes(id));
+                                    if (cur.length >= g.maxSelect) return prev;
+                                    return [...without, ...cur, m.id];
+                                  });
+                                }}
+                              />
+                              <span>
+                                {m.name}
+                                {m.price_delta > 0 ? ` (+₹${m.price_delta})` : ''}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                    <label
+                      className={cn(
+                        'block text-sm',
+                        shell === 'desktopGlass' && 'dg-ink',
+                        shell === 'capGlass' && 'dg-m-ink',
+                      )}
+                    >
+                      Qty
+                      <input
+                        type="number"
+                        min={1}
+                        className={cn(hospInputClass(shell), 'mt-1')}
+                        value={qty}
+                        onChange={e => setQty(Number(e.target.value) || 1)}
+                      />
+                    </label>
+                    <label
+                      className={cn(
+                        'block text-sm',
+                        shell === 'desktopGlass' && 'dg-ink',
+                        shell === 'capGlass' && 'dg-m-ink',
+                      )}
+                    >
+                      Special note
+                      <textarea
+                        className={cn(hospInputClass(shell), 'mt-1')}
+                        rows={2}
+                        value={notes}
+                        onChange={e => setNotes(e.target.value)}
+                      />
+                    </label>
+                    <div className="flex gap-2">
+                      <button type="button" className={hospPrimaryBtn(shell)} onClick={() => void runAction(addItem)}>
+                        Send to kitchen
+                      </button>
+                      <button type="button" className={hospSecondaryBtn(shell)} onClick={() => setPicking(null)}>
+                        Back
+                      </button>
                     </div>
                   </div>
                 ))}
-                <label
-                  className={cn(
-                    'block text-sm',
-                    shell === 'desktopGlass' && 'dg-ink',
-                    shell === 'capGlass' && 'dg-m-ink',
-                  )}
-                >
-                  Qty
-                  <input
-                    type="number"
-                    min={1}
-                    className={cn(hospInputClass(shell), 'mt-1')}
-                    value={qty}
-                    onChange={e => setQty(Number(e.target.value) || 1)}
-                  />
-                </label>
-                <label
-                  className={cn(
-                    'block text-sm',
-                    shell === 'desktopGlass' && 'dg-ink',
-                    shell === 'capGlass' && 'dg-m-ink',
-                  )}
-                >
-                  Special note
-                  <textarea
-                    className={cn(hospInputClass(shell), 'mt-1')}
-                    rows={2}
-                    value={notes}
-                    onChange={e => setNotes(e.target.value)}
-                  />
-                </label>
-                <div className="flex gap-2">
-                  <button type="button" className={hospPrimaryBtn(shell)} onClick={() => void addItem()}>
-                    Send to kitchen
-                  </button>
-                  <button type="button" className={hospSecondaryBtn(shell)} onClick={() => setPicking(null)}>
-                    Back
-                  </button>
-                </div>
-              </div>
-            )}
-          </>
+            </section>
+          </div>
         )}
-      </div>
+      </fieldset>
 
       {confirmCancel && (
         <ConfirmDialog
@@ -475,10 +549,17 @@ export function TableOrderDrawer({
           }
           confirmLabel="Cancel order"
           variant="danger"
-          onConfirm={() => void cancelOrder()}
-          onCancel={() => setConfirmCancel(false)}
+          onConfirm={() => {
+            if (!pending.current) {
+              setConfirmCancel(false);
+              void runAction(cancelOrder);
+            }
+          }}
+          onCancel={() => {
+            if (!pending.current) setConfirmCancel(false);
+          }}
         />
       )}
-    </div>
+    </AppModal>
   );
 }

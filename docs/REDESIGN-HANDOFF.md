@@ -2,13 +2,13 @@
 
 > Current plan: [REDESIGN-REMAINING.md](REDESIGN-REMAINING.md). This supersedes older “next” instructions below. Deliver complete workflow batches, not small styling PRs.
 
-Current checkpoint: `codex/hospitality-queue`, based on merged #586 (`004f2967`). Full guest-queue workflow adapted across three app-owned layouts, with managed seating and request recovery. See REDESIGN-REMAINING.md for remaining work and verification boundaries.
+Current checkpoint: `codex/hospitality-floor-orders`, based on merged #587. Floor/table-order workflow dialogs, recovery and modifier fixes are grouped in this batch. See REDESIGN-REMAINING.md for exact verification limits.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue from main if the hospitality-queue PR is merged; otherwise inspect that branch first. Read REDESIGN-REMAINING.md as the authoritative backlog. Preserve the original checkout, use the durable redesign worktree, and deliver larger coherent workflow batches with focused tests and explicit verification limits.
+> Continue from main if the hospitality-floor-orders PR is merged; otherwise inspect that branch first. Read REDESIGN-REMAINING.md as the authoritative backlog. Preserve the original checkout, use the durable redesign worktree, and deliver larger coherent workflow batches with focused tests and explicit verification limits.
 
 ## Implemented
 
@@ -553,3 +553,10 @@ Web uses an intake column and stacked ledgers, desktop uses reception controls b
 Issue token, call-next, call, seat, no-show and leave all use a synchronous pending guard and visible errors. Polling waits for the previous refresh and stops on failure; read-only refresh recovers without repeating an acknowledged mutation. Failed mutation results prompt queue review. Drafts survive failures; successful token creation clears intake before refresh. AppModal supplies platform presentation/focus handling; closing is blocked during a seating request. Refreshes remove unavailable tables and invalidate guests no longer called.
 
 Six focused mocked workflow checks pass; TypeScript, scoped lint, formatting and whitespace checks pass. Web, desktop and mobile screenshots reviewed. No live guest/table writes performed. Full authenticated role/backend-race and physical-device review remain pending. Next: complete floor/table-order workflow as one coherent batch.
+
+
+## Floor / table-order checkpoint
+
+Table editing and order entry use AppModal with guarded close behavior. Wide dialogs use order/menu columns; mobile remains stacked. Failed menu reads retry independently from table opening; direct order mutations have pending guards and visible errors. Modifier deselection preserves other group choices; billed orders hide menu entry. Membership pending work locks parent controls/closing. Table-save drafts survive failure, fields disable while pending, and floor GETs avoid overlap.
+
+Four mocked workflow checks, TypeScript, scoped lint, format and whitespace checks pass. No real records/payments changed. Native printing, backend races, full membership, CSV and bulk-management verification remain pending; see the consolidated tracker. Next: kitchen/waiter workflow batch.

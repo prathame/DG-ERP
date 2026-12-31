@@ -14,10 +14,12 @@ export function OrderMemberDiscountPanel({
   detail,
   onDetail,
   disabled,
+  onBusyChange,
 }: {
   detail: HospOrderDetail;
   onDetail: (next: HospOrderDetail) => void;
   disabled?: boolean;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const shell = useHospShell();
   const [guestName, setGuestName] = useState(detail.order.customer_name || '');
@@ -27,6 +29,10 @@ export function OrderMemberDiscountPanel({
   const [discAmt, setDiscAmt] = useState(String(detail.order.discount_amount ?? 0));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
 
   useEffect(() => {
     setGuestName(detail.order.customer_name || '');
