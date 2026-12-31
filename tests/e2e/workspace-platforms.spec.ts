@@ -2994,3 +2994,224 @@ test('hospitality queue workflow direct call and failed seating remain recoverab
   expect(calls).toBe(1);
   expect(seats).toBe(1);
 });
+
+test.describe('hospitality floor order batch', () => {
+  const fixture = '/tests/e2e/fixtures/hospitality-floor.html';
+  const table = {
+    id: 't1',
+    name: 'Garden 1',
+    seats: 4,
+    zone: 'Garden',
+    status: 'available',
+    open_order_id: null,
+    open_items: 0,
+  };
+  const menu = {
+    categories: [{ id: 'c', name: 'Meals' }],
+    items: [
+      {
+        id: 'dish',
+        category_id: 'c',
+        name: 'Lunch',
+        description: 'Lunch plate',
+        price: 100,
+        available: true,
+        modifierGroups: [
+          {
+            id: 'g',
+            name: 'Sides',
+            required: true,
+            maxSelect: 2,
+            modifiers: [
+              { id: 'a', name: 'Salad', price_delta: 10 },
+              { id: 'b', name: 'Soup', price_delta: 20 },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const base = {
+    order: { id: 'o1', table_id: 't1', status: 'open' },
+    table: { ...table, status: 'occupied' },
+    items: [] as object[],
+    subtotal: 0,
+    discount_value: 0,
+    total: 0,
+  };
+
+  test('admin opens, retries menu without reopening, adds modifiers, bills and closes', async ({ page }, testInfo) => {
+    let opened = 0;
+    let menus = 0;
+    let body: Record<string, unknown> = {};
+    let detail = structuredClone(base);
+    let release: (() => void) | undefined;
+    await page.route('**/api/**', async r => {
+      const path = new URL(r.request().url()).pathname;
+      if (path.endsWith('/tables')) return r.fulfill({ json: { tables: [table] } });
+      if (path.endsWith('/open')) {
+        opened++;
+        return r.fulfill({ json: detail });
+      }
+      if (path.endsWith('/menu'))
+        return ++menus === 1 ? r.fulfill({ status: 503, json: { error: 'Unavailable' } }) : r.fulfill({ json: menu });
+      if (path.endsWith('/items')) {
+        body = r.request().postDataJSON();
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        detail = {
+          ...detail,
+          items: [
+            {
+              id: 'i',
+              name: 'Lunch',
+              qty: 2,
+              unit_price: 100,
+              notes: 'Less salt',
+              kitchen_status: 'queued',
+              modifiers: [{ name: 'Soup', price_delta: 20 }],
+              lineTotal: 240,
+            },
+          ],
+          total: 240,
+          subtotal: 240,
+        };
+        return r.fulfill({ json: detail });
+      }
+      if (path.endsWith('/bill')) {
+        detail = {
+          ...detail,
+          order: { ...detail.order, status: 'billed' },
+          table: { ...detail.table, status: 'billing' },
+        };
+        return r.fulfill({ json: detail });
+      }
+      return r.fulfill({ json: { ok: true } });
+    });
+    await page.goto(fixture);
+    await page.getByRole('button', { name: /Garden 1.*4 seats/ }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Retry menu' }).click();
+    expect(opened).toBe(1);
+    await dialog.getByRole('button', { name: /Lunch.*100/ }).click();
+    await dialog.getByLabel(/Salad/).check();
+    await dialog.getByLabel(/Soup/).check();
+    await dialog.getByLabel(/Salad/).uncheck();
+    await expect(dialog.getByLabel(/Soup/)).toBeChecked();
+    await dialog.getByLabel('Qty', { exact: true }).fill('2');
+    await dialog.getByLabel('Special note').fill('Less salt');
+    await dialog.getByRole('button', { name: 'Send to kitchen' }).click();
+    await expect(dialog.getByRole('button', { name: 'Send to kitchen' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => body.modifierIds).toEqual(['b']);
+    expect(body.qty).toBe(2);
+    expect(body.notes).toBe('Less salt');
+    release!();
+    await dialog.getByRole('button', { name: 'Bill table', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Payment done' })).toBeVisible();
+    await expect(dialog.getByText('4 seats · billing')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /Lunch.*100/ })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('table-order-web.png'), fullPage: true });
+    await dialog.getByRole('button', { name: 'Payment done' }).click();
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test('waiter cannot manage tables or mark payment; failed bill remains visible', async ({ page }) => {
+    await page.route('**/api/**', r => {
+      const path = new URL(r.request().url()).pathname;
+      if (path.endsWith('/tables')) return r.fulfill({ json: { tables: [table] } });
+      if (path.endsWith('/open'))
+        return r.fulfill({
+          json: {
+            ...base,
+            items: [{ id: 'i', name: 'Lunch', qty: 1, modifiers: [], kitchen_status: 'cooking', lineTotal: 100 }],
+            total: 100,
+          },
+        });
+      if (path.endsWith('/menu')) return r.fulfill({ json: menu });
+      if (path.endsWith('/bill')) return r.fulfill({ status: 503, json: { error: 'Bill unavailable' } });
+      return r.fulfill({ json: {} });
+    });
+    await page.goto(`${fixture}?waiter&mobile`);
+    await expect(page.getByRole('button', { name: 'Add table', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: /Garden 1.*4 seats/ }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('button', { name: 'Cancel order', exact: true })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Payment done' })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Bill table' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('Bill unavailable');
+    await expect(dialog.getByText('1× Lunch')).toBeVisible();
+  });
+
+  test('table editor retains failed drafts and protects pending save from Escape', async ({ page }) => {
+    let writes = 0;
+    let release: (() => void) | undefined;
+    await page.route('**/api/**', async r => {
+      if (r.request().method() === 'POST') {
+        writes++;
+        if (writes === 1) return r.fulfill({ status: 503, json: { error: 'Save failed' } });
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        return r.fulfill({ json: { ok: true } });
+      }
+      return r.fulfill({ json: { tables: [table] } });
+    });
+    await page.goto(fixture);
+    await page.getByRole('button', { name: 'Add table', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Name / number').fill('Window');
+    await dialog.getByRole('button', { name: 'Save table' }).click();
+    await expect(page.getByLabel('Notice')).toContainText('Save failed');
+    await expect(dialog.getByLabel('Name / number')).toHaveValue('Window');
+    await dialog.getByRole('button', { name: 'Save table' }).click();
+    await expect(dialog.getByLabel('Name / number')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => writes).toBe(2);
+    release!();
+    await expect(dialog).toHaveCount(0);
+  });
+});
+
+test('hospitality floor order batch removes queued items and confirms cancellation', async ({ page }) => {
+  let removed = 0;
+  let cancelled = 0;
+  const table = { id: 't', name: 'T1', seats: 2, zone: 'Main', status: 'occupied', open_order_id: 'o', open_items: 1 };
+  let detail = {
+    order: { id: 'o', table_id: 't', status: 'open' },
+    table,
+    items: [{ id: 'i', name: 'Tea', qty: 1, unit_price: 20, kitchen_status: 'queued', modifiers: [], lineTotal: 20 }],
+    total: 20,
+  };
+  await page.route('**/api/**', r => {
+    const path = new URL(r.request().url()).pathname;
+    if (path.endsWith('/tables')) return r.fulfill({ json: { tables: [table] } });
+    if (path.endsWith('/open')) return r.fulfill({ json: detail });
+    if (path.endsWith('/menu')) return r.fulfill({ json: { categories: [], items: [] } });
+    if (r.request().method() === 'DELETE') {
+      removed++;
+      detail = { ...detail, items: [], total: 0 };
+      return r.fulfill({ json: detail });
+    }
+    if (path.endsWith('/cancel')) {
+      cancelled++;
+      return r.fulfill({ json: { ok: true } });
+    }
+    return r.fulfill({ json: {} });
+  });
+  await page.goto('/tests/e2e/fixtures/hospitality-floor.html');
+  await page.getByRole('button', { name: /T1.*2 seats/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove Tea' }).click();
+  await expect(page.getByText('No items yet')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel order', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Cancel order?' })
+    .getByRole('button', { name: 'Cancel order', exact: true })
+    .click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(removed).toBe(1);
+  expect(cancelled).toBe(1);
+});
