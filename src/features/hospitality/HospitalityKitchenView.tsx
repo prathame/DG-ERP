@@ -1,186 +1,137 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
 import { useToast } from '../../components/ui/Toast';
-import { cn, openPrintWindow, printBillInWindow, PRINT_POPUP_BLOCKED } from '../../lib/utils';
+import { openPrintWindow, printBillInWindow, PRINT_POPUP_BLOCKED } from '../../lib/utils';
+import { isMobileAppShell, isElectronAppShell } from '../../lib/mobileAppShell';
 import { hospApi } from './hospApi';
 import { generateKotHtml, sessionCompanyName, type KotTicket } from './hospThermalPrint';
-import {
-  hospCardClass,
-  hospEyebrowClass,
-  hospPageClass,
-  hospPrimaryBtn,
-  hospSecondaryBtn,
-  hospSubClass,
-  hospTitleClass,
-  useHospShell,
-} from './hospUi';
-
-type Ticket = KotTicket;
-
+import { useHospitalityFeed } from './useHospitalityFeed';
+import { WebTicketsLayout } from '../../../apps/web/features/hospitality/WebTicketsLayout';
+import { DesktopTicketsLayout } from '../../../apps/desktop/src/features/hospitality/DesktopTicketsLayout';
+import { MobileTicketsLayout } from '../../../apps/mobile/src/features/hospitality/MobileTicketsLayout';
+const readTickets = async () => (await hospApi.kitchen()).tickets as KotTicket[];
+const stages = [
+  { id: 'queued', label: 'Queued', next: 'preparing', action: 'Start preparing' },
+  { id: 'preparing', label: 'Preparing', next: 'ready', action: 'Mark ready' },
+  { id: 'ready', label: 'Ready', next: 'served', action: 'Mark served' },
+];
 export function HospitalityKitchenView() {
-  const shell = useHospShell();
   const { toast } = useToast();
-  const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-
-  function printKot(ticket: Ticket) {
+  const feed = useHospitalityFeed(readTickets, [], 3000);
+  const [query, setQuery] = useState('');
+  const Layout = isMobileAppShell()
+    ? MobileTicketsLayout
+    : isElectronAppShell()
+      ? DesktopTicketsLayout
+      : WebTicketsLayout;
+  function printKot(ticket: KotTicket) {
     const w = openPrintWindow('Preparing KOT…');
     if (!w) {
       toast(PRINT_POPUP_BLOCKED, 'error');
       return;
     }
-    const place = ticket.label || ticket.table_name || 'KOT';
-    printBillInWindow(w, generateKotHtml(ticket, sessionCompanyName()), `KOT-${place}`);
-  }
-
-  const load = useCallback(async () => {
-    try {
-      const data = await hospApi.kitchen();
-      setTickets(data.tickets as Ticket[]);
-      setError('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-    const t = window.setInterval(() => void load(), 3000);
-    return () => window.clearInterval(t);
-  }, [load]);
-
-  if (loading) {
-    return (
-      <div
-        className={cn(
-          'flex items-center justify-center py-20',
-          shell === 'desktopGlass' ? 'dg-muted' : shell === 'capGlass' ? 'dg-m-muted' : 'text-gray-400',
-        )}
-      >
-        <Loader2 className="w-6 h-6 animate-spin" />
-      </div>
+    printBillInWindow(
+      w,
+      generateKotHtml(ticket, sessionCompanyName()),
+      `KOT-${ticket.label || ticket.table_name || 'KOT'}`,
     );
   }
-
+  const tickets = feed.data.filter(t =>
+    [t.label, t.table_name, t.name, t.waiter_name].some(value =>
+      value?.toLowerCase().includes(query.trim().toLowerCase()),
+    ),
+  );
   return (
-    <div className={hospPageClass(shell)}>
-      <div className="flex justify-between items-end gap-3">
-        <div>
-          <p className={hospEyebrowClass(shell)}>Hospitality</p>
-          <h1 className={hospTitleClass(shell)}>Kitchen</h1>
-          <p className={hospSubClass(shell)}>Live KOT queue — oldest first</p>
+    <Layout
+      toolbar={
+        <div className="ticket-toolbar">
+          <label className="business-field">
+            Find a ticket
+            <input
+              type="search"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder="Table, item or waiter"
+            />
+          </label>
+          <button type="button" disabled={feed.busy || feed.refreshing} onClick={feed.refresh}>
+            Refresh tickets
+          </button>
+          <p role="status">
+            {feed.busy
+              ? 'Updating ticket…'
+              : feed.refreshing
+                ? 'Refreshing tickets…'
+                : feed.error
+                  ? 'Refresh needed'
+                  : 'Live · refreshes every 3 seconds'}
+          </p>
         </div>
-        <button type="button" className={hospSecondaryBtn(shell)} onClick={() => void load()} aria-label="Refresh">
-          <RefreshCw className="w-4 h-4" />
-        </button>
-      </div>
-
-      {error && <p className={cn('text-sm', shell === 'classic' ? 'text-rose-600' : 'text-rose-500')}>{error}</p>}
-
-      {tickets.length === 0 ? (
-        <div className={cn(hospCardClass(shell), 'p-8 text-center', hospSubClass(shell))}>No open kitchen tickets</div>
-      ) : (
-        <div
-          className={cn(
-            'grid gap-3',
-            shell === 'capGlass' ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
-          )}
-        >
-          {tickets.map(t => (
-            <article key={t.id} className={cn(hospCardClass(shell), 'p-4 space-y-2')}>
-              <div className="flex justify-between text-sm gap-2 items-start">
-                <div>
-                  <strong className={shell === 'desktopGlass' ? 'dg-ink' : shell === 'capGlass' ? 'dg-m-ink' : ''}>
-                    {t.label || t.table_name}
-                  </strong>
-                  {t.order_type === 'parcel' && (
-                    <span className="ml-2 text-[10px] font-bold uppercase tracking-wide rounded-md px-1.5 py-0.5 bg-amber-100 text-amber-800">
-                      Parcel
-                    </span>
-                  )}
-                </div>
-                <span
-                  className={cn(
-                    'uppercase text-[10px] font-bold shrink-0',
-                    shell === 'classic' ? 'text-brand' : 'text-[var(--dg-primary)]',
-                  )}
-                >
-                  {t.kitchen_status}
-                </span>
-              </div>
-              <h3
-                className={cn(
-                  'text-lg font-bold tracking-tight',
-                  shell === 'desktopGlass' && 'dg-ink',
-                  shell === 'capGlass' && 'dg-m-ink',
-                )}
+      }
+      notice={
+        <>
+          {feed.error && <p role="alert">Tickets could not be refreshed. {feed.error} Use Refresh tickets to retry.</p>}
+          {feed.notice && <p role="alert">{feed.notice}</p>}
+        </>
+      }
+      lanes={stages.map(stage => {
+        const items = tickets.filter(ticket => ticket.kitchen_status === stage.id);
+        return {
+          id: stage.id,
+          label: stage.label,
+          count: items.length,
+          content: !feed.loaded ? (
+            <p>Waiting for tickets…</p>
+          ) : items.length === 0 ? (
+            <p className="ticket-empty">{query ? 'No matching tickets' : 'No tickets in this stage'}</p>
+          ) : (
+            items.map(ticket => (
+              <article
+                className="ticket-card"
+                key={ticket.id}
+                aria-label={`${ticket.label || ticket.table_name} ${ticket.name}`}
               >
-                {t.qty}× {t.name}
-              </h3>
-              {t.modifiers?.length > 0 && (
-                <ul className={cn('text-sm list-disc pl-4', hospSubClass(shell))}>
-                  {t.modifiers.map((m, i) => (
-                    <li key={i}>{m.name}</li>
-                  ))}
-                </ul>
-              )}
-              {t.notes && <p className={cn('text-sm', hospSubClass(shell))}>Note: {t.notes}</p>}
-              <div className="flex gap-2 pt-1 flex-wrap">
-                <button type="button" className={hospSecondaryBtn(shell)} onClick={() => printKot(t)}>
-                  Print
-                </button>
-                {t.kitchen_status === 'queued' && (
-                  <button
-                    type="button"
-                    className={hospPrimaryBtn(shell)}
-                    onClick={async () => {
-                      await hospApi.setItemStatus(t.id, 'preparing');
-                      await load();
-                    }}
-                  >
-                    Start
-                  </button>
+                <header>
+                  <strong>{ticket.label || ticket.table_name || 'Order'}</strong>
+                  <span>{ticket.order_type === 'parcel' ? 'Parcel' : 'Dine in'}</span>
+                </header>
+                <h3>
+                  {ticket.qty} × {ticket.name}
+                </h3>
+                {ticket.modifiers?.length > 0 && (
+                  <ul>
+                    {ticket.modifiers.map((modifier, index) => (
+                      <li key={index}>{modifier.name}</li>
+                    ))}
+                  </ul>
                 )}
-                {t.kitchen_status === 'preparing' && (
-                  <button
-                    type="button"
-                    className={cn(
-                      hospPrimaryBtn(shell),
-                      shell === 'classic' && 'bg-orange-600 shadow-orange-600/20 hover:bg-orange-700',
-                    )}
-                    onClick={async () => {
-                      await hospApi.setItemStatus(t.id, 'ready');
-                      await load();
-                    }}
-                  >
-                    Mark ready
-                  </button>
+                {ticket.notes && <p className="ticket-note">Note: {ticket.notes}</p>}
+                {ticket.waiter_name && <p>Waiter: {ticket.waiter_name}</p>}
+                {ticket.fired_at && !Number.isNaN(Date.parse(ticket.fired_at)) && (
+                  <p>
+                    Ordered{' '}
+                    <time dateTime={ticket.fired_at}>
+                      {new Date(ticket.fired_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </time>
+                  </p>
                 )}
-                {t.kitchen_status === 'ready' && (
-                  <button
-                    type="button"
-                    className={cn(
-                      'inline-flex items-center justify-center min-h-[44px] px-4 py-2 text-sm font-bold text-white',
-                      shell === 'desktopGlass' && 'rounded-lg bg-emerald-600',
-                      shell === 'capGlass' && 'rounded-full h-9 px-3 text-[11px] bg-emerald-600',
-                      shell === 'classic' && 'rounded-xl bg-emerald-700',
-                    )}
-                    onClick={async () => {
-                      await hospApi.setItemStatus(t.id, 'served');
-                      await load();
-                    }}
-                  >
-                    {t.order_type === 'parcel' ? 'Handed over' : 'Served'}
+                <footer>
+                  <button type="button" onClick={() => printKot(ticket)}>
+                    Print ticket
                   </button>
-                )}
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-    </div>
+                  <button
+                    className="ticket-primary"
+                    type="button"
+                    disabled={feed.unavailable}
+                    onClick={() => void feed.act(() => hospApi.setItemStatus(ticket.id, stage.next))}
+                  >
+                    {stage.id === 'ready' && ticket.order_type === 'parcel' ? 'Handed over' : stage.action}
+                  </button>
+                </footer>
+              </article>
+            ))
+          ),
+        };
+      })}
+    />
   );
 }

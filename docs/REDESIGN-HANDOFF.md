@@ -2,13 +2,13 @@
 
 > Current plan: [REDESIGN-REMAINING.md](REDESIGN-REMAINING.md). This supersedes older “next” instructions below. Deliver complete workflow batches, not small styling PRs.
 
-Current checkpoint: `codex/hospitality-floor-orders`, based on merged #587. Floor/table-order workflow dialogs, recovery and modifier fixes are grouped in this batch. See REDESIGN-REMAINING.md for exact verification limits.
+Current checkpoint: codex/hospitality-tickets, based on merged #588. Kitchen and waiter ticket handling is grouped in this batch; see the checkpoint below.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue from main if the hospitality-floor-orders PR is merged; otherwise inspect that branch first. Read REDESIGN-REMAINING.md as the authoritative backlog. Preserve the original checkout, use the durable redesign worktree, and deliver larger coherent workflow batches with focused tests and explicit verification limits.
+> Continue from main if the hospitality-tickets PR is merged; otherwise inspect that branch first. Read REDESIGN-REMAINING.md as the authoritative backlog. Preserve the original checkout, use the durable redesign worktree, and deliver larger coherent workflow batches with focused tests and explicit verification limits.
 
 ## Implemented
 
@@ -560,3 +560,9 @@ Six focused mocked workflow checks pass; TypeScript, scoped lint, formatting and
 Table editing and order entry use AppModal with guarded close behavior. Wide dialogs use order/menu columns; mobile remains stacked. Failed menu reads retry independently from table opening; direct order mutations have pending guards and visible errors. Modifier deselection preserves other group choices; billed orders hide menu entry. Membership pending work locks parent controls/closing. Table-save drafts survive failure, fields disable while pending, and floor GETs avoid overlap.
 
 Four mocked workflow checks, TypeScript, scoped lint, format and whitespace checks pass. No real records/payments changed. Native printing, backend races, full membership, CSV and bulk-management verification remain pending; see the consolidated tracker. Next: kitchen/waiter workflow batch.
+
+## Kitchen / waiter ticket checkpoint
+
+The kitchen uses queued, preparing and ready lanes with parcel handover, search and platform-specific layouts. A shared feed serializes reads and mutations, stops polling on read failure, guards repeated actions and refreshes after writes. Waiter service adds search, status filters and guarded admin bulk cancellation with an exact-table confirmation. Existing API paths and role gates remain in place.
+
+Four focused mocked Chrome checks and TypeScript pass. The checks cover kitchen transitions and failed writes/refreshes, mobile parcel handover and layout, exact-table bulk cancellation, and waiter search/restrictions. Scoped lint was reported passing by the prior session. Full authenticated role/backend race, native printing and physical-device verification remain pending; no live hospitality records were changed.
