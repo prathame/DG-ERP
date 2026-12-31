@@ -1,14 +1,14 @@
 # Dhandho redesign checkpoint
 
-Latest: `codex/broadcast-settings`, based on merged #577 (`e993af27`). Resume broadcast delivery-history/polling recovery next; see latest checkpoint below.
+> Current plan: [REDESIGN-REMAINING.md](REDESIGN-REMAINING.md). This supersedes older “next” instructions below. Deliver complete workflow batches, not small styling PRs.
 
-Main includes settings user/access management through PR #576 (`d8f98a16`). The current branch is `codex/communications-settings`, based on that commit. This checkpoint redesigns email setup/history and WhatsApp connection/template/reminder presentation. Do not resume older merged branches.
+Current checkpoint: `codex/settings-reliability`, based on merged #585 (`a97958ef`). Billing load/save/image recovery and explicit backup preference saves are grouped in this batch. See the current plan for implementation and verification boundaries.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue the Dhandho redesign from `codex/communications-settings` (or main if merged). Read both handoff documents and inspect Git/PR state. Use `/Users/apple/personal/DG-ERP/.worktrees/redesign`; preserve the original checkout. User/access management merged through #576. Email setup/template/history and WhatsApp connection/template/reminders now use CustomerCareSurface with guarded requests and retry states. Next: WhatsAppBroadcastPanel campaign creation, recipient selection and delivery history, then remaining identity/bill/data settings, hospitality, service/admin screens and desktop/mobile analytics. Preserve API contracts, authorization, accounting and offline rules. Use mocked communications APIs; never send real test emails or campaigns during verification. Update notes and commit/push a reviewable checkpoint before stopping.
+> Continue from main if the settings-reliability PR is merged; otherwise inspect that branch first. Read REDESIGN-REMAINING.md as the authoritative backlog. Preserve the original checkout, use the durable redesign worktree, and deliver larger coherent workflow batches with focused tests and explicit verification limits.
 
 ## Implemented
 
@@ -535,3 +535,12 @@ TypeScript, formatting and whitespace checks pass; scoped lint has the same thre
 Latest branch `codex/data-management-settings`, based on merged #584 (`d9b86397`). Data-management actions have responsive grouping, workspace spacing, larger controls and labelled backup preference fields. Restore file selection is now visually hidden but keyboard-focusable, with a visible focus outline on its label. PercentProgressBar exposes its existing stage label as its accessible name. Existing Admin/platform gates, export/restore handlers, destructive confirmation and scheduling behavior are unchanged. Cloud automatic backup remains a preference only as already explained in the UI.
 
 TypeScript, formatting and whitespace checks pass; scoped lint has the same three SettingsView warnings. No actual backup/export/restore or browser/native check performed. Next: billing settings load/file-read reliability, backup preference save/error handling and authenticated keyboard/visual review. Durable campaign idempotency and broader platform verification remain unresolved.
+
+
+## Consolidated settings reliability checkpoint
+
+Billing loads now distinguish failure from defaults and provide retry. Bank lookup recovery is separate from the form draft. A synchronous save guard protects pending writes; image reads block editing/preview/save, expose errors, support same-file retry and are cancelled on cleanup. Failed saves retain drafts; optional local style caching cannot turn a successful server save into an apparent failure. Existing payload normalization and GST/HSN coupling remain.
+
+BackupPreferences replaces four overlapping auto-save handlers with one explicit validated save. Initial failures expose retry; write failures retain drafts and display errors; controls lock while pending. Empty email is explicitly cleared, offline frequencies normalize to supported choices, and parent last-backup timestamps survive preference updates. Parent Admin/platform gates and export/restore handlers remain.
+
+Focused mocked browser coverage verifies load/save failure recovery, GST coupling, pending controls, bank retry, image read failure/success, explicit backup saves, offline frequency normalization and custom interval validation. No real company settings, backups, restores or messages were changed. Full authenticated/native integration remains unverified.

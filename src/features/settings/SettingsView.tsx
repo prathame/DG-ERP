@@ -1,8 +1,9 @@
+import { BackupPreferences } from './BackupPreferences';
 import { BusinessTaxFields } from './BusinessTaxFields';
 import { UserAccessPanel } from './UserAccessPanel';
 import { WebSettingsNavigation } from '../../../apps/web/features/settings/WebSettingsNavigation';
 import type { SettingsTab, SettingsTabId } from '../../../packages/design/settings';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion } from 'motion/react';
 import {
   LogIn,
@@ -669,7 +670,7 @@ function AiSettingsSection() {
   );
 }
 
-function BillCustomizationSection() {
+export function BillCustomizationSection() {
   const { toast } = useToast();
   const { t: st } = useTranslation();
   const phoneBillUx = isServicePhoneBillUx();
@@ -677,15 +678,26 @@ function BillCustomizationSection() {
   const [form, setForm] = useState<BillSettings>(() => billDefaults());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const pendingSave = useRef(false);
+  const readers = useRef(new Map<string, FileReader>());
+  const [reading, setReading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [loadVersion, setLoadVersion] = useState(0);
+  const [bankError, setBankError] = useState(false);
+  const [bankVersion, setBankVersion] = useState(0);
   const [banks, setBanks] = useState<
     { id: string; name: string; accountNumber?: string; bankName?: string; branch?: string; ifscCode?: string }[]
   >([]);
   const [unitDraft, setUnitDraft] = useState('');
 
   useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError(false);
     api.settings
       .getBillSettings()
       .then(s => {
+        if (!active) return;
         // Migrate legacy Invoices toolbar localStorage key into bill settings.
         const legacy = localStorage.getItem('dg_inv_style');
         const style = normalizeInvoiceTemplateStyle(s?.invoiceTemplateStyle ?? legacy);
@@ -702,17 +714,50 @@ function BillCustomizationSection() {
           billUnits: normalizeBillUnits(s?.billUnits),
         });
       })
-      .catch(() => {})
-      .finally(() => setLoading(false));
+      .catch(() => {
+        if (active) setLoadError(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadVersion]);
+
+  useEffect(() => {
+    let active = true;
+    setBankError(false);
     api.banks
       .list()
-      .then(setBanks)
-      .catch(() => {});
+      .then(rows => {
+        if (active) setBanks(rows);
+      })
+      .catch(() => {
+        if (active) setBankError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [bankVersion]);
+
+  useEffect(() => {
+    const current = readers.current;
+    return () => {
+      current.forEach(reader => {
+        reader.onload = null;
+        reader.onerror = null;
+        reader.onabort = null;
+        reader.abort();
+      });
+      current.clear();
+    };
   }, []);
 
   const handleFile = (field: 'logoBase64' | 'signatureBase64') => (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.currentTarget.value = '';
     if (file.size > 500 * 1024) {
       toast('Image must be under 500KB', 'error');
       return;
@@ -721,17 +766,35 @@ function BillCustomizationSection() {
       toast('Please select an image file', 'error');
       return;
     }
+    if (pendingSave.current) return;
+    readers.current.get(field)?.abort();
     const reader = new FileReader();
-    reader.onload = () => setForm(p => ({ ...p, [field]: reader.result as string }));
+    readers.current.set(field, reader);
+    setReading(true);
+    const finish = () => {
+      if (readers.current.get(field) === reader) readers.current.delete(field);
+      setReading(readers.current.size > 0);
+    };
+    reader.onload = () => {
+      if (readers.current.get(field) === reader) setForm(p => ({ ...p, [field]: reader.result as string }));
+      finish();
+    };
+    reader.onerror = () => {
+      toast('Image could not be read. Please choose it again.', 'error');
+      finish();
+    };
+    reader.onabort = finish;
     reader.readAsDataURL(file);
   };
 
   const handleSave = async () => {
+    if (pendingSave.current || loading || loadError || readers.current.size) return;
     if (form.primaryColor && !/^#[0-9a-fA-F]{6}$/.test(form.primaryColor)) {
       reportActionBlocked('bill.save', 'Invalid color format');
       toast('Invalid color format', 'error');
       return;
     }
+    pendingSave.current = true;
     setSaving(true);
     try {
       const gstOn = !!form.showGst;
@@ -750,12 +813,17 @@ function BillCustomizationSection() {
         invoiceTemplateStyle: style,
         billUnits: normalizeBillUnits(saved?.billUnits ?? payload.billUnits),
       });
-      localStorage.setItem('dg_inv_style', style);
+      try {
+        localStorage.setItem('dg_inv_style', style);
+      } catch {
+        /* Saved on server; local cache is optional. */
+      }
       toast('Bill settings saved', 'success');
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Failed to save', 'error');
       void reportActionFailed('bill.save', err);
     } finally {
+      pendingSave.current = false;
       setSaving(false);
     }
   };
@@ -835,6 +903,16 @@ function BillCustomizationSection() {
       </div>
     );
 
+  if (loadError)
+    return (
+      <div className="communications-notice">
+        <p role="alert">Bill settings could not be loaded. Saving is unavailable until they load.</p>
+        <button type="button" onClick={() => setLoadVersion(v => v + 1)}>
+          Retry bill settings
+        </button>
+      </div>
+    );
+
   return (
     <div className={cn(settingsPanel(), 'billing-preferences')}>
       <div className={settingsPanelHead('flex items-center justify-between')}>
@@ -843,13 +921,15 @@ function BillCustomizationSection() {
         </h3>
         <button
           type="button"
+          disabled={saving || reading}
           onClick={handlePreview}
           className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-brand border border-brand rounded-lg hover:bg-brand/5"
         >
           <Eye size={14} /> {st('settings.preview')}
         </button>
       </div>
-      <fieldset disabled={saving} className="billing-preferences-body">
+      {reading && <p role="status">Reading image…</p>}
+      <fieldset disabled={saving || reading} className="billing-preferences-body">
         <legend className="sr-only">{st('settings.billCustomization')}</legend>
         {/* Branding */}
         <div>
@@ -986,6 +1066,14 @@ function BillCustomizationSection() {
         {/* Bank Details */}
         <div>
           <p className="text-xs font-bold text-gray-400 uppercase mb-3">{st('settings.bankDetails')}</p>
+          {bankError && (
+            <div role="alert">
+              Bank choices could not be loaded. Existing bill details are retained.{' '}
+              <button type="button" onClick={() => setBankVersion(v => v + 1)}>
+                Retry bank choices
+              </button>
+            </div>
+          )}
           {banks.length > 0 ? (
             <div className="space-y-3">
               <select
@@ -1470,6 +1558,9 @@ export function SettingsView({
     lastBackupAt: string | null;
     email: string | null;
   } | null>(null);
+  const handleBackupSettingsSaved = useCallback((value: import('./BackupPreferences').BackupSettings) => {
+    setBackupSettings(previous => ({ ...value, lastBackupAt: previous?.lastBackupAt ?? value.lastBackupAt }));
+  }, []);
   const [backupBusy, setBackupBusy] = useState(false);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restorePct, setRestorePct] = useState<RestoreProgress | null>(null);
@@ -1478,12 +1569,6 @@ export function SettingsView({
   const [reminderCadenceSelect, setReminderCadenceSelect] = useState('15');
   const [reminderCustomDays, setReminderCustomDays] = useState(15);
   const [reminderSaving, setReminderSaving] = useState(false);
-  useEffect(() => {
-    api.backup
-      .settings()
-      .then(setBackupSettings)
-      .catch(() => {});
-  }, []);
   useEffect(() => {
     if (!showVendorReminders) return;
     api.reminderSettings
@@ -2963,196 +3048,11 @@ export function SettingsView({
                         </div>
                       </div>
                     )}
-                    <div className="data-backup-preferences">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <span className="text-sm font-bold">Auto Backup</span>
-                          {serviceMobile ? (
-                            <p className="text-xs text-gray-400 mt-0.5 leading-relaxed">
-                              Saves a file on this phone (daily / weekly / monthly). Optional Gmail opens your mail app
-                              — we never upload your data.
-                            </p>
-                          ) : (
-                            <p className="text-xs text-gray-400 mt-0.5 leading-relaxed">
-                              Preference only for now — the cloud server does not run a scheduled backup job yet. Use{' '}
-                              <strong className="font-semibold text-gray-500">Export now</strong> for a tenant JSON
-                              copy; database backups come from your host (Render Postgres) when you upgrade off the free
-                              plan.
-                            </p>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={backupSettings?.enabled ?? false}
-                          aria-label="Auto Backup"
-                          onClick={async () => {
-                            const enabled = !(backupSettings?.enabled ?? false);
-                            const freq = backupSettings?.frequency || (serviceMobile ? 'daily' : 'weekly');
-                            try {
-                              const r = await api.backup.updateSettings({
-                                enabled,
-                                frequency: freq,
-                                intervalDays: backupSettings?.intervalDays,
-                                email: backupSettings?.email || undefined,
-                              });
-                              setBackupSettings(prev => ({
-                                enabled: r.enabled,
-                                frequency: r.frequency,
-                                intervalDays: r.intervalDays,
-                                email: r.email,
-                                lastBackupAt: prev?.lastBackupAt ?? null,
-                              }));
-                              toast(enabled ? 'Auto backup enabled' : 'Auto backup disabled', 'success');
-                            } catch (err) {
-                              toast((err as Error).message, 'error');
-                            }
-                          }}
-                          className={cn(
-                            'dg-compact relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors',
-                            backupSettings?.enabled ? 'bg-brand' : 'bg-gray-300',
-                          )}
-                        >
-                          <span
-                            aria-hidden
-                            className={cn(
-                              'pointer-events-none block h-6 w-6 rounded-full shadow-md transition-transform',
-                              backupSettings?.enabled ? 'translate-x-5' : 'translate-x-0',
-                            )}
-                            style={{ backgroundColor: '#FFFFFF' }}
-                          />
-                        </button>
-                      </div>
-                      {backupSettings?.enabled && (
-                        <div className="space-y-3 rounded-xl bg-gray-50 p-3 sm:p-4">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                              <label className="text-xs font-bold text-gray-400 uppercase tracking-wide block mb-1.5">
-                                Frequency
-                              </label>
-                              <select
-                                aria-label="Backup frequency"
-                                value={
-                                  serviceMobile && !['daily', 'weekly', 'monthly'].includes(backupSettings.frequency)
-                                    ? 'daily'
-                                    : backupSettings.frequency
-                                }
-                                onChange={async e => {
-                                  const freq = e.target.value;
-                                  const days =
-                                    freq === 'daily'
-                                      ? 1
-                                      : freq === 'weekly'
-                                        ? 7
-                                        : freq === 'monthly'
-                                          ? 30
-                                          : backupSettings.intervalDays;
-                                  try {
-                                    const r = await api.backup.updateSettings({
-                                      enabled: true,
-                                      frequency: freq,
-                                      intervalDays: days,
-                                      email: backupSettings.email || undefined,
-                                    });
-                                    setBackupSettings(prev => ({
-                                      enabled: r.enabled,
-                                      frequency: r.frequency,
-                                      intervalDays: r.intervalDays,
-                                      email: r.email,
-                                      lastBackupAt: prev?.lastBackupAt ?? null,
-                                    }));
-                                    toast('Backup frequency updated', 'success');
-                                  } catch (err) {
-                                    toast((err as Error).message, 'error');
-                                  }
-                                }}
-                                className="w-full h-10 px-3 border border-gray-200 rounded-xl text-sm font-medium bg-white"
-                              >
-                                <option value="daily">Daily</option>
-                                <option value="weekly">Weekly</option>
-                                <option value="monthly">Monthly</option>
-                                {!serviceMobile && <option value="custom">Custom</option>}
-                              </select>
-                            </div>
-                            {!serviceMobile && backupSettings.frequency === 'custom' && (
-                              <div>
-                                <label className="text-xs font-bold text-gray-400 uppercase tracking-wide block mb-1.5">
-                                  Every N days
-                                </label>
-                                <input
-                                  type="number"
-                                  aria-label="Backup interval in days"
-                                  min={1}
-                                  max={365}
-                                  value={backupSettings.intervalDays}
-                                  onBlur={async e => {
-                                    const days = Math.max(1, parseInt(e.target.value) || 7);
-                                    try {
-                                      const r = await api.backup.updateSettings({
-                                        enabled: true,
-                                        frequency: 'custom',
-                                        intervalDays: days,
-                                        email: backupSettings.email || undefined,
-                                      });
-                                      setBackupSettings(prev => ({
-                                        enabled: r.enabled,
-                                        frequency: r.frequency,
-                                        intervalDays: r.intervalDays,
-                                        email: r.email,
-                                        lastBackupAt: prev?.lastBackupAt ?? null,
-                                      }));
-                                    } catch {}
-                                  }}
-                                  onChange={e =>
-                                    setBackupSettings(prev =>
-                                      prev ? { ...prev, intervalDays: parseInt(e.target.value) || 7 } : prev,
-                                    )
-                                  }
-                                  className="w-full h-10 px-3 border border-gray-200 rounded-xl text-sm font-medium bg-white"
-                                />
-                              </div>
-                            )}
-                          </div>
-                          <div>
-                            <label className="text-xs font-bold text-gray-400 uppercase tracking-wide block mb-1.5">
-                              {serviceMobile ? 'Gmail (optional)' : 'Email backup to (optional)'}
-                            </label>
-                            <input
-                              type="email"
-                              aria-label={serviceMobile ? 'Gmail (optional)' : 'Email backup to (optional)'}
-                              value={backupSettings.email || ''}
-                              placeholder="you@gmail.com"
-                              onBlur={async e => {
-                                try {
-                                  const r = await api.backup.updateSettings({
-                                    enabled: true,
-                                    frequency: backupSettings.frequency,
-                                    intervalDays: backupSettings.intervalDays,
-                                    email: e.target.value || undefined,
-                                  });
-                                  setBackupSettings(prev => ({
-                                    enabled: r.enabled,
-                                    frequency: r.frequency,
-                                    intervalDays: r.intervalDays,
-                                    email: r.email,
-                                    lastBackupAt: prev?.lastBackupAt ?? null,
-                                  }));
-                                } catch {}
-                              }}
-                              onChange={e =>
-                                setBackupSettings(prev => (prev ? { ...prev, email: e.target.value } : prev))
-                              }
-                              className="w-full h-10 px-3 border border-gray-200 rounded-xl text-sm font-medium bg-white"
-                            />
-                            {serviceMobile && (
-                              <p className="text-[11px] text-gray-400 mt-1">
-                                Opens your mail app — we never upload data.
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
+                    <BackupPreferences
+                      offline={serviceMobile}
+                      disabled={backupBusy || restoreBusy}
+                      onSaved={handleBackupSettingsSaved}
+                    />
                   </div>
                 </div>
               )}

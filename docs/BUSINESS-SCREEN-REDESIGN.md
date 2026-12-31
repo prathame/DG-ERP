@@ -1,5 +1,9 @@
 # Business-screen redesign progress
 
+> Current plan: [REDESIGN-REMAINING.md](REDESIGN-REMAINING.md). This supersedes older “next” instructions below. Deliver complete workflow batches, not small styling PRs.
+
+Current checkpoint: `codex/settings-reliability`, based on merged #585 (`a97958ef`). Billing load/save/image recovery and explicit backup preference saves are grouped in this batch. See the current plan for implementation and verification boundaries.
+
 This is an incremental redesign, not a claim that every business screen is finished. The approved landing page, login film and warm-paper/charcoal brand remain the reference.
 
 ## Ownership and shared code
@@ -20,7 +24,7 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 | --- | --- | --- |
 | Inventory | Independent web ledger, existing desktop panel and native mobile cards; controller preserved | Real-company web/desktop review, metal/pack edge cases and device interaction |
 | Master directory | Independent web hub; customer/vendor, bank, staff/payment history and price lists use web tables, desktop inspectors and mobile cards; platform editor frames | Interactive/native review; vendor invoice/payment hub and remaining pricing/credential dialogs now adapted in the latest checkpoint |
-| Settings | Independent web topic strip, desktop sidebar and mobile sheets | Reward rules, user/access management, email setup/history and WhatsApp connection/template/reminders adapted; broadcast campaigns and remaining identity/bill/data sections plus permission review remain |
+| Settings | Independent web topic strip, desktop sidebar and mobile sheets | Presentation adapted through identity, appearance, billing and data management; consolidated billing/backup reliability batch implemented. Authenticated/native, permissions and end-to-end backup/restore review remain; see REDESIGN-REMAINING.md |
 | Accounts | Independent browser report directory and parameters; separate desktop/mobile panels; P&L, Balance Sheet, Cash Flow, Ledger, Day Book and Fine Metal use the themed report kit (tables on web/desktop, cards on mobile) | Registers, Notes and GSTR-2B/3B/ITC adapted through #563; remaining Books panels and real report/export/printing/device review |
 | Vendor finance | Browser ledger and full-page statement; existing desktop inspector/mobile cards; stale selection/allocation protection | Payment/reminder/bank-preview dialogs extracted in #536; real payment, print and device review |
 | Distribution | Browser ledgers/details, desktop panels and native goods-distribution cards; platform creation/edit/payment/split/export dialogs | Service-business-specific presentation; interactive delivery, vendor-role, returns, document halves and compliance review |
@@ -531,3 +535,12 @@ TypeScript, formatting and whitespace checks pass; scoped lint has the same thre
 Latest branch `codex/data-management-settings`, based on merged #584 (`d9b86397`). Data-management actions have responsive grouping, workspace spacing, larger controls and labelled backup preference fields. Restore file selection is now visually hidden but keyboard-focusable, with a visible focus outline on its label. PercentProgressBar exposes its existing stage label as its accessible name. Existing Admin/platform gates, export/restore handlers, destructive confirmation and scheduling behavior are unchanged. Cloud automatic backup remains a preference only as already explained in the UI.
 
 TypeScript, formatting and whitespace checks pass; scoped lint has the same three SettingsView warnings. No actual backup/export/restore or browser/native check performed. Next: billing settings load/file-read reliability, backup preference save/error handling and authenticated keyboard/visual review. Durable campaign idempotency and broader platform verification remain unresolved.
+
+
+## Consolidated settings reliability checkpoint
+
+Billing loads now distinguish failure from defaults and provide retry. Bank lookup recovery is separate from the form draft. A synchronous save guard protects pending writes; image reads block editing/preview/save, expose errors, support same-file retry and are cancelled on cleanup. Failed saves retain drafts; optional local style caching cannot turn a successful server save into an apparent failure. Existing payload normalization and GST/HSN coupling remain.
+
+BackupPreferences replaces four overlapping auto-save handlers with one explicit validated save. Initial failures expose retry; write failures retain drafts and display errors; controls lock while pending. Empty email is explicitly cleared, offline frequencies normalize to supported choices, and parent last-backup timestamps survive preference updates. Parent Admin/platform gates and export/restore handlers remain.
+
+Focused mocked browser coverage verifies load/save failure recovery, GST coupling, pending controls, bank retry, image read failure/success, explicit backup saves, offline frequency normalization and custom interval validation. No real company settings, backups, restores or messages were changed. Full authenticated/native integration remains unverified.
