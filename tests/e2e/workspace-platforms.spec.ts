@@ -3215,3 +3215,158 @@ test('hospitality floor order batch removes queued items and confirms cancellati
   expect(removed).toBe(1);
   expect(cancelled).toBe(1);
 });
+
+test.describe('hospitality ticket service batch', () => {
+  const fixture = '/tests/e2e/fixtures/hospitality-tickets.html';
+  const ticket = {
+    id: 'i1',
+    table_name: 'Garden 2',
+    name: 'Lunch plate',
+    qty: 2,
+    kitchen_status: 'queued',
+    notes: 'No chilli',
+    modifiers: [{ name: 'Salad' }],
+    waiter_name: 'Sam',
+    fired_at: '2026-12-18T12:00:00Z',
+  };
+  test('kitchen transitions once per action and recovers from write and refresh errors', async ({ page }, testInfo) => {
+    let status = 'queued';
+    let writes = 0;
+    let failWrite = true;
+    let failRead = true;
+    let release: (() => void) | undefined;
+    await page.route('**/api/**', async r => {
+      if (r.request().method() === 'PATCH') {
+        writes++;
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        if (failWrite) return r.fulfill({ status: 500, json: { error: 'Kitchen unavailable' } });
+        status = r.request().postDataJSON().status;
+        return r.fulfill({ json: { ok: true } });
+      }
+      if (failRead) return r.fulfill({ status: 500, json: { error: 'Connection interrupted' } });
+      return r.fulfill({ json: { tickets: status === 'served' ? [] : [{ ...ticket, kitchen_status: status }] } });
+    });
+    await page.goto(fixture);
+    await expect(page.getByRole('alert')).toContainText('could not be refreshed');
+    failRead = false;
+    await page.getByRole('button', { name: 'Refresh tickets' }).click();
+    await expect(page.getByText('Note: No chilli')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('kitchen-web.png'), fullPage: true });
+    const start = page.getByRole('button', { name: 'Start preparing' });
+    await start.click();
+    await expect(start).toBeDisabled();
+    await expect.poll(() => writes).toBe(1);
+    release!();
+    await expect(page.getByRole('alert')).toContainText('Check the refreshed state');
+    await expect(start).toBeEnabled();
+    failWrite = false;
+    await start.click();
+    await expect.poll(() => writes).toBe(2);
+    release!();
+    const ready = page.getByRole('button', { name: 'Mark ready' });
+    await expect(ready).toBeEnabled();
+    await ready.click();
+    await expect.poll(() => writes).toBe(3);
+    failRead = true;
+    release!();
+    await expect(page.getByRole('alert')).toContainText('could not be refreshed');
+    await expect(ready).toBeDisabled();
+    failRead = false;
+    await page.getByRole('button', { name: 'Refresh tickets' }).click();
+    await page.getByRole('button', { name: 'Mark served' }).click();
+    await expect.poll(() => writes).toBe(4);
+    release!();
+    await expect(page.getByRole('article')).toHaveCount(0);
+  });
+
+  test('mobile stage navigation preserves parcel handover, search and narrow layout', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let handed = false;
+    await page.route('**/api/**', r => {
+      if (r.request().method() === 'PATCH') {
+        expect(r.request().postDataJSON()).toEqual({ status: 'served' });
+        handed = true;
+        return r.fulfill({ json: { ok: true } });
+      }
+      return r.fulfill({
+        json: {
+          tickets: handed ? [] : [{ ...ticket, label: 'Pickup 12', order_type: 'parcel', kitchen_status: 'ready' }],
+        },
+      });
+    });
+    await page.goto(`${fixture}?mobile&dark`);
+    await page.getByRole('button', { name: 'Ready (1)', exact: true }).click();
+    await expect(page.getByRole('article')).toContainText('Pickup 12');
+    await page.getByRole('searchbox').fill('missing');
+    await expect(page.getByText('No matching tickets')).toBeVisible();
+    await page.getByRole('searchbox').fill('Lunch');
+    await page.screenshot({ path: testInfo.outputPath('kitchen-mobile.png'), fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByRole('button', { name: 'Handed over' }).click();
+    await expect(page.getByRole('article')).toHaveCount(0);
+  });
+
+  const tables = [
+    { id: 't1', name: 'Garden 2', zone: 'Garden', seats: 4, status: 'occupied', open_items: 2 },
+    { id: 't2', name: 'Garden 10', zone: 'Garden', seats: 2, status: 'billing', open_items: 1 },
+    { id: 't3', name: 'Hall 1', zone: 'Hall', seats: 2, status: 'cleaning', open_items: 0 },
+  ];
+  test('desktop service confirms exact tables and guards pending bulk cancellation', async ({ page }, testInfo) => {
+    let writes = 0;
+    let release: (() => void) | undefined;
+    let failed = true;
+    await page.route('**/api/**', async r => {
+      if (r.request().method() === 'POST') {
+        writes++;
+        expect(r.request().postDataJSON()).toEqual({ tableIds: ['t1'] });
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        return failed
+          ? r.fulfill({ status: 500, json: { error: 'Cancellation unavailable' } })
+          : r.fulfill({ json: { cancelled: 1, errors: [] } });
+      }
+      return r.fulfill({ json: { tables } });
+    });
+    await page.goto(`${fixture}?service&desktop`);
+    await page.getByRole('button', { name: 'Select to cancel' }).click();
+    await page.getByRole('checkbox', { name: 'Select Garden 2', exact: true }).check();
+    await expect(page.getByRole('checkbox', { name: 'Select Hall 1' })).toBeDisabled();
+    await page.screenshot({ path: testInfo.outputPath('service-desktop.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Cancel selected (1)' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Garden 2');
+    await expect(dialog).not.toContainText('Garden 10');
+    await dialog.getByRole('button', { name: 'Cancel orders' }).click();
+    await expect(dialog.getByRole('button', { name: 'Cancelling…' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => writes).toBe(1);
+    release!();
+    await expect(dialog.getByRole('alert')).toContainText('Check the refreshed state');
+    failed = false;
+    await dialog.getByRole('button', { name: 'Cancel orders' }).click();
+    await expect.poll(() => writes).toBe(2);
+    release!();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByLabel('Notice')).toContainText('Cancelled 1');
+  });
+
+  test('waiter has search and cleaning filters without admin cancellation', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route('**/api/**', r => r.fulfill({ json: { tables } }));
+    await page.goto(`${fixture}?service&mobile&waiter`);
+    await expect(page.getByRole('heading', { name: 'Table service' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Select to cancel' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Cleaning', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Hall 1 cleaning/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Garden 2 occupied/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'All', exact: true }).click();
+    await page.getByRole('searchbox').fill('Garden');
+    await expect(page.getByRole('button', { name: /Hall 1 cleaning/ })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('service-mobile.png'), fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+});

@@ -1,6 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Loader2, RefreshCw, Search } from 'lucide-react';
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { isMobileAppShell, isElectronAppShell } from '../../lib/mobileAppShell';
+import { WebServiceLayout } from '../../../apps/web/features/hospitality/WebServiceLayout';
+import { DesktopServiceLayout } from '../../../apps/desktop/src/features/hospitality/DesktopServiceLayout';
+import { MobileServiceLayout } from '../../../apps/mobile/src/features/hospitality/MobileServiceLayout';
+import { AppModal } from '../../components/ui';
+import { useHospitalityFeed } from './useHospitalityFeed';
 import { useToast } from '../../components/ui/Toast';
 import { session } from '../../lib/session';
 import { cn } from '../../lib/utils';
@@ -22,12 +27,14 @@ import {
   type HospShell,
 } from './hospUi';
 
-type FilterId = 'all' | 'occupied' | 'available';
+type FilterId = 'all' | 'occupied' | 'available' | 'cleaning';
+const readTables = async () => (await hospApi.tables()).tables;
 
 const FILTERS: Array<{ id: FilterId; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'occupied', label: 'Occupied' },
   { id: 'available', label: 'Available' },
+  { id: 'cleaning', label: 'Cleaning' },
 ];
 
 const STATUS_PRIORITY: Record<HospTable['status'], number> = {
@@ -60,7 +67,7 @@ const STATUS_CHIP: Record<HospShell, Record<HospTable['status'], string>> = {
 
 function matchesFilter(table: HospTable, filter: FilterId) {
   if (filter === 'all') return true;
-  if (filter === 'available') return table.status === 'available';
+  if (filter === 'available' || filter === 'cleaning') return table.status === filter;
   // Occupied = tables that need waiter attention (occupied + billing)
   return table.status === 'occupied' || table.status === 'billing';
 }
@@ -72,38 +79,28 @@ function isHotelAdminRole(): boolean {
 
 export function HospitalityWaiterView() {
   const shell = useHospShell();
+  const Layout = isMobileAppShell()
+    ? MobileServiceLayout
+    : isElectronAppShell()
+      ? DesktopServiceLayout
+      : WebServiceLayout;
   const { toast } = useToast();
   const isAdmin = isHotelAdminRole();
-  const [tables, setTables] = useState<HospTable[]>([]);
+  const feed = useHospitalityFeed(readTables, [], 4000);
+  const tables = feed.data;
+  const load = feed.refresh;
   const [selected, setSelected] = useState<HospTable | null>(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [empty, setEmpty] = useState(false);
+  const error = feed.error;
+  const loading = !feed.loaded && feed.refreshing;
+  const empty = feed.loaded && tables.length === 0;
   const [filter, setFilter] = useState<FilterId>('all');
   const [query, setQuery] = useState('');
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [confirmBulk, setConfirmBulk] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      const data = await hospApi.tables();
-      setTables(data.tables);
-      setSelected(prev => (prev ? data.tables.find(t => t.id === prev.id) || null : null));
-      setEmpty(data.tables.length === 0);
-      setError('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load tables');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+  const [confirmBulk, setConfirmBulk] = useState<HospTable[] | null>(null);
   useEffect(() => {
-    void load();
-    const t = window.setInterval(() => void load(), 4000);
-    return () => window.clearInterval(t);
-  }, [load]);
+    setSelected(prev => (prev ? tables.find(table => table.id === prev.id) || null : null));
+  }, [tables]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -141,21 +138,29 @@ export function HospitalityWaiterView() {
   }
 
   async function runBulkCancel() {
-    try {
-      const r = await hospApi.bulkCancelOrders({ tableIds: selectedBusy.map(t => t.id) });
-      const msg =
-        r.errors.length > 0
-          ? `Cancelled ${r.cancelled}; ${r.errors.length} failed`
-          : `Cancelled ${r.cancelled} order(s)`;
-      toast(msg, r.errors.length ? 'error' : 'success');
+    if (!isAdmin || !confirmBulk?.length || feed.unavailable) return;
+    const ids = confirmBulk.map(table => table.id);
+    if (
+      ids.some(
+        id => !tables.some(table => table.id === id && (table.status === 'occupied' || table.status === 'billing')),
+      )
+    ) {
+      toast('Table availability changed. Review your selection before cancelling.', 'error');
+      setConfirmBulk(null);
+      return;
+    }
+    const success = await feed.act(async () => {
+      const r = await hospApi.bulkCancelOrders({ tableIds: ids });
+      toast(
+        r.errors.length
+          ? `Cancelled ${r.cancelled}; ${r.errors.length} failed. Review the refreshed tables.`
+          : `Cancelled ${r.cancelled} order(s)`,
+        r.errors.length ? 'error' : 'success',
+      );
       setSelectedIds(new Set());
       setSelecting(false);
-      await load();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Bulk cancel failed', 'error');
-    } finally {
-      setConfirmBulk(false);
-    }
+    });
+    if (success) setConfirmBulk(null);
   }
 
   if (loading) {
@@ -172,175 +177,230 @@ export function HospitalityWaiterView() {
   }
 
   return (
-    <div className={hospPageClass(shell)}>
-      <div
-        className={cn(
-          'sticky top-0 z-10 -mx-3 px-3 pb-3 pt-1 space-y-3',
-          shell === 'capGlass' && 'bg-[var(--dg-bg)]/95 backdrop-blur-md',
-          shell === 'desktopGlass' && 'bg-[var(--dg-bg)]/90 backdrop-blur-md',
-          shell === 'classic' && 'bg-[#F8F9FA]/95 backdrop-blur-md',
-        )}
-      >
-        <div className="flex justify-between items-end gap-3 flex-wrap">
-          <div>
-            <p className={hospEyebrowClass(shell)}>Hospitality</p>
-            <h1 className={hospTitleClass(shell)}>Waiter Orders</h1>
-            <p className={hospSubClass(shell)}>
-              {availableCount} free · {occupiedCount} busy
-            </p>
-          </div>
-          <div className="flex gap-2 shrink-0 flex-wrap">
-            {isAdmin && occupiedCount > 0 && (
-              <button
-                type="button"
-                className={selecting ? hospPrimaryBtn(shell) : hospSecondaryBtn(shell)}
-                onClick={() => setSelectingMode(!selecting)}
-              >
-                {selecting ? 'Done selecting' : 'Select to cancel'}
-              </button>
-            )}
-            {selecting && selectedBusy.length > 0 && (
-              <button type="button" className={hospDangerBtn(shell)} onClick={() => setConfirmBulk(true)}>
-                Cancel selected ({selectedBusy.length})
-              </button>
-            )}
-            <button type="button" className={hospSecondaryBtn(shell)} onClick={() => void load()} aria-label="Refresh">
-              <RefreshCw className="w-4 h-4" />
-              <span className="ml-1.5 hidden sm:inline">Refresh</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="relative">
-          <Search
+    <div className={cn(hospPageClass(shell), 'waiter-workspace', `waiter-${shell}`)}>
+      <Layout
+        controls={
+          <div
             className={cn(
-              'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none',
-              shell === 'desktopGlass' ? 'dg-faint' : shell === 'capGlass' ? 'dg-m-faint' : 'text-gray-400',
+              'sticky top-0 z-10 -mx-3 px-3 pb-3 pt-1 space-y-3',
+              shell === 'capGlass' && 'bg-[var(--dg-bg)]/95 backdrop-blur-md',
+              shell === 'desktopGlass' && 'bg-[var(--dg-bg)]/90 backdrop-blur-md',
+              shell === 'classic' && 'bg-[#F8F9FA]/95 backdrop-blur-md',
             )}
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            placeholder="Search tables or zone…"
-            className={cn(hospInputClass(shell), 'pl-9 min-h-[44px]')}
-            aria-label="Search tables"
-          />
-        </div>
-
-        <div className="flex gap-2 overflow-x-auto pb-0.5 -mx-0.5 px-0.5">
-          {FILTERS.map(f => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setFilter(f.id)}
-              className={filter === f.id ? hospChipActive(shell) : hospChipIdle(shell)}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-
-        {selecting && (
-          <p className={cn('text-xs', hospSubClass(shell))}>
-            Select busy tables, then Cancel selected to void their orders (Admin).
-          </p>
-        )}
-      </div>
-
-      {error && <p className={cn('text-sm', shell === 'classic' ? 'text-rose-600' : 'text-rose-500')}>{error}</p>}
-
-      {filtered.length === 0 ? (
-        <div className={cn(hospCardClass(shell), 'p-8 text-center', hospSubClass(shell))}>
-          {empty ? 'No tables yet — hotel owner adds them on Floor.' : 'No tables match'}
-        </div>
-      ) : (
-        <ul className="space-y-2">
-          {filtered.map(t => {
-            const busy = t.status === 'occupied' || t.status === 'billing';
-            return (
-              <li key={t.id}>
-                <div
-                  className={cn(
-                    hospCardClass(shell),
-                    'w-full min-h-[64px] px-4 py-3 flex items-center gap-3 text-left',
-                    selecting && selectedIds.has(t.id) && 'ring-2 ring-[var(--dg-primary)]',
-                  )}
-                >
-                  {selecting && (
-                    <input
-                      type="checkbox"
-                      className="shrink-0"
-                      disabled={!busy}
-                      checked={selectedIds.has(t.id)}
-                      onChange={() => toggleSelected(t.id)}
-                      aria-label={`Select ${t.name}`}
-                    />
-                  )}
+          >
+            <div className="flex justify-between items-end gap-3 flex-wrap">
+              <div>
+                <p className={hospEyebrowClass(shell)}>Hospitality</p>
+                <h1 className={hospTitleClass(shell)}>Table service</h1>
+                <p className={hospSubClass(shell)}>
+                  {availableCount} free · {occupiedCount} busy
+                </p>
+              </div>
+              <div className="flex gap-2 shrink-0 flex-wrap">
+                {isAdmin && occupiedCount > 0 && (
                   <button
                     type="button"
-                    disabled={selecting}
-                    onClick={() => setSelected(t)}
+                    className={selecting ? hospPrimaryBtn(shell) : hospSecondaryBtn(shell)}
+                    disabled={feed.unavailable}
+                    onClick={() => setSelectingMode(!selecting)}
+                  >
+                    {selecting ? 'Done selecting' : 'Select to cancel'}
+                  </button>
+                )}
+                {selecting && selectedBusy.length > 0 && (
+                  <button
+                    type="button"
+                    className={hospDangerBtn(shell)}
+                    disabled={feed.unavailable}
+                    onClick={() => setConfirmBulk(selectedBusy)}
+                  >
+                    Cancel selected ({selectedBusy.length})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={hospSecondaryBtn(shell)}
+                  disabled={feed.busy || feed.refreshing}
+                  onClick={load}
+                  aria-label="Refresh"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span className="ml-1.5 hidden sm:inline">Refresh</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="relative">
+              <Search
+                className={cn(
+                  'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none',
+                  shell === 'desktopGlass' ? 'dg-faint' : shell === 'capGlass' ? 'dg-m-faint' : 'text-gray-400',
+                )}
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder="Search tables or zone…"
+                className={cn(hospInputClass(shell), 'pl-9 min-h-[44px]')}
+                aria-label="Search tables"
+              />
+            </div>
+
+            <div className="flex gap-2 overflow-x-auto pb-0.5 -mx-0.5 px-0.5">
+              {FILTERS.map(f => (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={filter === f.id}
+                  onClick={() => setFilter(f.id)}
+                  className={filter === f.id ? hospChipActive(shell) : hospChipIdle(shell)}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {selecting && (
+              <p className={cn('text-xs', hospSubClass(shell))}>
+                Select busy tables, then Cancel selected to void their orders (Admin).
+              </p>
+            )}
+          </div>
+        }
+      >
+        {error && <p role="alert">Tables could not be refreshed. {error} Use Refresh to retry.</p>}
+        {feed.notice && <p role="alert">{feed.notice}</p>}
+        <p role="status" className="waiter-refresh-status">
+          {feed.busy
+            ? 'Cancelling orders…'
+            : feed.refreshing
+              ? 'Refreshing tables…'
+              : 'Tables sorted by service priority'}
+        </p>
+
+        {filtered.length === 0 ? (
+          <div className={cn(hospCardClass(shell), 'p-8 text-center', hospSubClass(shell))}>
+            {empty ? 'No tables yet — hotel owner adds them on Floor.' : 'No tables match'}
+          </div>
+        ) : (
+          <ul className="waiter-tables">
+            {filtered.map(t => {
+              const busy = t.status === 'occupied' || t.status === 'billing';
+              return (
+                <li key={t.id}>
+                  <div
                     className={cn(
-                      'flex-1 min-w-0 flex items-center gap-3 text-left transition',
-                      !selecting && 'active:scale-[0.99]',
-                      selecting && 'opacity-90 cursor-default',
+                      hospCardClass(shell),
+                      'w-full min-h-[64px] px-4 py-3 flex items-center gap-3 text-left',
+                      selecting && selectedIds.has(t.id) && 'ring-2 ring-[var(--dg-primary)]',
                     )}
                   >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span
-                          className={cn(
-                            'text-lg font-bold tracking-tight',
-                            shell === 'desktopGlass' && 'dg-ink',
-                            shell === 'capGlass' && 'dg-m-ink',
-                          )}
-                        >
-                          {t.name}
-                        </span>
-                        <span
-                          className={cn(
-                            'text-[10px] font-bold uppercase tracking-wide rounded-md px-1.5 py-0.5',
-                            STATUS_CHIP[shell][t.status],
-                          )}
-                        >
-                          {t.status}
-                        </span>
-                      </div>
-                      <p className={cn('text-xs mt-0.5', hospSubClass(shell))}>
-                        {t.zone} · {t.seats} seats
-                        {t.open_items > 0 ? ` · ${t.open_items} open item${t.open_items === 1 ? '' : 's'}` : ''}
-                      </p>
-                    </div>
-                    {!selecting && (
-                      <ChevronRight
-                        className={cn(
-                          'w-5 h-5 shrink-0',
-                          shell === 'desktopGlass' ? 'dg-faint' : shell === 'capGlass' ? 'dg-m-faint' : 'text-gray-300',
-                        )}
+                    {selecting && (
+                      <input
+                        type="checkbox"
+                        className="shrink-0"
+                        disabled={!busy || feed.unavailable}
+                        checked={selectedIds.has(t.id)}
+                        onChange={() => toggleSelected(t.id)}
+                        aria-label={`Select ${t.name}`}
                       />
                     )}
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
+                    <button
+                      type="button"
+                      disabled={selecting || feed.unavailable}
+                      onClick={() => setSelected(t)}
+                      className={cn(
+                        'flex-1 min-w-0 flex items-center gap-3 text-left transition',
+                        !selecting && 'active:scale-[0.99]',
+                        selecting && 'opacity-90 cursor-default',
+                      )}
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={cn(
+                              'text-lg font-bold tracking-tight',
+                              shell === 'desktopGlass' && 'dg-ink',
+                              shell === 'capGlass' && 'dg-m-ink',
+                            )}
+                          >
+                            {t.name}
+                          </span>
+                          <span
+                            className={cn(
+                              'text-[10px] font-bold uppercase tracking-wide rounded-md px-1.5 py-0.5',
+                              STATUS_CHIP[shell][t.status],
+                            )}
+                          >
+                            {t.status}
+                          </span>
+                        </div>
+                        <p className={cn('text-xs mt-0.5', hospSubClass(shell))}>
+                          {t.zone} · {t.seats} seats
+                          {t.open_items > 0 ? ` · ${t.open_items} open item${t.open_items === 1 ? '' : 's'}` : ''}
+                        </p>
+                      </div>
+                      {!selecting && (
+                        <ChevronRight
+                          className={cn(
+                            'w-5 h-5 shrink-0',
+                            shell === 'desktopGlass'
+                              ? 'dg-faint'
+                              : shell === 'capGlass'
+                                ? 'dg-m-faint'
+                                : 'text-gray-300',
+                          )}
+                        />
+                      )}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Layout>
       {selected && !selecting && (
         <TableOrderDrawer table={selected} onClose={() => setSelected(null)} onChanged={() => void load()} />
       )}
 
       {confirmBulk && (
-        <ConfirmDialog
+        <AppModal
           title="Cancel selected orders?"
-          message={`Void orders on ${selectedBusy.length} table(s) and free them?`}
-          confirmLabel="Cancel orders"
-          variant="danger"
-          onConfirm={() => void runBulkCancel()}
-          onCancel={() => setConfirmBulk(false)}
-        />
+          onClose={() => {
+            if (!feed.busy) setConfirmBulk(null);
+          }}
+          closeDisabled={feed.busy}
+          size="md"
+        >
+          <p>Void orders and free these tables? This cannot be undone.</p>
+          <ul>
+            {confirmBulk.map(table => (
+              <li key={table.id}>{table.name}</li>
+            ))}
+          </ul>
+          {feed.notice && <p role="alert">{feed.notice}</p>}
+          {feed.error && <p role="alert">Refresh tables before retrying. {feed.error}</p>}
+          <div className="flex gap-2 mt-4">
+            <button
+              type="button"
+              className={hospSecondaryBtn(shell)}
+              disabled={feed.busy}
+              onClick={() => setConfirmBulk(null)}
+            >
+              Keep orders
+            </button>
+            <button
+              type="button"
+              className={hospDangerBtn(shell)}
+              disabled={feed.unavailable}
+              onClick={() => void runBulkCancel()}
+            >
+              {feed.busy ? 'Cancelling…' : 'Cancel orders'}
+            </button>
+          </div>
+        </AppModal>
       )}
     </div>
   );

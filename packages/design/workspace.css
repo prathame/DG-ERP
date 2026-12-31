@@ -3768,3 +3768,201 @@ html.dark .communications-panel button.communications-primary {
 .table-order-columns:not([data-order-status='open']) {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* Kitchen dispatch and table service share tokens, with platform-specific density. */
+.ticket-workspace,
+.waiter-workspace {
+  color: var(--workspace-ink);
+}
+.ticket-workspace {
+  display: grid;
+  gap: 1.25rem;
+}
+.ticket-toolbar {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.ticket-toolbar .business-field {
+  flex: 1;
+  min-width: 150px;
+}
+.ticket-workspace button {
+  min-height: 44px;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 0.65rem;
+  background: var(--workspace-sheet);
+  font-weight: 600;
+}
+.ticket-workspace button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.ticket-workspace button:focus-visible {
+  outline: 2px solid var(--workspace-focus);
+  outline-offset: 3px;
+}
+.ticket-workspace .ticket-primary,
+.ticket-stage-picker button[aria-pressed='true'] {
+  background: var(--workspace-ink);
+  color: var(--workspace-canvas) !important;
+}
+.ticket-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.ticket-workspace section > h2 {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.75rem 0;
+  font-weight: 700;
+  border-bottom: 1px solid var(--workspace-rule);
+  margin-bottom: 0.75rem;
+}
+.ticket-card {
+  padding: 1rem;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 0.85rem;
+  background: var(--workspace-sheet);
+  margin-bottom: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.ticket-card header,
+.ticket-card footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.ticket-card header span,
+.ticket-card p,
+.ticket-toolbar p,
+.ticket-empty {
+  font-size: 0.8rem;
+  color: var(--workspace-muted);
+}
+.ticket-card h3 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  margin: 0.75rem 0;
+}
+.ticket-card ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.ticket-card .ticket-note {
+  padding: 0.65rem;
+  margin: 0.75rem 0;
+  background: var(--workspace-panel);
+  color: var(--workspace-ink);
+  border-left: 3px solid var(--workspace-accent);
+}
+.ticket-card footer {
+  margin-top: 1rem;
+}
+.ticket-desktop-columns {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 1.5rem;
+}
+.ticket-desktop aside {
+  border-right: 1px solid var(--workspace-rule);
+  padding-right: 1rem;
+}
+.ticket-desktop dl > div {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 1rem;
+}
+.ticket-mobile .ticket-stage-picker {
+  display: flex;
+  gap: 0.35rem;
+}
+.ticket-mobile .ticket-stage-picker button {
+  flex: 1;
+  padding: 0.5rem 0.3rem;
+  font-size: 0.8rem;
+}
+.ticket-mobile .ticket-card footer button {
+  flex: 1;
+}
+.waiter-tables {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.waiter-desktopGlass .waiter-tables {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.waiter-capGlass .waiter-tables {
+  grid-template-columns: 1fr;
+}
+.waiter-workspace .waiter-tables > li > div {
+  background: var(--workspace-sheet);
+  border: 1px solid var(--workspace-rule);
+  box-shadow: none;
+  border-radius: 0.8rem;
+}
+.waiter-refresh-status {
+  color: var(--workspace-muted);
+  font-size: 0.8rem;
+}
+@media (max-width: 1000px) {
+  .ticket-desktop-columns {
+    grid-template-columns: 1fr;
+  }
+  .ticket-desktop aside {
+    border-right: 0;
+  }
+  .waiter-desktopGlass .waiter-tables {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .ticket-board,
+  .waiter-tables,
+  .waiter-desktopGlass .waiter-tables {
+    grid-template-columns: 1fr;
+  }
+}
+.service-content {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+.service-layout {
+  display: grid;
+  gap: 1rem;
+}
+.service-desktop {
+  grid-template-columns: 260px minmax(0, 1fr);
+  align-items: start;
+}
+.service-desktop > aside {
+  border-right: 1px solid var(--workspace-rule);
+  padding-right: 1rem;
+}
+.service-desktop .waiter-tables {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.service-mobile .waiter-tables {
+  grid-template-columns: 1fr;
+}
+@media (max-width: 800px) {
+  .service-desktop {
+    grid-template-columns: 1fr;
+  }
+  .service-desktop > aside {
+    border-right: 0;
+  }
+}
+@media (max-width: 480px) {
+  .service-desktop .waiter-tables {
+    grid-template-columns: 1fr;
+  }
+}
