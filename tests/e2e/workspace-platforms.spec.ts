@@ -2579,3 +2579,207 @@ test('broadcast monitor refreshes multiple running campaigns and retains all his
   expect(firstReads).toBe(2);
   expect(secondReads).toBeGreaterThanOrEqual(1);
 });
+
+test.describe('settings reliability batch', () => {
+  const fixture = '/tests/e2e/fixtures/settings-reliability.html';
+  test('billing load failure cannot save defaults; retry preserves GST coupling and pending draft', async ({
+    page,
+  }) => {
+    let reads = 0;
+    let writes = 0;
+    let body: Record<string, unknown> = {};
+    let release: (() => void) | undefined;
+    await page.route('**/api/**', async r => {
+      if (new URL(r.request().url()).pathname === '/api/settings/bill') {
+        if (r.request().method() === 'GET')
+          return ++reads === 1
+            ? r.fulfill({ status: 503, json: { error: 'Unavailable' } })
+            : r.fulfill({
+                json: {
+                  showGst: true,
+                  showHsnSac: true,
+                  footerText: 'Existing footer',
+                  billUnits: ['Box'],
+                  primaryColor: '#123456',
+                },
+              });
+        body = r.request().postDataJSON();
+        writes++;
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        return r.fulfill({ json: body });
+      }
+      return r.fulfill({ json: [] });
+    });
+    await page.goto(fixture);
+    await expect(page.getByRole('alert')).toContainText('Saving is unavailable');
+    await expect(page.locator('.billing-preferences')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Retry bill settings' }).click();
+    await expect(page.locator('#settings-field-16')).toHaveValue('Existing footer');
+    await page.locator('#settings-field-16').fill('Updated footer');
+    await page.getByRole('switch', { name: 'GST', exact: true }).click();
+    await page.locator('.billing-preferences-body > button').click();
+    await expect(page.locator('#settings-field-16')).toBeDisabled();
+    await expect.poll(() => writes).toBe(1);
+    expect(body.showGst).toBe(false);
+    expect(body.showHsnSac).toBe(false);
+    expect(body.footerText).toBe('Updated footer');
+    release!();
+    await expect(page.getByLabel('Last notification')).toHaveText('Bill settings saved');
+  });
+
+  test('billing save failure retains edits and bank lookup failure can retry', async ({ page }) => {
+    let banks = 0;
+    await page.route('**/api/**', r => {
+      if (r.request().method() === 'PUT') return r.fulfill({ status: 503, json: { error: 'Save unavailable' } });
+      if (r.request().url().includes('/settings/bill'))
+        return r.fulfill({ json: { footerText: 'Original', primaryColor: '#123456', bankAccountNumber: '123' } });
+      if (r.request().url().includes('/banks'))
+        return ++banks === 1 ? r.fulfill({ status: 503, json: { error: 'Unavailable' } }) : r.fulfill({ json: [] });
+      return r.fulfill({ json: [] });
+    });
+    await page.goto(fixture);
+    await page.getByRole('button', { name: 'Retry bank choices' }).click();
+    await expect(page.getByText('Bank choices could not be loaded.', { exact: false })).toHaveCount(0);
+    await page.locator('#settings-field-16').fill('Keep this draft');
+    await page.locator('.billing-preferences-body > button').click();
+    await expect(page.getByLabel('Last notification')).toContainText('Save unavailable');
+    await expect(page.locator('#settings-field-16')).toHaveValue('Keep this draft');
+    await expect(page.locator('#settings-field-16')).toBeEnabled();
+  });
+
+  test('backup retries load, saves drafts explicitly and recovers a failed save', async ({ page }) => {
+    let reads = 0;
+    let writes = 0;
+    let body: Record<string, unknown> = {};
+    let release: (() => void) | undefined;
+    await page.route('**/api/backup/settings', async r => {
+      if (r.request().method() === 'GET')
+        return ++reads === 1
+          ? r.fulfill({ status: 503, json: { error: 'Unavailable' } })
+          : r.fulfill({
+              json: {
+                enabled: true,
+                frequency: 'weekly',
+                intervalDays: 7,
+                email: 'saved@example.test',
+                lastBackupAt: null,
+              },
+            });
+      body = r.request().postDataJSON();
+      writes++;
+      if (writes === 1) return r.fulfill({ status: 503, json: { error: 'Unavailable' } });
+      await new Promise<void>(resolve => {
+        release = resolve;
+      });
+      return r.fulfill({ json: { ...body, ok: true, email: body.email || null } });
+    });
+    await page.goto(`${fixture}?backup`);
+    await page.getByRole('button', { name: 'Retry backup preferences' }).click();
+    await page.getByRole('combobox', { name: 'Backup frequency', exact: true }).selectOption('custom');
+    await page.getByLabel('Backup interval in days').fill('12');
+    await page.getByLabel('Email backup to (optional)').fill('');
+    await page.getByRole('heading', { name: 'Backup preferences' }).click();
+    expect(writes).toBe(0);
+    await page.getByRole('button', { name: 'Save backup preferences' }).click();
+    await expect(page.getByRole('alert')).toContainText('Your changes are still here');
+    await expect(page.getByLabel('Backup interval in days')).toHaveValue('12');
+    await page.getByRole('button', { name: 'Save backup preferences' }).click();
+    await expect(page.getByRole('combobox', { name: 'Backup frequency', exact: true })).toBeDisabled();
+    await expect.poll(() => writes).toBe(2);
+    expect(body).toEqual({ enabled: true, frequency: 'custom', intervalDays: 12, email: '' });
+    release!();
+    await expect(page.getByText('Backup preferences saved.', { exact: true })).toBeVisible();
+  });
+
+  test('offline backup preferences normalize unsupported frequency and save explicit changes', async ({ page }) => {
+    let body: unknown;
+    await page.route('**/api/backup/settings', r => {
+      if (r.request().method() === 'GET')
+        return r.fulfill({
+          json: { enabled: true, frequency: 'custom', intervalDays: 4, email: null, lastBackupAt: null },
+        });
+      body = r.request().postDataJSON();
+      return r.fulfill({ json: { ...(body as object), ok: true } });
+    });
+    await page.goto(`${fixture}?backup&offline`);
+    await expect(page.getByRole('combobox', { name: 'Backup frequency', exact: true })).toHaveValue('daily');
+    await expect(page.getByRole('option', { name: 'Custom' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Save backup preferences' }).click();
+    await expect(page.getByText('Backup preferences saved.', { exact: true })).toBeVisible();
+    expect(body).toEqual({ enabled: true, frequency: 'daily', intervalDays: 1, email: '' });
+  });
+});
+
+test('settings reliability batch waits for logo reads and rejects unreadable images before saving', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const read = FileReader.prototype.readAsDataURL;
+    FileReader.prototype.readAsDataURL = function (blob) {
+      Object.assign(window, {
+        finishImage: (fail: boolean) => {
+          if (fail) this.dispatchEvent(new ProgressEvent('error'));
+          else read.call(this, blob);
+        },
+      });
+    };
+  });
+  let body: Record<string, unknown> = {};
+  await page.route('**/api/**', r => {
+    if (r.request().method() === 'PUT') {
+      body = r.request().postDataJSON();
+      return r.fulfill({ json: body });
+    }
+    return r.fulfill({
+      json: r.request().url().includes('/settings/bill') ? { primaryColor: '#123456', logoBase64: null } : [],
+    });
+  });
+  await page.goto('/tests/e2e/fixtures/settings-reliability.html');
+  const image = {
+    name: 'logo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9ZkAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  };
+  await page.locator('#settings-field-1').setInputFiles(image);
+  await expect(page.getByText('Reading image…')).toBeVisible();
+  await expect(page.locator('.billing-preferences-body > button')).toBeDisabled();
+  await page.evaluate(() => (window as unknown as { finishImage: (fail: boolean) => void }).finishImage(true));
+  await expect(page.getByLabel('Last notification')).toContainText('Image could not be read');
+  await expect(page.locator('.billing-preferences-body > button')).toBeEnabled();
+  await page.locator('#settings-field-1').setInputFiles([]);
+  await page.locator('#settings-field-1').setInputFiles(image);
+  await page.evaluate(() => (window as unknown as { finishImage: (fail: boolean) => void }).finishImage(false));
+  await expect(page.getByText('Reading image…')).toHaveCount(0);
+  await page.locator('.billing-preferences-body > button').click();
+  await expect(page.getByLabel('Last notification')).toHaveText('Bill settings saved');
+  expect(body.logoBase64).toMatch(/^data:image\/png;base64,/);
+});
+
+test('settings reliability batch validates custom backup intervals and narrow layout', async ({ page }, testInfo) => {
+  let writes = 0;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/backup/settings', r => {
+    if (r.request().method() === 'PUT') {
+      writes++;
+      return r.fulfill({ json: { ...r.request().postDataJSON(), ok: true } });
+    }
+    return r.fulfill({
+      json: { enabled: true, frequency: 'custom', intervalDays: 7, email: null, lastBackupAt: null },
+    });
+  });
+  await page.goto('/tests/e2e/fixtures/settings-reliability.html?backup');
+  await page.getByLabel('Backup interval in days').fill('366');
+  await page.getByRole('button', { name: 'Save backup preferences' }).click();
+  expect(writes).toBe(0);
+  await page.getByLabel('Backup interval in days').fill('14');
+  await page.getByRole('button', { name: 'Save backup preferences' }).click();
+  await expect(page.getByText('Backup preferences saved.', { exact: true })).toBeVisible();
+  expect(writes).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('backup-preferences-mobile.png'), fullPage: true });
+});
