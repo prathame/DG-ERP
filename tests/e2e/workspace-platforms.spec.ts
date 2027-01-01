@@ -3370,3 +3370,265 @@ test.describe('hospitality ticket service batch', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 });
+
+test.describe('hospitality parcel batch', () => {
+  const fixture = '/tests/e2e/fixtures/hospitality-parcels.html';
+  const parcel = {
+    id: 'p1',
+    status: 'open',
+    customer_name: 'Maya',
+    customer_phone: '',
+    token: 'P1',
+    item_count: 0,
+    total: 0,
+    label: 'Pickup 1',
+  };
+  const base = {
+    order: { id: 'p1', status: 'open', token: 'P1', customer_name: 'Maya' },
+    label: 'Pickup 1',
+    items: [] as object[],
+    total: 0,
+    subtotal: 0,
+    discount_value: 0,
+  };
+  const menu = {
+    categories: [{ id: 'c', name: 'Meals' }],
+    items: [
+      {
+        id: 'dish',
+        category_id: 'c',
+        name: 'Lunch',
+        price: 100,
+        available: true,
+        modifierGroups: [
+          {
+            id: 'g',
+            name: 'Side',
+            required: true,
+            maxSelect: 1,
+            modifiers: [{ id: 'salad', name: 'Salad', price_delta: 10 }],
+          },
+        ],
+      },
+    ],
+  };
+  test('creation preserves drafts on failure and item billing payment flow guards pending actions', async ({
+    page,
+  }, testInfo) => {
+    let created = false;
+    let failCreate = true;
+    let writes = 0;
+    let release: (() => void) | undefined;
+    let detail = structuredClone(base);
+    let paid = false;
+    await page.route('**/api/**', async r => {
+      const path = new URL(r.request().url()).pathname;
+      if (path.endsWith('/parcels') && r.request().method() === 'POST') {
+        writes++;
+        expect(r.request().postDataJSON()).toEqual({ customerName: 'Maya', customerPhone: '' });
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        if (failCreate) return r.fulfill({ status: 500, json: { error: 'Create unavailable' } });
+        created = true;
+        return r.fulfill({ json: detail });
+      }
+      if (path.endsWith('/parcels'))
+        return r.fulfill({ json: { parcels: created && !paid ? [{ ...parcel, status: detail.order.status }] : [] } });
+      if (path.endsWith('/menu')) return r.fulfill({ json: menu });
+      if (path.endsWith('/items')) {
+        writes++;
+        expect(r.request().postDataJSON()).toEqual({
+          menuItemId: 'dish',
+          qty: 2,
+          notes: 'Pack separately',
+          modifierIds: ['salad'],
+        });
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        detail = {
+          ...detail,
+          items: [
+            {
+              id: 'i1',
+              name: 'Lunch',
+              qty: 2,
+              lineTotal: 220,
+              kitchen_status: 'queued',
+              modifiers: [{ name: 'Salad' }],
+            },
+          ],
+          total: 220,
+        };
+        return r.fulfill({ json: detail });
+      }
+      if (path.endsWith('/bill')) {
+        detail = { ...detail, order: { ...detail.order, status: 'billed' } };
+        return r.fulfill({ json: detail });
+      }
+      if (path.endsWith('/close')) {
+        paid = true;
+        return r.fulfill({ json: { ok: true } });
+      }
+      return r.fulfill({ json: detail });
+    });
+    await page.goto(fixture);
+    await page.getByRole('button', { name: 'New parcel', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', { name: 'Guest name' }).fill('Maya');
+    await dialog.getByRole('button', { name: 'Start parcel' }).click();
+    await expect(dialog.getByRole('button', { name: 'Start parcel' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => writes).toBe(1);
+    release!();
+    await expect(dialog.getByRole('alert')).toContainText('Create unavailable');
+    await expect(dialog.getByRole('textbox', { name: 'Guest name' })).toHaveValue('Maya');
+    failCreate = false;
+    await dialog.getByRole('button', { name: 'Start parcel' }).click();
+    await expect.poll(() => writes).toBe(2);
+    release!();
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole('button', { name: /Lunch ₹100/ }).click();
+    await dialog.getByRole('button', { name: 'Add to parcel' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('Choose Side');
+    await dialog.getByRole('button', { name: 'Salad +₹10' }).click();
+    await dialog.getByRole('spinbutton', { name: 'Qty' }).fill('2');
+    await dialog.getByRole('textbox', { name: 'Kitchen notes' }).fill('Pack separately');
+    await dialog.getByRole('button', { name: 'Add to parcel' }).click();
+    await expect(dialog.getByRole('button', { name: 'Add to parcel' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => writes).toBe(3);
+    release!();
+    await expect(dialog).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('parcels-web.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Bill', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Lunch ₹100/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Payment done' }).click();
+    await expect(page.getByText('No open parcels')).toBeVisible();
+  });
+
+  test('mobile detail retries reads, returns to list and preserves waiter restrictions', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let fail = true;
+    await page.route('**/api/**', r => {
+      const path = new URL(r.request().url()).pathname;
+      if (path.endsWith('/parcels')) return r.fulfill({ json: { parcels: [parcel] } });
+      if (path.endsWith('/menu')) return r.fulfill({ json: menu });
+      if (fail) return r.fulfill({ status: 500, json: { error: 'Order unavailable' } });
+      return r.fulfill({
+        json: {
+          ...base,
+          items: [{ id: 'i', name: 'Tea', qty: 1, lineTotal: 20, kitchen_status: 'queued', modifiers: [] }],
+        },
+      });
+    });
+    await page.goto(`${fixture}?mobile&waiter&dark`);
+    await page.getByRole('button', { name: /Pickup 1 open/ }).click();
+    await expect(page.getByRole('alert')).toContainText('Order unavailable');
+    fail = false;
+    await page.getByRole('button', { name: 'Retry parcel' }).click();
+    await expect(page.getByText('1× Tea')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Payment done' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Cancel order', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Select to cancel' })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('parcels-mobile.png'), fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByRole('button', { name: 'Back to parcels' }).click();
+    await expect(page.getByRole('button', { name: /Pickup 1 open/ })).toBeVisible();
+    await page.getByRole('searchbox').fill('missing');
+    await expect(page.getByText('No matching parcels')).toBeVisible();
+  });
+
+  test('desktop bulk cancellation confirms selection and reports partial failure', async ({ page }, testInfo) => {
+    let writes = 0;
+    let release: (() => void) | undefined;
+    await page.route('**/api/**', async r => {
+      if (r.request().method() === 'POST') {
+        expect(r.request().postDataJSON()).toEqual({ orderIds: ['p1'] });
+        writes++;
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        return r.fulfill({ json: { cancelled: 0, errors: ['p1 unavailable'] } });
+      }
+      return r.fulfill({ json: { parcels: [parcel] } });
+    });
+    await page.goto(`${fixture}?desktop`);
+    await page.getByRole('button', { name: 'Select to cancel' }).click();
+    await page.getByRole('checkbox', { name: 'Select Pickup 1' }).check();
+    await page.screenshot({ path: testInfo.outputPath('parcels-desktop.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Cancel selected (1)' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Pickup 1');
+    await dialog.getByRole('button', { name: 'Cancel selected', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Cancelling…' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => writes).toBe(1);
+    release!();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByLabel('Notice')).toContainText('Cancelled 0; 1 failed');
+  });
+});
+
+test('hospitality parcel batch recovers failed billing, removes queued items and cancels an empty order', async ({
+  page,
+}) => {
+  let detail = {
+    order: { id: 'p', status: 'open', token: 'P2' },
+    label: 'Pickup 2',
+    items: [{ id: 'i', name: 'Tea', qty: 1, lineTotal: 20, kitchen_status: 'queued', modifiers: [] }],
+    total: 20,
+  };
+  let cancelled = false;
+  let removed = 0;
+  let detailReads = 0;
+  await page.route('**/api/**', r => {
+    const path = new URL(r.request().url()).pathname;
+    if (path.endsWith('/parcels'))
+      return r.fulfill({
+        json: {
+          parcels: cancelled
+            ? []
+            : [
+                {
+                  id: 'p',
+                  label: 'Pickup 2',
+                  status: 'open',
+                  customer_name: '',
+                  customer_phone: '',
+                  item_count: detail.items.length,
+                  total: detail.total,
+                },
+              ],
+        },
+      });
+    if (path.endsWith('/menu')) return r.fulfill({ json: { categories: [], items: [] } });
+    if (path.endsWith('/bill')) return r.fulfill({ status: 500, json: { error: 'Billing unavailable' } });
+    if (r.request().method() === 'DELETE') {
+      removed++;
+      detail = { ...detail, items: [], total: 0 };
+      return r.fulfill({ json: detail });
+    }
+    if (path.endsWith('/cancel')) {
+      cancelled = true;
+      return r.fulfill({ json: { ok: true } });
+    }
+    detailReads++;
+    return r.fulfill({ json: detail });
+  });
+  await page.goto('/tests/e2e/fixtures/hospitality-parcels.html?waiter');
+  await page.getByRole('button', { name: /Pickup 2 open/ }).click();
+  await page.getByRole('button', { name: 'Bill', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Billing unavailable');
+  await expect.poll(() => detailReads).toBe(2);
+  await page.getByRole('button', { name: 'Remove Tea' }).click();
+  expect(removed).toBe(1);
+  await page.getByRole('button', { name: 'Cancel order', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel order', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('No open parcels')).toBeVisible();
+});

@@ -3966,3 +3966,76 @@ html.dark .communications-panel button.communications-primary {
     grid-template-columns: 1fr;
   }
 }
+
+/* Pickup counter: split web view, compact desktop ledger, mobile list/detail navigation. */
+.parcel-workspace {
+  color: var(--workspace-ink);
+}
+.parcel-controls {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.parcel-layout {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+.parcel-web {
+  grid-template-columns: minmax(260px, 2fr) minmax(0, 3fr);
+}
+.parcel-desktop {
+  grid-template-columns: 320px minmax(0, 1fr);
+}
+.parcel-list,
+.parcel-detail {
+  min-width: 0;
+}
+.parcel-list > section,
+.parcel-detail > section {
+  background: var(--workspace-sheet);
+  border: 1px solid var(--workspace-rule);
+  border-radius: 0.85rem;
+  box-shadow: none;
+}
+.parcel-desktop .parcel-list {
+  max-height: 75vh;
+  overflow: auto;
+}
+.parcel-mobile:not([data-active]) .parcel-detail,
+.parcel-mobile[data-active] .parcel-list {
+  display: none;
+}
+.parcel-back {
+  min-height: 44px;
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+}
+.service-actions {
+  min-width: 0;
+  max-width: 100%;
+}
+.service-desktop .service-actions {
+  width: 100%;
+}
+.service-desktop > aside {
+  min-width: 0;
+}
+.ticket-workspace .care-heading h1 {
+  font-size: clamp(1.5rem, 2vw, 2rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+}
+.ticket-workspace .care-heading p {
+  color: var(--workspace-muted);
+  margin-top: 0.35rem;
+}
+@media (max-width: 800px) {
+  .parcel-web,
+  .parcel-desktop {
+    grid-template-columns: 1fr;
+  }
+  .parcel-desktop .parcel-list {
+    max-height: none;
+  }
+}
