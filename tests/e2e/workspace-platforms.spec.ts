@@ -3632,3 +3632,216 @@ test('hospitality parcel batch recovers failed billing, removes queued items and
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('No open parcels')).toBeVisible();
 });
+
+test.describe('hospitality menu batch', () => {
+  const fixture = '/tests/e2e/fixtures/hospitality-menu.html';
+  const category = { id: 'c', name: 'Meals', sort_order: 0 };
+  const group = {
+    id: 'g',
+    name: 'Sides',
+    required: false,
+    max_select: 2,
+    modifiers: [{ id: 'm', name: 'Salad', price_delta: 10 }],
+  };
+  const dish = {
+    id: 'i',
+    name: 'Lunch',
+    category_id: 'c',
+    price: 100,
+    member_price: 90,
+    description: 'Daily plate',
+    available: true,
+    modifierGroups: [{ id: 'g', name: 'Sides' }],
+  };
+  test('catalog retry, search and availability preserve edit payloads and failed drafts', async ({
+    page,
+  }, testInfo) => {
+    let failedRead = true;
+    let failedWrite = true;
+    let writes = 0;
+    let release: (() => void) | undefined;
+    await page.route('**/api/**', async r => {
+      const path = new URL(r.request().url()).pathname;
+      if (r.request().method() === 'PUT') {
+        writes++;
+        expect(r.request().postDataJSON()).toEqual({
+          name: 'Lunch special',
+          categoryId: 'c',
+          price: 0,
+          memberPrice: null,
+          description: 'Daily plate',
+          available: false,
+          modifierGroupIds: ['g'],
+        });
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        return failedWrite
+          ? r.fulfill({ status: 500, json: { error: 'Save unavailable' } })
+          : r.fulfill({ json: { item: {} } });
+      }
+      if (failedRead) return r.fulfill({ status: 500, json: { error: 'Catalog unavailable' } });
+      if (path.endsWith('/menu-categories')) return r.fulfill({ json: { categories: [category] } });
+      if (path.endsWith('/modifier-groups')) return r.fulfill({ json: { groups: [group] } });
+      return r.fulfill({
+        json: { categories: [category], items: [dish, { ...dish, id: 'off', name: 'Soup', available: false }] },
+      });
+    });
+    await page.goto(fixture);
+    await expect(page.getByRole('alert')).toContainText('Catalog could not be refreshed');
+    await expect(page.getByRole('button', { name: 'Add dish', exact: true })).toBeDisabled();
+    failedRead = false;
+    await page.getByRole('button', { name: 'Retry catalog' }).click();
+    await page.getByRole('searchbox', { name: 'Search dishes' }).fill('Daily');
+    await page.getByRole('combobox', { name: 'Availability' }).selectOption('off');
+    await expect(page.getByRole('button', { name: 'Edit dish Lunch' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Edit dish Soup' })).toBeVisible();
+    await page.getByRole('combobox', { name: 'Availability' }).selectOption('all');
+    await page.screenshot({ path: testInfo.outputPath('menu-web.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Edit dish Lunch' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Lunch special');
+    await dialog.getByRole('textbox', { name: 'Price (₹)', exact: true }).fill('');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('valid price');
+    expect(writes).toBe(0);
+    await dialog.getByRole('textbox', { name: 'Price (₹)', exact: true }).fill('0');
+    await dialog.getByRole('textbox', { name: 'Member price (₹, optional)' }).fill('');
+    await dialog.getByRole('checkbox', { name: 'Available on menu' }).uncheck();
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => writes).toBe(1);
+    release!();
+    await expect(dialog.getByRole('alert')).toContainText('Save unavailable');
+    await expect(dialog.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Lunch special');
+    failedWrite = false;
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(() => writes).toBe(2);
+    release!();
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test('mobile category creation and deletion recover the selected category', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let categories = [category];
+    let deleted = 0;
+    let release: (() => void) | undefined;
+    await page.route('**/api/**', async r => {
+      const path = new URL(r.request().url()).pathname;
+      if (r.request().method() === 'POST') {
+        expect(r.request().postDataJSON()).toEqual({ name: 'Drinks', sortOrder: 2 });
+        categories.push({ id: 'd', name: 'Drinks', sort_order: 2 });
+        return r.fulfill({ json: { category: {} } });
+      }
+      if (r.request().method() === 'DELETE') {
+        deleted++;
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        categories = categories.filter(c => c.id !== 'd');
+        return r.fulfill({ json: { ok: true } });
+      }
+      if (path.endsWith('/menu-categories')) return r.fulfill({ json: { categories } });
+      if (path.endsWith('/modifier-groups')) return r.fulfill({ json: { groups: [] } });
+      return r.fulfill({ json: { categories, items: [dish] } });
+    });
+    await page.goto(`${fixture}?mobile&dark`);
+    await page.getByText('Browse and manage categories').click();
+    await page.getByRole('button', { name: 'Add category', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Drinks');
+    await dialog.getByRole('textbox', { name: 'Sort order' }).fill('2.5');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('whole number');
+    await dialog.getByRole('textbox', { name: 'Sort order' }).fill('2');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.getByText('Browse and manage categories').click();
+    await page.getByRole('button', { name: 'Drinks', exact: true }).click();
+    await page.getByRole('button', { name: 'Delete category Drinks' }).click();
+    await expect(dialog).toContainText('and its items');
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => deleted).toBe(1);
+    release!();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /All dishes/ })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('menu-mobile.png'), fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  test('desktop modifier groups and options validate numbers and keep signed price adjustments', async ({
+    page,
+  }, testInfo) => {
+    const payloads: object[] = [];
+    await page.route('**/api/**', r => {
+      const path = new URL(r.request().url()).pathname;
+      if (r.request().method() !== 'GET') {
+        payloads.push(r.request().postDataJSON());
+        return r.fulfill({ json: { ok: true } });
+      }
+      if (path.endsWith('/menu-categories')) return r.fulfill({ json: { categories: [category] } });
+      if (path.endsWith('/modifier-groups')) return r.fulfill({ json: { groups: [group] } });
+      return r.fulfill({ json: { categories: [category], items: [dish] } });
+    });
+    await page.goto(`${fixture}?desktop`);
+    await page.getByRole('button', { name: 'Modifiers', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit group Sides' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', { name: 'Max select' }).fill('0');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('at least 1');
+    await dialog.getByRole('textbox', { name: 'Max select' }).fill('1');
+    await dialog.getByRole('checkbox', { name: 'Required', exact: true }).check();
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(payloads[0]).toEqual({ name: 'Sides', required: true, maxSelect: 1 });
+    await page.getByRole('button', { name: 'Edit option Salad' }).click();
+    await dialog.getByRole('textbox', { name: 'Price delta (₹)' }).fill('invalid');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('valid price delta');
+    await dialog.getByRole('textbox', { name: 'Price delta (₹)' }).fill('-5');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(payloads[1]).toEqual({ name: 'Salad', priceDelta: -5 });
+    await page.screenshot({ path: testInfo.outputPath('menu-desktop.png'), fullPage: true });
+  });
+});
+
+test('hospitality menu batch import guards pending close and flags an uncertain result', async ({ page }) => {
+  let writes = 0;
+  let release: (() => void) | undefined;
+  await page.route('**/api/**', async r => {
+    const path = new URL(r.request().url()).pathname;
+    if (r.request().method() === 'POST' && path.endsWith('/menu-items/batch')) {
+      writes++;
+      await new Promise<void>(resolve => {
+        release = resolve;
+      });
+      return r.fulfill({ status: 500, json: { error: 'Connection lost' } });
+    }
+    if (path.endsWith('/menu-categories')) return r.fulfill({ json: { categories: [] } });
+    if (path.endsWith('/modifier-groups')) return r.fulfill({ json: { groups: [] } });
+    return r.fulfill({ json: { items: [], categories: [] } });
+  });
+  await page.goto('/tests/e2e/fixtures/hospitality-menu.html');
+  await page.getByRole('button', { name: 'Import dishes', exact: true }).click();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'menu.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('category,name,price\nMeals,Tea,20\n'),
+  });
+  await page.getByRole('button', { name: 'Import 1 dishes', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Importing...' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Close import' }).click();
+  await expect(page.getByRole('heading', { name: 'Import dishes from CSV / Excel' })).toBeVisible();
+  await expect.poll(() => writes).toBe(1);
+  release!();
+  await expect(page.getByText('Import result could not be confirmed')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try Again' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Import dishes from CSV / Excel' })).toHaveCount(0);
+});

@@ -2,7 +2,7 @@
 
 > Current plan: [REDESIGN-REMAINING.md](REDESIGN-REMAINING.md). This supersedes older “next” instructions below. Deliver complete workflow batches, not small styling PRs.
 
-Current checkpoint: `codex/hospitality-parcels`, based on merged kitchen/table-service PR #589 (`6e7fa781`). Parcel creation, item entry, billing/payment and cancellation are grouped in this batch. See REDESIGN-REMAINING.md for verification limits.
+Current checkpoint: `codex/hospitality-menu`, based on merged parcel PR #590 (`64c9d443`). Menu/category/modifier management, catalog filters, guarded editors/deletion and import uncertainty handling are grouped in this batch. See REDESIGN-REMAINING.md for verification limits.
 
 This is an incremental redesign, not a claim that every business screen is finished. The approved landing page, login film and warm-paper/charcoal brand remain the reference.
 
