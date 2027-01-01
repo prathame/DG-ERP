@@ -200,6 +200,7 @@ export function CsvImport({
     URL.revokeObjectURL(url);
   };
 
+  const uncertain = result?.uncertain === true;
   const failed = result && result.success === 0 && result.errors.length > 0;
 
   return (
@@ -210,7 +211,12 @@ export function CsvImport({
           <h3 className="font-bold text-lg flex items-center gap-2">
             <Upload size={20} className="text-brand" /> Import {itemLabel} from CSV / Excel
           </h3>
-          <button type="button" onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg">
+          <button
+            type="button"
+            aria-label="Close import"
+            onClick={onClose}
+            className="p-1.5 hover:bg-gray-100 rounded-lg"
+          >
             <X size={18} />
           </button>
         </div>
@@ -222,9 +228,15 @@ export function CsvImport({
                 <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-start gap-3">
                   <AlertTriangle size={24} className="text-rose-600 shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-bold text-rose-800">Import failed — no {itemLabel} were added</p>
+                    <p className="font-bold text-rose-800">
+                      {uncertain
+                        ? 'Import result could not be confirmed'
+                        : `Import failed — no ${itemLabel} were added`}
+                    </p>
                     <p className="text-sm text-rose-600 mt-1">
-                      Fix the error below and try again. All rows must be valid for the import to succeed.
+                      {uncertain
+                        ? 'Close this window and review the refreshed catalog before importing again. Some changes may already have been saved.'
+                        : 'Fix the error below and try again. All rows must be valid for the import to succeed.'}
                     </p>
                   </div>
                 </div>
@@ -342,7 +354,7 @@ export function CsvImport({
               <button
                 type="button"
                 onClick={
-                  failed
+                  failed && !uncertain
                     ? () => {
                         setResult(null);
                         setError('');
@@ -354,7 +366,7 @@ export function CsvImport({
                   failed ? 'bg-gray-100 text-gray-700 hover:bg-gray-200' : 'bg-brand text-white',
                 )}
               >
-                {failed ? 'Try Again' : 'Done'}
+                {failed && !uncertain ? 'Try Again' : 'Done'}
               </button>
             </div>
           ) : (

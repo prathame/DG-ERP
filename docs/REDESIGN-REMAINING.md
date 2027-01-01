@@ -29,12 +29,12 @@ Deliver a coherent workflow per PR: implementation, relevant failure handling, f
 
 ## Remaining implementation batches
 
-| Batch                          | Scope                                                                                                                                                  | Completion evidence                                                                             |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| Hospitality workflows          | Queue, floor/order dialogs, kitchen/table service and parcel counter adapted; menu, members and reports remain, plus floor bulk-management reliability | Order lifecycle, role restrictions, keyboard/touch and printer checks with disposable data      |
-| Service and administration     | Service-specific distribution, super-admin and tenant screens, Cash Book consistency                                                                   | Tenant/branch boundaries, role matrix and workflow checks                                       |
-| Platform completion            | Desktop/mobile analytics, remaining order headers and shared form presentation, consistency audit                                                      | Screen inventory reviewed across web, Electron and native phone; documented intentional sharing |
-| Durable communication recovery | Tenant-scoped submission idempotency and recovery after reload; retain current UI safeguards                                                           | Lost-response/retry/reload/concurrency tests proving no duplicate campaign creation             |
+| Batch                          | Scope                                                                                                                                                                                          | Completion evidence                                                                             |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Hospitality workflows          | Queue, floor/order dialogs, kitchen/table service and parcel counter adapted; menu management adapted in the current batch; members and reports remain, plus floor bulk-management reliability | Order lifecycle, role restrictions, keyboard/touch and printer checks with disposable data      |
+| Service and administration     | Service-specific distribution, super-admin and tenant screens, Cash Book consistency                                                                                                           | Tenant/branch boundaries, role matrix and workflow checks                                       |
+| Platform completion            | Desktop/mobile analytics, remaining order headers and shared form presentation, consistency audit                                                                                              | Screen inventory reviewed across web, Electron and native phone; documented intentional sharing |
+| Durable communication recovery | Tenant-scoped submission idempotency and recovery after reload; retain current UI safeguards                                                                                                   | Lost-response/retry/reload/concurrency tests proving no duplicate campaign creation             |
 
 The current uncertain-campaign UI guard only lasts while its panel is mounted. It is not durable duplicate prevention. Cloud automatic-backup settings remain preferences only; there is no scheduled cloud job implemented by these UI changes.
 
@@ -74,7 +74,7 @@ Floor presentation still uses existing shell adaptations; complete app-folder ow
 
 App-owned web kitchen lanes, desktop dispatch controls and mobile preparation-stage navigation share the existing ticket controller and API statuses. Table service uses app-owned layouts, search, cleaning filters and guarded bulk cancellation with an explicit table snapshot. Sequential reads, pending-write protection, visible failures and refresh recovery are in place. Four mocked checks passed before merge. This parcel batch corrects desktop toolbar overlap found in visual review and adds kitchen heading typography; the desktop service check passed again.
 
-## Current batch: parcel pickup counter
+## Previous batch: parcel pickup counter (merged #590)
 
 Dedicated web split view, desktop order ledger and mobile list/detail navigation wrap the shared parcel controller. Creation and item-entry dialogs now use AppModal, labelled fields, pending-close guards and retained failed drafts. Order/menu reads ignore superseded results and offer retry. List polling uses the shared sequential feed; direct writes use a synchronous pending guard, surface errors and refresh the list. Failed writes on a selected order also reload its detail before retry. Quantity validation and required modifiers are preserved. Queued-item removal, billing, payment, single cancellation and admin bulk cancellation retain existing API contracts and role conditions. Confirmation captures bulk IDs, checks their current availability and reports partial failures. Membership work locks parent interaction while pending.
 
@@ -82,4 +82,18 @@ Four focused mocked parcel checks cover failed creation/draft retention, item pa
 
 Limits: these are browser fixtures simulating platform shells, not authenticated Electron/Capacitor runs. Full membership/discount integration, native printing, backend permissions/concurrent updates and offline synchronization remain unverified. Failed mutations are never automatically replayed; a failed create may have reached the server, so operators must review the refreshed list before retrying. Durable server idempotency is not added. Parcel detail is refreshed on selection/retry and after failed mutations, not continuously synchronized from other operators.
 
-Next coherent batch: hospitality menu/catalog management, including category/item/modifier dialogs and their loading/saving failure paths. Then membership and hospitality reports. Keep service/admin, platform completion and the verification/release batches above on the backlog.
+Menu/catalog management follows below. Keep service/admin, platform completion and the verification/release batches above on the backlog.
+
+## Current batch: hospitality menu management
+
+App-owned category/catalog layouts provide a web category rail, denser desktop catalog and mobile expandable categories with single-column dishes. Shared modifier-group content retains existing API behavior. Added dish name/description search, availability filtering, labelled icon actions and selected category states. Deleting the selected category resets to All dishes after a successful refresh.
+
+Dish/category/group/option editors and delete confirmations now use managed platform dialogs. A synchronous pending guard prevents duplicate writes, locks pending dialog dismissal and retains failed drafts with inline errors. Reads ignore unmounted results; load failures block editing and offer retry. Blank dish prices are rejected while explicit zero prices remain valid. Optional member prices remain nullable; sort order and selection limits validate whole numbers, and signed option price adjustments remain supported.
+
+CSV schemas and exports are retained. Menu/modifier imports guard pending submission and closing. Transport failures return an explicit uncertain outcome; CsvImport supports this opt-in result without claiming that no records were saved, and directs users to close and review the refreshed catalog before importing again. Other import result behavior is unchanged.
+
+Verification: three mocked browser checks passed for catalog retry/search/filtering, exact dish payloads/failed draft retention/pending Escape, mobile category create/delete recovery, and desktop group/option numeric validation. Screenshots reviewed for web/light, mobile/dark and desktop modifier management. A fourth focused check passed for pending import dismissal and uncertain-result handling. TypeScript, scoped ESLint, formatting and whitespace checks passed. No real catalog writes were performed.
+
+Limits: native file pickers, actual downloaded export contents, XLS/XLSX formats, authenticated role/tenant enforcement, backend deletion cascades, concurrent operators and real pricing/membership integration remain unverified. Failed writes are not automatically replayed; durable server idempotency is not introduced. Shared CsvImport retains its existing general presentation and accessibility limitations beyond the named close control and uncertainty message added here.
+
+Next coherent batch: hospitality membership plans/member directory and related enrollment/renewal dialogs; then hospitality reports and floor bulk-management reliability. Keep financial/native/accessibility/release verification as separate completion requirements.
