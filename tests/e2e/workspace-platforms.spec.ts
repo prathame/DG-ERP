@@ -4248,3 +4248,203 @@ test.describe('hospitality operations batch', () => {
     await expect(page.getByLabel('Notice')).toContainText('Deleted 1 table(s)');
   });
 });
+
+test.describe('cashbook workflow batch', () => {
+  const fixture = '/tests/e2e/fixtures/cashbook.html';
+  const branch = { id: 'b', name: 'Garden' };
+  const entry = {
+    id: 'e',
+    category: 'Sales',
+    description: 'Lunch collections',
+    amount: 123.75,
+    expenseDate: '2027-01-02',
+    paymentMethod: 'Cash',
+    direction: 'in',
+    branchId: 'b',
+    createdByName: 'Maya',
+  };
+  const summary = { moneyIn: 123.75, moneyOut: 10.5, byBranch: [{ branchId: 'b', moneyIn: 123.75, moneyOut: 10.5 }] };
+  test('head office stays read-only and branch filtering ignores superseded results', async ({ page }, testInfo) => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    let oldReturns = 0;
+    await page.route('**/api/**', async r => {
+      const url = new URL(r.request().url());
+      if (url.pathname.endsWith('/branches')) return r.fulfill({ json: [branch] });
+      const selected = url.searchParams.get('branchId');
+      if (!selected) await gate;
+      await r.fulfill({
+        json: url.pathname.endsWith('/cash-summary')
+          ? summary
+          : [{ ...entry, category: selected ? 'Garden sale' : 'Old all-branch sale' }],
+      });
+      if (!selected) oldReturns++;
+    });
+    await page.goto(fixture);
+    await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption('b');
+    await expect(page.getByRole('region', { name: 'Entries' })).toContainText('Garden sale');
+    release!();
+    await expect.poll(() => oldReturns).toBe(2);
+    await expect(page.getByText('Old all-branch sale')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add entry', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Delete .* entry/ })).toHaveCount(0);
+    await expect(page.getByText('₹113.25', { exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('cashbook-web.png'), fullPage: true, animations: 'disabled' });
+    await page.getByLabel('From', { exact: true }).fill('2027-02-01');
+    await page.getByLabel('To', { exact: true }).fill('2027-01-01');
+    await expect(page.getByRole('alert')).toContainText('From on or before To');
+    await expect(page.getByRole('region', { name: 'Entries' })).toHaveCount(0);
+  });
+  test('branch staff retain failed entry drafts and cannot duplicate pending saves', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let writes = 0;
+    let failed = true;
+    let release: (() => void) | undefined;
+    await page.route('**/api/**', async r => {
+      const url = new URL(r.request().url());
+      if (url.pathname.endsWith('/branches')) return r.fulfill({ json: [branch] });
+      if (r.request().method() === 'POST') {
+        writes++;
+        expect(r.request().postDataJSON()).toEqual({
+          category: 'Collection',
+          description: 'Counter cash',
+          amount: 75.25,
+          expenseDate: '2027-01-02',
+          paymentMethod: 'UPI',
+          direction: 'in',
+        });
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        return failed
+          ? r.fulfill({ status: 500, json: { error: 'Entry unavailable' } })
+          : r.fulfill({ json: { id: 'new' } });
+      }
+      expect(url.searchParams.get('branchId')).toBe('b');
+      return r.fulfill({ json: url.pathname.endsWith('/cash-summary') ? summary : [entry] });
+    });
+    await page.goto(`${fixture}?branch&staff&mobile&dark`);
+    await expect(page.getByRole('region', { name: 'Entries' })).toContainText('₹123.75');
+    await expect(page.getByRole('button', { name: 'Branches', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: 'Branch', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('cashbook-mobile.png'), fullPage: true, animations: 'disabled' });
+    await page.getByRole('button', { name: 'Add entry', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Money in', exact: true }).click();
+    await dialog.getByLabel('Category', { exact: true }).fill('Collection');
+    await dialog.getByRole('spinbutton', { name: 'Amount (₹)' }).fill('75.25');
+    await dialog.getByLabel('Date', { exact: true }).fill('2027-01-02');
+    await dialog.getByRole('combobox', { name: 'Method', exact: true }).selectOption('UPI');
+    await dialog.getByRole('textbox', { name: 'Description' }).fill('Counter cash');
+    await dialog.getByRole('button', { name: 'Save entry' }).click();
+    await expect(dialog.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => writes).toBe(1);
+    release!();
+    await expect(dialog.getByRole('alert')).toContainText('Entry unavailable');
+    await expect(dialog.getByRole('spinbutton', { name: 'Amount (₹)' })).toHaveValue('75.25');
+    failed = false;
+    await dialog.getByRole('button', { name: 'Save entry' }).click();
+    await expect.poll(() => writes).toBe(2);
+    release!();
+    await expect(dialog).toHaveCount(0);
+  });
+  test('entry deletion confirms the amount and guards pending dismissal', async ({ page }) => {
+    let removed = false;
+    let release: (() => void) | undefined;
+    await page.route('**/api/**', async r => {
+      const path = new URL(r.request().url()).pathname;
+      if (path.endsWith('/branches')) return r.fulfill({ json: [branch] });
+      if (r.request().method() === 'DELETE') {
+        expect(path).toMatch(/\/expenses\/e$/);
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        removed = true;
+        return r.fulfill({ json: { ok: true } });
+      }
+      return r.fulfill({ json: path.endsWith('/cash-summary') ? summary : removed ? [] : [entry] });
+    });
+    await page.goto(`${fixture}?branch&staff`);
+    await page.getByRole('button', { name: 'Delete Sales entry' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('₹123.75');
+    await dialog.getByRole('button', { name: 'Delete permanently' }).click();
+    await expect(dialog.getByRole('button', { name: 'Deleting…' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => !!release).toBe(true);
+    release!();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText('No entries for this period.')).toBeVisible();
+  });
+  test('desktop branch management recovers loads, preserves names and confirms unassignment', async ({
+    page,
+  }, testInfo) => {
+    let branchFail = true;
+    let createFail = true;
+    let branches = [branch];
+    await page.route('**/api/**', r => {
+      const path = new URL(r.request().url()).pathname;
+      if (r.request().method() === 'POST') {
+        expect(r.request().postDataJSON()).toEqual({ name: 'Window' });
+        if (createFail) return r.fulfill({ status: 500, json: { error: 'Branch save unavailable' } });
+        const created = { id: 'w', name: 'Window' };
+        branches.push(created);
+        return r.fulfill({ json: created });
+      }
+      if (r.request().method() === 'DELETE') {
+        branches = branches.filter(b => b.id !== 'w');
+        return r.fulfill({ json: { ok: true } });
+      }
+      if (path.endsWith('/branches'))
+        return branchFail
+          ? r.fulfill({ status: 500, json: { error: 'Branch list unavailable' } })
+          : r.fulfill({ json: branches });
+      return r.fulfill({ json: path.endsWith('/cash-summary') ? summary : [entry] });
+    });
+    await page.goto(`${fixture}?desktop`);
+    await expect(page.getByRole('alert')).toContainText('Branch names could not be loaded');
+    branchFail = false;
+    await page.getByRole('button', { name: 'Retry branches' }).click();
+    await expect(page.getByRole('region', { name: 'By branch' })).toContainText('Garden');
+    await page.screenshot({
+      path: testInfo.outputPath('cashbook-desktop.png'),
+      fullPage: true,
+      animations: 'disabled',
+    });
+    await page.getByRole('button', { name: 'Branches', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', { name: 'New branch name' }).fill('Window');
+    await dialog.getByRole('button', { name: 'Add branch' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('Branch save unavailable');
+    await expect(dialog.getByRole('textbox', { name: 'New branch name' })).toHaveValue('Window');
+    createFail = false;
+    await dialog.getByRole('button', { name: 'Add branch' }).click();
+    await dialog.getByRole('button', { name: 'Delete branch Window' }).click();
+    await expect(dialog).toHaveCount(1);
+    await expect(dialog).toContainText('Users assigned to it will be unassigned');
+    await dialog.getByRole('button', { name: 'Delete permanently' }).click();
+    await expect(dialog).toHaveAccessibleName('Branches');
+    await expect(dialog.getByRole('button', { name: 'Delete branch Window' })).toHaveCount(0);
+  });
+  test('failed Cash Book load has no false zero totals and can retry', async ({ page }) => {
+    let fail = true;
+    await page.route('**/api/**', r => {
+      const path = new URL(r.request().url()).pathname;
+      if (path.endsWith('/branches')) return r.fulfill({ json: [branch] });
+      if (fail) return r.fulfill({ status: 500, json: { error: 'Cash Book unavailable' } });
+      return r.fulfill({ json: path.endsWith('/cash-summary') ? summary : [entry] });
+    });
+    await page.goto(fixture);
+    await expect(page.getByRole('alert')).toContainText('Cash Book unavailable');
+    await expect(page.getByText('₹0.00', { exact: true })).toHaveCount(0);
+    fail = false;
+    await page.getByRole('button', { name: 'Refresh Cash Book' }).click();
+    await expect(page.getByRole('region', { name: 'Entries' })).toContainText('₹123.75');
+  });
+});
