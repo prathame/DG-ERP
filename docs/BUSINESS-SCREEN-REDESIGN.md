@@ -2,7 +2,7 @@
 
 > Current plan: [REDESIGN-REMAINING.md](REDESIGN-REMAINING.md). This supersedes older “next” instructions below. Deliver complete workflow batches, not small styling PRs.
 
-Current checkpoint: `codex/hospitality-memberships`, based on merged menu PR #591 (`4781ca43`). Membership plans, directory, enrollment/editing, renewal confirmation and guarded plan imports are grouped in this batch. See REDESIGN-REMAINING.md for verification limits.
+Current checkpoint: `codex/hospitality-operations`, based on merged membership PR #592 (`8a3e6947`). Hospitality analytics/accounts reports and floor bulk-management reliability are grouped in this batch. See REDESIGN-REMAINING.md for verification limits.
 
 This is an incremental redesign, not a claim that every business screen is finished. The approved landing page, login film and warm-paper/charcoal brand remain the reference.
 

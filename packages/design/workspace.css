@@ -4203,3 +4203,95 @@ html.dark .communications-panel button.communications-primary {
     grid-template-columns: 1fr;
   }
 }
+
+.hospitality-report {
+  display: grid;
+  gap: 1.25rem;
+  color: var(--workspace-ink);
+}
+.hospitality-report header h1 {
+  font-size: 1.8rem;
+  font-weight: 750;
+  letter-spacing: -0.04em;
+}
+.hospitality-report header p,
+.hospitality-report-body > p {
+  color: var(--workspace-muted);
+  font-size: 0.875rem;
+}
+.hospitality-report-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.hospitality-report-controls > div {
+  display: flex;
+  gap: 0.4rem;
+}
+.hospitality-report-controls button {
+  min-height: 44px;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 0.65rem;
+  background: var(--workspace-sheet);
+  font-weight: 600;
+}
+.hospitality-report-controls button[aria-pressed='true'] {
+  background: var(--workspace-ink);
+  color: var(--workspace-canvas) !important;
+}
+.hospitality-report-controls button:disabled {
+  opacity: 0.5;
+}
+.hospitality-report-controls button:focus-visible {
+  outline: 2px solid var(--workspace-focus);
+  outline-offset: 2px;
+}
+.hospitality-report-body {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.hospitality-report-body h2 {
+  font-weight: 700;
+  margin-bottom: 0.6rem;
+}
+.hospitality-report-columns {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 1.25rem;
+}
+.hospitality-report-columns > aside {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+.hospitality-report-desktop aside .report-metrics {
+  grid-template-columns: 1fr;
+}
+.hospitality-tax-note {
+  padding: 1rem;
+}
+.hospitality-report-mobile .report-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 800px) {
+  .hospitality-report-columns {
+    grid-template-columns: 1fr;
+  }
+}
+.floor-management-controls {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.floor-confirm-targets {
+  list-style: disc;
+  padding: 0.75rem 1.25rem;
+  max-height: 180px;
+  overflow: auto;
+}
+.hospitality-report-body {
+  align-content: start;
+}
