@@ -4405,3 +4405,64 @@ html.dark .communications-panel button.communications-primary {
     grid-template-columns: 1fr;
   }
 }
+
+.seat-workspace {
+  display: grid;
+  gap: 1rem;
+  color: var(--workspace-ink);
+  background: var(--workspace-canvas);
+  border: 1px solid var(--workspace-rule);
+  border-radius: 1rem;
+  padding: 1rem;
+}
+.seat-controls {
+  min-width: 0;
+}
+.seat-workspace h2 {
+  color: var(--workspace-ink);
+  font-size: 1.35rem;
+}
+.seat-workspace .seat-user-list {
+  display: grid;
+  gap: 1rem;
+}
+.seat-user-card {
+  padding: 1rem;
+  border: 1px solid var(--workspace-rule);
+  background: var(--workspace-sheet);
+  border-radius: 0.8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.seat-workspace button,
+.seat-dialog button {
+  min-height: 44px;
+}
+.seat-workspace button[aria-pressed='true'] {
+  background: var(--workspace-ink);
+  color: var(--workspace-canvas) !important;
+}
+.seat-workspace button:focus-visible,
+.seat-dialog button:focus-visible {
+  outline: 2px solid var(--workspace-focus);
+  outline-offset: 2px;
+}
+.seat-dialog,
+.seat-dialog fieldset {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.seat-dialog button {
+  border: 1px solid var(--workspace-rule);
+  border-radius: 0.65rem;
+  padding: 0.5rem 0.85rem;
+}
+@media (max-width: 600px) {
+  .seat-workspace {
+    padding: 0.75rem;
+  }
+  .seat-controls > div {
+    padding: 0.75rem;
+  }
+}
