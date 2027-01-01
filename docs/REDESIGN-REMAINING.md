@@ -29,12 +29,12 @@ Deliver a coherent workflow per PR: implementation, relevant failure handling, f
 
 ## Remaining implementation batches
 
-| Batch                          | Scope                                                                                                                                                                                          | Completion evidence                                                                             |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Hospitality workflows          | Queue, floor/order dialogs, kitchen/table service and parcel counter adapted; menu management adapted in the current batch; members and reports remain, plus floor bulk-management reliability | Order lifecycle, role restrictions, keyboard/touch and printer checks with disposable data      |
-| Service and administration     | Service-specific distribution, super-admin and tenant screens, Cash Book consistency                                                                                                           | Tenant/branch boundaries, role matrix and workflow checks                                       |
-| Platform completion            | Desktop/mobile analytics, remaining order headers and shared form presentation, consistency audit                                                                                              | Screen inventory reviewed across web, Electron and native phone; documented intentional sharing |
-| Durable communication recovery | Tenant-scoped submission idempotency and recovery after reload; retain current UI safeguards                                                                                                   | Lost-response/retry/reload/concurrency tests proving no duplicate campaign creation             |
+| Batch                          | Scope                                                                                                                                                                                                | Completion evidence                                                                             |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Hospitality workflows          | Queue, floor/order dialogs, kitchen/table service and parcel counter adapted; menu management merged; memberships adapted in the current batch; reports and floor bulk-management reliability remain | Order lifecycle, role restrictions, keyboard/touch and printer checks with disposable data      |
+| Service and administration     | Service-specific distribution, super-admin and tenant screens, Cash Book consistency                                                                                                                 | Tenant/branch boundaries, role matrix and workflow checks                                       |
+| Platform completion            | Desktop/mobile analytics, remaining order headers and shared form presentation, consistency audit                                                                                                    | Screen inventory reviewed across web, Electron and native phone; documented intentional sharing |
+| Durable communication recovery | Tenant-scoped submission idempotency and recovery after reload; retain current UI safeguards                                                                                                         | Lost-response/retry/reload/concurrency tests proving no duplicate campaign creation             |
 
 The current uncertain-campaign UI guard only lasts while its panel is mounted. It is not durable duplicate prevention. Cloud automatic-backup settings remain preferences only; there is no scheduled cloud job implemented by these UI changes.
 
@@ -84,7 +84,7 @@ Limits: these are browser fixtures simulating platform shells, not authenticated
 
 Menu/catalog management follows below. Keep service/admin, platform completion and the verification/release batches above on the backlog.
 
-## Current batch: hospitality menu management
+## Previous batch: hospitality menu management (merged #591)
 
 App-owned category/catalog layouts provide a web category rail, denser desktop catalog and mobile expandable categories with single-column dishes. Shared modifier-group content retains existing API behavior. Added dish name/description search, availability filtering, labelled icon actions and selected category states. Deleting the selected category resets to All dishes after a successful refresh.
 
@@ -96,4 +96,14 @@ Verification: three mocked browser checks passed for catalog retry/search/filter
 
 Limits: native file pickers, actual downloaded export contents, XLS/XLSX formats, authenticated role/tenant enforcement, backend deletion cascades, concurrent operators and real pricing/membership integration remain unverified. Failed writes are not automatically replayed; durable server idempotency is not introduced. Shared CsvImport retains its existing general presentation and accessibility limitations beyond the named close control and uncertainty message added here.
 
-Next coherent batch: hospitality membership plans/member directory and related enrollment/renewal dialogs; then hospitality reports and floor bulk-management reliability. Keep financial/native/accessibility/release verification as separate completion requirements.
+Memberships follow below; keep financial/native/accessibility/release verification as separate completion requirements.
+
+## Current batch: membership plans and directory
+
+App-owned layouts provide a web directory grid, desktop controls/sidebar with member rows, and a mobile card directory. Summary counts and status filters use server-provided currently_active; no client date/eligibility or renewal calculation was introduced. Name/phone/plan search is labelled, inactive plan choices are identified, and existing selection/permission/API rules are preserved.
+
+Plan and member editors use managed dialogs with labelled fields, validation, inline errors, retained failed drafts and pending-close/write protection. Blank fees/discounts no longer silently become zero; explicit zero remains allowed. Enrollment and member editing keep their existing payloads and status semantics. Renewals now require confirmation showing the member, current plan and validity end. Failed renewal/delete confirmations block immediate retry until closed; closing refreshes the registry for review. Plan deletion retains backend enforcement that no members may use the plan, and switches from editor to confirmation without nested focus traps. Plan import uses the existing CSV schema with pending guards and opt-in uncertain-result reporting.
+
+Five focused mocked browser checks passed: plan load recovery/numeric validation/failed drafts/pending Escape; mobile enrollment and status payloads/server-validity filters; renewal confirmation and uncertain-response protection; plan deletion rejection with a single managed dialog; and guarded plan import with uncertainty reporting. Mobile enrollment timed out once and passed on its focused rerun. TypeScript and scoped lint passed; formatting and whitespace checks passed. Web/light, desktop and mobile/dark screenshots reviewed. Native file pickers/export artifacts, authenticated role/tenant checks, real order-time membership pricing, backend date arithmetic/concurrency, and physical-device behavior remain unverified. No durable server idempotency added; operators must review refreshed data after uncertain writes. The general CSV import presentation remains shared.
+
+Next coherent batch: hospitality operational reports and floor bulk-management reliability. Then service/admin/Cash Book, platform completion and the remaining verification/release requirements above.
