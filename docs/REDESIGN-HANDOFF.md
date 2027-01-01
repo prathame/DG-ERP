@@ -2,7 +2,7 @@
 
 > Current plan: [REDESIGN-REMAINING.md](REDESIGN-REMAINING.md). This supersedes older “next” instructions below. Deliver complete workflow batches, not small styling PRs.
 
-Current checkpoint: codex/hospitality-tickets, based on merged #588. Kitchen and waiter ticket handling is grouped in this batch; see the checkpoint below.
+Current checkpoint: `codex/hospitality-parcels`, based on merged kitchen/table-service PR #589 (`6e7fa781`). Parcel creation, item entry, billing/payment and cancellation are grouped in this batch. See REDESIGN-REMAINING.md for verification limits.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 

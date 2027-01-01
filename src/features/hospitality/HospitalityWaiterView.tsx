@@ -196,7 +196,7 @@ export function HospitalityWaiterView() {
                   {availableCount} free · {occupiedCount} busy
                 </p>
               </div>
-              <div className="flex gap-2 shrink-0 flex-wrap">
+              <div className="service-actions flex gap-2 flex-wrap">
                 {isAdmin && occupiedCount > 0 && (
                   <button
                     type="button"
