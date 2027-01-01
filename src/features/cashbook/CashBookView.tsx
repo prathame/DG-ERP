@@ -1,8 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Building2, Plus, Trash2, Wallet } from 'lucide-react';
-import { cn } from '../../lib/utils';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from '../../api';
-import { useToast, LoadingSpinner } from '../../components/ui';
+import { AppModal, useToast } from '../../components/ui';
+import { isMobileAppShell, isElectronAppShell } from '../../lib/mobileAppShell';
+import { ReportLayoutContext, ReportLedger, ReportMetrics } from '../../../packages/design/reports';
+import { WebCashBookLayout } from '../../../apps/web/features/cashbook/WebCashBookLayout';
+import { DesktopCashBookLayout } from '../../../apps/desktop/src/features/cashbook/DesktopCashBookLayout';
+import { MobileCashBookLayout } from '../../../apps/mobile/src/features/cashbook/MobileCashBookLayout';
 
 type Branch = { id: string; name: string };
 
@@ -31,36 +34,51 @@ const INCOME_CATEGORIES = ['Sales', 'Collection', 'Other Income'];
 const EXPENSE_CATEGORIES = ['Purchases', 'Rent', 'Salaries', 'Electricity', 'Transport', 'Miscellaneous'];
 const PAYMENT_METHODS = ['Cash', 'UPI', 'Bank Transfer', 'Card', 'Cheque'];
 
-function todayStr(): string {
-  return new Date().toISOString().slice(0, 10);
+// Use local calendar dates consistently for both ends of the reporting range.
+function todayStr() {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
-
-function monthStartStr(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+function monthStartStr() {
+  return `${todayStr().slice(0, 7)}-01`;
 }
-
-function inr(n: number): string {
-  return `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+function inr(amount: number) {
+  return `₹${Number(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export function CashBookView({ user }: { user?: { id?: string; role?: string; branchId?: string | null } | null }) {
   const { toast } = useToast();
   const userBranchId = user?.branchId ?? null;
   const isAdmin = !!user?.role && ADMIN_ROLES.includes(user.role);
-  // Cash Book: only branch-assigned users enter data — head office is view-only.
   const canWrite = !!userBranchId;
-
+  const mode = isMobileAppShell() ? 'mobile' : isElectronAppShell() ? 'desktop' : 'web';
+  const Layout =
+    mode === 'mobile' ? MobileCashBookLayout : mode === 'desktop' ? DesktopCashBookLayout : WebCashBookLayout;
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [branchFilter, setBranchFilter] = useState<string>('');
+  const [branchError, setBranchError] = useState('');
+  const [branchLoading, setBranchLoading] = useState(true);
+  const [branchVersion, setBranchVersion] = useState(0);
+  const [branchFilter, setBranchFilter] = useState('');
   const [from, setFrom] = useState(todayStr());
   const [to, setTo] = useState(todayStr());
-  const [entries, setEntries] = useState<CashEntry[]>([]);
-  const [summary, setSummary] = useState<Summary | null>(null);
+  const effectiveBranch = userBranchId || branchFilter || undefined;
+  const validRange = !!from && !!to && from <= to;
+  const key = JSON.stringify([from, to, effectiveBranch, user?.id]);
+  const [snapshot, setSnapshot] = useState<{ key: string; entries: CashEntry[]; summary: Summary } | null>(null);
+  const data = snapshot?.key === key ? snapshot : null;
   const [loading, setLoading] = useState(true);
-
+  const [loadError, setLoadError] = useState('');
+  const [version, setVersion] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const mounted = useRef(false);
+  const [error, setError] = useState('');
   const [addOpen, setAddOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [newBranchName, setNewBranchName] = useState('');
+  const [confirm, setConfirm] = useState<
+    { kind: 'entry'; entry: CashEntry } | { kind: 'branch'; branch: Branch } | null
+  >(null);
   const [form, setForm] = useState({
     direction: 'out' as 'in' | 'out',
     category: '',
@@ -69,48 +87,93 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
     paymentMethod: 'Cash',
     description: '',
   });
-
-  const [manageOpen, setManageOpen] = useState(false);
-  const [newBranchName, setNewBranchName] = useState('');
-
-  const branchName = useMemo(() => {
-    const m = new Map(branches.map(b => [b.id, b.name]));
-    return (id?: string | null) => (id ? m.get(id) || '—' : 'Head Office');
-  }, [branches]);
-
-  // Branch staff are locked to their branch server-side; mirror that in the filter.
-  const effectiveBranch = userBranchId || branchFilter || undefined;
-
   useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    setBranchLoading(true);
+    setBranchError('');
     api.branches
       .list()
-      .then(setBranches)
-      .catch(() => setBranches([]));
-  }, []);
-
-  const load = () => {
+      .then(result => {
+        if (active) setBranches(result);
+      })
+      .catch(e => {
+        if (active) setBranchError(e instanceof Error ? e.message : 'Could not load branches');
+      })
+      .finally(() => {
+        if (active) setBranchLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [branchVersion, user?.id]);
+  useEffect(() => {
+    let active = true;
+    setSnapshot(null);
+    setLoadError('');
+    if (!validRange) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     Promise.all([
       api.expenses.list({ from, to, branchId: effectiveBranch }),
       api.expenses.cashSummary(from, to, effectiveBranch),
     ])
-      .then(([list, sum]) => {
-        setEntries(list);
-        setSummary(sum);
+      .then(([entries, summary]) => {
+        if (active) setSnapshot({ key, entries, summary });
       })
-      .catch(() => toast('Failed to load cash book', 'error'))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(load, [from, to, effectiveBranch]);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const amount = Number(form.amount);
-    if (!form.category.trim()) return toast('Category is required', 'error');
-    if (!Number.isFinite(amount) || amount <= 0) return toast('Enter a valid amount', 'error');
-    setSubmitting(true);
+      .catch(e => {
+        if (active) setLoadError(e instanceof Error ? e.message : 'Could not load Cash Book');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [from, to, effectiveBranch, key, validRange, version]);
+  const branchName = (id?: string | null) =>
+    id ? branches.find(branch => branch.id === id)?.name || 'Unknown branch' : 'Head Office';
+  const refresh = () => setVersion(v => v + 1);
+  function closeDialog(close: () => void) {
+    if (!pending.current) {
+      setError('');
+      close();
+    }
+  }
+  async function write(action: () => Promise<void>) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
     try {
+      await action();
+    } catch (e) {
+      if (mounted.current)
+        setError(`${e instanceof Error ? e.message : 'Action failed'}. Review refreshed records before trying again.`);
+    } finally {
+      pending.current = false;
+      if (mounted.current) {
+        setBusy(false);
+        refresh();
+      }
+    }
+  }
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!canWrite) return;
+    const amount = Number(form.amount);
+    if (!form.category.trim() || !form.expenseDate || !Number.isFinite(amount) || amount <= 0) {
+      setError('Category, date and a positive amount are required');
+      return;
+    }
+    await write(async () => {
       await api.expenses.create({
         category: form.category.trim(),
         description: form.description || undefined,
@@ -119,415 +182,389 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
         paymentMethod: form.paymentMethod,
         direction: form.direction,
       });
+      if (!mounted.current) return;
       setAddOpen(false);
       setForm(f => ({ ...f, category: '', amount: '', description: '' }));
-      load();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to add entry', 'error');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const remove = async (id: string) => {
-    try {
-      await api.expenses.delete(id);
-      load();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to delete', 'error');
-    }
-  };
-
-  const addBranch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newBranchName.trim()) return;
-    try {
-      const b = await api.branches.create(newBranchName.trim());
-      setBranches(prev => [...prev, b].sort((a, c) => a.name.localeCompare(c.name)));
+      toast('Entry saved', 'success');
+    });
+  }
+  async function addBranch(event: FormEvent) {
+    event.preventDefault();
+    if (!isAdmin || !newBranchName.trim() || branchLoading || branchError) return;
+    await write(async () => {
+      const branch = await api.branches.create(newBranchName.trim());
+      if (!mounted.current) return;
+      setBranches(prev => [...prev, branch].sort((a, b) => a.name.localeCompare(b.name)));
       setNewBranchName('');
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to add branch', 'error');
-    }
-  };
-
-  const removeBranch = async (id: string, name: string) => {
-    if (!window.confirm(`Delete branch "${name}"? Users assigned to it will be unassigned.`)) return;
-    try {
-      await api.branches.remove(id);
-      setBranches(prev => prev.filter(b => b.id !== id));
-      if (branchFilter === id) setBranchFilter('');
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to delete branch', 'error');
-    }
-  };
-
-  const balance = (summary?.moneyIn || 0) - (summary?.moneyOut || 0);
-
+      toast('Branch added', 'success');
+    });
+  }
+  async function removeConfirmed() {
+    if (!confirm) return;
+    const target = confirm;
+    if (target.kind === 'entry' && (!canWrite || !data?.entries.some(entry => entry.id === target.entry.id))) return;
+    if (target.kind === 'branch' && !isAdmin) return;
+    await write(async () => {
+      if (target.kind === 'entry') await api.expenses.delete(target.entry.id);
+      else await api.branches.remove(target.branch.id);
+      if (!mounted.current) return;
+      if (target.kind === 'branch') {
+        setBranches(prev => prev.filter(branch => branch.id !== target.branch.id));
+        if (branchFilter === target.branch.id) setBranchFilter('');
+      }
+      setConfirm(null);
+      toast(target.kind === 'entry' ? 'Entry deleted' : 'Branch deleted', 'success');
+    });
+  }
+  const rangeError = !validRange ? 'Choose a valid date range with From on or before To.' : '';
+  const summary = data?.summary;
   return (
-    <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold flex items-center gap-2">
-          <Wallet size={22} /> Cash Book
-        </h2>
-        <div className="flex items-center gap-2">
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => setManageOpen(true)}
-              className="flex items-center gap-2 px-3 py-2 text-sm font-bold border border-gray-200 rounded-xl hover:bg-gray-50"
-            >
-              <Building2 size={16} /> Branches
+    <ReportLayoutContext.Provider value={mode}>
+      <Layout
+        actions={
+          <div className="cashbook-actions">
+            {isAdmin && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setError('');
+                  setManageOpen(true);
+                }}
+              >
+                Branches
+              </button>
+            )}
+            {canWrite && (
+              <button
+                type="button"
+                className="cashbook-primary"
+                disabled={busy}
+                onClick={() => {
+                  setError('');
+                  setAddOpen(true);
+                }}
+              >
+                Add entry
+              </button>
+            )}
+          </div>
+        }
+        controls={
+          <fieldset disabled={busy} className="cashbook-filters">
+            <label className="business-field">
+              From
+              <input type="date" value={from} onChange={e => setFrom(e.target.value)} />
+            </label>
+            <label className="business-field">
+              To
+              <input type="date" value={to} onChange={e => setTo(e.target.value)} />
+            </label>
+            <div className="cashbook-actions">
+              <button
+                type="button"
+                onClick={() => {
+                  setFrom(todayStr());
+                  setTo(todayStr());
+                }}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFrom(monthStartStr());
+                  setTo(todayStr());
+                }}
+              >
+                This month
+              </button>
+            </div>
+            {!userBranchId ? (
+              <label className="business-field">
+                Branch
+                <select
+                  disabled={branchLoading || !!branchError}
+                  value={branchFilter}
+                  onChange={e => setBranchFilter(e.target.value)}
+                >
+                  <option value="">All branches</option>
+                  {branches.map(branch => (
+                    <option key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p>Branch: {branchName(userBranchId)}</p>
+            )}
+            <button type="button" disabled={loading || !validRange} onClick={refresh}>
+              Refresh Cash Book
             </button>
-          )}
-          {canWrite && (
-            <button
-              type="button"
-              onClick={() => setAddOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-brand text-white rounded-xl text-sm font-bold"
-            >
-              <Plus size={16} /> Add Entry
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Filters: date range + branch */}
-      <div className="flex flex-wrap items-end gap-3 bg-white border border-gray-100 rounded-2xl p-4">
-        <div>
-          <label className="text-xs font-bold text-gray-400 uppercase block mb-1">From</label>
-          <input
-            type="date"
-            value={from}
-            onChange={e => setFrom(e.target.value)}
-            className="px-3 py-2 border border-gray-200 rounded-xl"
-          />
-        </div>
-        <div>
-          <label className="text-xs font-bold text-gray-400 uppercase block mb-1">To</label>
-          <input
-            type="date"
-            value={to}
-            onChange={e => setTo(e.target.value)}
-            className="px-3 py-2 border border-gray-200 rounded-xl"
-          />
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setFrom(todayStr());
-            setTo(todayStr());
-          }}
-          className="px-3 py-2 text-sm font-bold border border-gray-200 rounded-xl hover:bg-gray-50"
-        >
-          Today
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setFrom(monthStartStr());
-            setTo(todayStr());
-          }}
-          className="px-3 py-2 text-sm font-bold border border-gray-200 rounded-xl hover:bg-gray-50"
-        >
-          This Month
-        </button>
-        {!userBranchId && (
-          <div>
-            <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Branch</label>
-            <select
-              value={branchFilter}
-              onChange={e => setBranchFilter(e.target.value)}
-              className="px-3 py-2 border border-gray-200 rounded-xl bg-white"
-            >
-              <option value="">All branches</option>
-              {branches.map(b => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
-
-      {/* Totals */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="bg-white border border-gray-100 rounded-2xl p-4">
-          <p className="text-xs font-bold text-gray-400 uppercase flex items-center gap-1">
-            <ArrowDownLeft size={14} className="text-green-600" /> Money In
-          </p>
-          <p className="text-2xl font-bold text-green-600 mt-1">{inr(summary?.moneyIn || 0)}</p>
-        </div>
-        <div className="bg-white border border-gray-100 rounded-2xl p-4">
-          <p className="text-xs font-bold text-gray-400 uppercase flex items-center gap-1">
-            <ArrowUpRight size={14} className="text-rose-600" /> Money Out
-          </p>
-          <p className="text-2xl font-bold text-rose-600 mt-1">{inr(summary?.moneyOut || 0)}</p>
-        </div>
-        <div className="bg-white border border-gray-100 rounded-2xl p-4">
-          <p className="text-xs font-bold text-gray-400 uppercase">Balance</p>
-          <p className={cn('text-2xl font-bold mt-1', balance >= 0 ? 'text-gray-800' : 'text-rose-600')}>
-            {inr(balance)}
-          </p>
-        </div>
-      </div>
-
-      {/* Per-branch breakdown (head office, all branches) */}
-      {!userBranchId && !branchFilter && branches.length > 0 && summary && summary.byBranch.length > 0 && (
-        <div className="bg-white border border-gray-100 rounded-2xl p-4">
-          <p className="text-xs font-bold text-gray-400 uppercase mb-3">By Branch</p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="text-xs font-bold text-gray-400 uppercase border-b border-gray-50">
-                  <th className="py-2">Branch</th>
-                  <th className="py-2">Money In</th>
-                  <th className="py-2">Money Out</th>
-                  <th className="py-2">Balance</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {summary.byBranch.map(r => (
-                  <tr key={r.branchId || 'ho'}>
-                    <td className="py-2 font-medium">{branchName(r.branchId)}</td>
-                    <td className="py-2 text-green-600">{inr(r.moneyIn)}</td>
-                    <td className="py-2 text-rose-600">{inr(r.moneyOut)}</td>
-                    <td className="py-2 font-bold">{inr(r.moneyIn - r.moneyOut)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* Entries */}
-      <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
-        {loading ? (
-          <div className="py-10">
-            <LoadingSpinner />
-          </div>
-        ) : entries.length === 0 ? (
-          <p className="py-10 text-center text-sm text-gray-400">No entries for this period.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="text-xs font-bold text-gray-400 uppercase bg-gray-50/50">
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">Category</th>
-                  <th className="px-4 py-3">Description</th>
-                  {!userBranchId && <th className="px-4 py-3">Branch</th>}
-                  <th className="px-4 py-3">Method</th>
-                  <th className="px-4 py-3">Entered By</th>
-                  <th className="px-4 py-3 text-right">Amount</th>
-                  <th className="px-4 py-3" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {entries.map(e => (
-                  <tr key={e.id} className="hover:bg-gray-50/50">
-                    <td className="px-4 py-3 whitespace-nowrap">{String(e.expenseDate).slice(0, 10)}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={cn(
-                          'text-xs font-bold px-2 py-0.5 rounded-full',
-                          e.direction === 'in' ? 'bg-green-100 text-green-700' : 'bg-rose-100 text-rose-700',
-                        )}
-                      >
-                        {e.direction === 'in' ? 'IN' : 'OUT'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-medium">{e.category}</td>
-                    <td className="px-4 py-3 text-gray-600">{e.description || e.notes || '—'}</td>
-                    {!userBranchId && <td className="px-4 py-3 text-gray-600">{branchName(e.branchId)}</td>}
-                    <td className="px-4 py-3 text-gray-600">{e.paymentMethod}</td>
-                    <td className="px-4 py-3 text-gray-600">{e.createdByName || '—'}</td>
-                    <td
-                      className={cn(
-                        'px-4 py-3 text-right font-bold whitespace-nowrap',
-                        e.direction === 'in' ? 'text-green-600' : 'text-rose-600',
-                      )}
+          </fieldset>
+        }
+        notice={
+          <>
+            {!canWrite && (
+              <p>Head-office access is read-only for entries. Branch-assigned users record money in and out.</p>
+            )}
+            {rangeError && <p role="alert">{rangeError}</p>}
+            {loadError && <p role="alert">{loadError}. Use Refresh Cash Book to retry.</p>}
+            {loading && <p role="status">Loading Cash Book…</p>}
+            {branchError && (
+              <p role="alert">
+                Branch names could not be loaded. {branchError}{' '}
+                <button type="button" disabled={branchLoading || busy} onClick={() => setBranchVersion(v => v + 1)}>
+                  Retry branches
+                </button>
+              </p>
+            )}
+          </>
+        }
+        summary={
+          summary && (
+            <ReportMetrics
+              items={[
+                { label: 'Money in', value: inr(summary.moneyIn), tone: 'positive' },
+                { label: 'Money out', value: inr(summary.moneyOut), tone: 'negative' },
+                {
+                  label: 'Net movement',
+                  value: inr(summary.moneyIn - summary.moneyOut),
+                  hint: 'Money in less money out for this period',
+                },
+              ]}
+            />
+          )
+        }
+      >
+        {data && (
+          <>
+            {!userBranchId && !branchFilter && data.summary.byBranch.length > 0 && (
+              <ReportLedger
+                title="By branch"
+                columns={[
+                  { key: 'branch', label: 'Branch' },
+                  { key: 'moneyIn', label: 'Money in', numeric: true },
+                  { key: 'moneyOut', label: 'Money out', numeric: true },
+                  { key: 'net', label: 'Net movement', numeric: true },
+                ]}
+                rows={data.summary.byBranch.map(row => ({
+                  id: row.branchId || 'head-office',
+                  cells: {
+                    branch: branchName(row.branchId),
+                    moneyIn: inr(row.moneyIn),
+                    moneyOut: inr(row.moneyOut),
+                    net: inr(row.moneyIn - row.moneyOut),
+                  },
+                }))}
+              />
+            )}
+            <ReportLedger
+              title="Entries"
+              columns={[
+                { key: 'category', label: 'Category' },
+                { key: 'date', label: 'Date' },
+                { key: 'direction', label: 'Type' },
+                { key: 'description', label: 'Description' },
+                ...(!userBranchId ? [{ key: 'branch', label: 'Branch' }] : []),
+                { key: 'method', label: 'Method' },
+                { key: 'by', label: 'Entered by' },
+                { key: 'amount', label: 'Amount', numeric: true },
+                ...(canWrite ? [{ key: 'actions', label: 'Actions' }] : []),
+              ]}
+              rows={data.entries.map(entry => ({
+                id: entry.id,
+                cells: {
+                  category: entry.category,
+                  date: entry.expenseDate.slice(0, 10),
+                  direction: entry.direction === 'in' ? 'IN' : 'OUT',
+                  description: entry.description || entry.notes || '—',
+                  branch: branchName(entry.branchId),
+                  method: entry.paymentMethod,
+                  by: entry.createdByName || '—',
+                  amount: `${entry.direction === 'in' ? '+' : '−'} ${inr(entry.amount)}`,
+                  actions: canWrite ? (
+                    <button
+                      type="button"
+                      disabled={busy || loading}
+                      aria-label={`Delete ${entry.category} entry`}
+                      onClick={() => {
+                        setError('');
+                        setConfirm({ kind: 'entry', entry });
+                      }}
                     >
-                      {e.direction === 'in' ? '+' : '−'} {inr(e.amount)}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      {canWrite && (
-                        <button
-                          type="button"
-                          onClick={() => remove(e.id)}
-                          className="text-gray-300 hover:text-rose-600"
-                          title="Delete entry"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      Delete
+                    </button>
+                  ) : null,
+                },
+                tones: { amount: entry.direction === 'in' ? 'positive' : 'negative' },
+              }))}
+              empty="No entries for this period."
+            />
+          </>
         )}
-      </div>
-
-      {/* Add Entry modal */}
-      {addOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setAddOpen(false)} />
-          <div className="relative bg-white w-full max-w-lg rounded-2xl shadow-xl overflow-hidden max-h-[90vh] overflow-y-auto">
-            <form onSubmit={submit} className="p-6 space-y-4">
-              <h3 className="text-xl font-bold">Add Cash Book Entry</h3>
-              <div className="grid grid-cols-2 gap-2">
-                {(['out', 'in'] as const).map(d => (
+      </Layout>
+      {addOpen && canWrite && (
+        <AppModal
+          title="Add Cash Book entry"
+          closeDisabled={busy}
+          onClose={() => closeDialog(() => setAddOpen(false))}
+          size="md"
+        >
+          <form onSubmit={submit} className="cashbook-dialog">
+            <fieldset disabled={busy}>
+              {error && <p role="alert">{error}</p>}
+              <div className="cashbook-actions" role="group" aria-label="Entry type">
+                {(['out', 'in'] as const).map(direction => (
                   <button
-                    key={d}
                     type="button"
-                    onClick={() => {
-                      setForm(f => ({ ...f, direction: d, category: '' }));
-                    }}
-                    className={cn(
-                      'px-4 py-3 rounded-xl text-sm font-bold border-2',
-                      form.direction === d
-                        ? d === 'in'
-                          ? 'border-green-500 bg-green-50 text-green-700'
-                          : 'border-rose-500 bg-rose-50 text-rose-700'
-                        : 'border-gray-200 text-gray-500',
-                    )}
+                    key={direction}
+                    aria-pressed={form.direction === direction}
+                    onClick={() => setForm(f => ({ ...f, direction, category: '' }))}
                   >
-                    {d === 'in' ? 'Money In (earned)' : 'Money Out (expense)'}
+                    {direction === 'in' ? 'Money in' : 'Money out'}
                   </button>
                 ))}
               </div>
-              <div>
-                <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Category</label>
+              <label className="business-field">
+                Category
                 <input
                   required
                   list="cashbook-categories"
                   value={form.category}
                   onChange={e => setForm({ ...form, category: e.target.value })}
-                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand"
                 />
                 <datalist id="cashbook-categories">
-                  {(form.direction === 'in' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map(c => (
-                    <option key={c} value={c} />
+                  {(form.direction === 'in' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map(category => (
+                    <option key={category} value={category} />
                   ))}
                 </datalist>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Amount (₹)</label>
-                  <input
-                    required
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={form.amount}
-                    onChange={e => setForm({ ...form, amount: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Date</label>
-                  <input
-                    required
-                    type="date"
-                    value={form.expenseDate}
-                    onChange={e => setForm({ ...form, expenseDate: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Method</label>
-                <select
-                  value={form.paymentMethod}
-                  onChange={e => setForm({ ...form, paymentMethod: e.target.value })}
-                  className="w-full px-4 py-2 border border-gray-200 rounded-xl bg-white"
-                >
-                  {PAYMENT_METHODS.map(m => (
-                    <option key={m}>{m}</option>
+              </label>
+              <label className="business-field">
+                Amount (₹)
+                <input
+                  required
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={form.amount}
+                  onChange={e => setForm({ ...form, amount: e.target.value })}
+                />
+              </label>
+              <label className="business-field">
+                Date
+                <input
+                  required
+                  type="date"
+                  value={form.expenseDate}
+                  onChange={e => setForm({ ...form, expenseDate: e.target.value })}
+                />
+              </label>
+              <label className="business-field">
+                Method
+                <select value={form.paymentMethod} onChange={e => setForm({ ...form, paymentMethod: e.target.value })}>
+                  {PAYMENT_METHODS.map(method => (
+                    <option key={method}>{method}</option>
                   ))}
                 </select>
-              </div>
-              <div>
-                <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Description</label>
-                <input
-                  value={form.description}
-                  onChange={e => setForm({ ...form, description: e.target.value })}
-                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand"
-                />
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="flex-1 px-4 py-2 bg-brand text-white rounded-xl font-bold disabled:opacity-50"
-                >
-                  {submitting ? 'Saving…' : 'Save Entry'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAddOpen(false)}
-                  className="px-4 py-2 border border-gray-200 rounded-xl font-bold"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Branch management modal (admin) */}
-      {manageOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setManageOpen(false)} />
-          <div className="relative bg-white w-full max-w-md rounded-2xl shadow-xl p-6 max-h-[90vh] overflow-y-auto">
-            <h3 className="text-xl font-bold mb-4">Branches</h3>
-            <form onSubmit={addBranch} className="flex gap-2 mb-4">
-              <input
-                value={newBranchName}
-                onChange={e => setNewBranchName(e.target.value)}
-                placeholder="New branch name"
-                className="flex-1 px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand"
-              />
-              <button type="submit" className="px-4 py-2 bg-brand text-white rounded-xl font-bold text-sm">
-                Add
+              </label>
+              <label className="business-field">
+                Description
+                <input value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
+              </label>
+              <button type="submit" className="cashbook-primary">
+                {busy ? 'Saving…' : 'Save entry'}
               </button>
-            </form>
-            {branches.length === 0 ? (
-              <p className="text-sm text-gray-400 py-4 text-center">No branches yet. Add your first branch above.</p>
-            ) : (
-              <ul className="divide-y divide-gray-50">
-                {branches.map(b => (
-                  <li key={b.id} className="flex items-center justify-between py-3">
-                    <span className="font-medium">{b.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => removeBranch(b.id, b.name)}
-                      className="text-gray-300 hover:text-rose-600"
-                      title="Delete branch"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+            </fieldset>
+          </form>
+        </AppModal>
+      )}
+      {manageOpen && isAdmin && !confirm && (
+        <AppModal
+          title="Branches"
+          size="md"
+          closeDisabled={busy}
+          onClose={() => closeDialog(() => setManageOpen(false))}
+        >
+          <div className="cashbook-dialog">
+            {error && <p role="alert">{error}</p>}
+            {branchError && (
+              <p role="alert">
+                {branchError}{' '}
+                <button type="button" onClick={() => setBranchVersion(v => v + 1)}>
+                  Retry branches
+                </button>
+              </p>
             )}
+            <form onSubmit={addBranch}>
+              <fieldset disabled={busy || branchLoading || !!branchError}>
+                <label className="business-field">
+                  New branch name
+                  <input required value={newBranchName} onChange={e => setNewBranchName(e.target.value)} />
+                </label>
+                <button type="submit">{busy ? 'Saving…' : 'Add branch'}</button>
+              </fieldset>
+            </form>
+            {branchLoading ? (
+              <p role="status">Loading branches…</p>
+            ) : (
+              !branchError && (
+                <ul className="cashbook-branches">
+                  {branches.map(branch => (
+                    <li key={branch.id}>
+                      <span>{branch.name}</span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label={`Delete branch ${branch.name}`}
+                        onClick={() => {
+                          setError('');
+                          setConfirm({ kind: 'branch', branch });
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )
+            )}
+            {!branchLoading && !branchError && branches.length === 0 && <p>No branches yet.</p>}
+          </div>
+        </AppModal>
+      )}
+      {confirm && (
+        <AppModal
+          title={confirm.kind === 'entry' ? 'Delete entry?' : 'Delete branch?'}
+          size="md"
+          closeDisabled={busy}
+          onClose={() =>
+            closeDialog(() => {
+              setConfirm(null);
+              setBranchVersion(v => v + 1);
+              refresh();
+            })
+          }
+        >
+          <div className="cashbook-dialog">
+            <p>
+              {confirm.kind === 'entry'
+                ? `Delete ${confirm.entry.category} (${inr(confirm.entry.amount)}) dated ${confirm.entry.expenseDate.slice(0, 10)}?`
+                : `Delete ${confirm.branch.name}? Users assigned to it will be unassigned.`}
+            </p>
+            {error && <p role="alert">{error} Close this confirmation to review refreshed records.</p>}
             <button
               type="button"
-              onClick={() => setManageOpen(false)}
-              className="w-full mt-4 px-4 py-2 border border-gray-200 rounded-xl font-bold"
+              disabled={busy || !!error || (confirm.kind === 'entry' && (loading || !data))}
+              onClick={() => void removeConfirmed()}
             >
-              Done
+              {busy ? 'Deleting…' : 'Delete permanently'}
             </button>
           </div>
-        </div>
+        </AppModal>
       )}
-    </div>
+    </ReportLayoutContext.Provider>
   );
 }
-
 export default CashBookView;

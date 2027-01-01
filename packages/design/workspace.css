@@ -4295,3 +4295,113 @@ html.dark .communications-panel button.communications-primary {
 .hospitality-report-body {
   align-content: start;
 }
+
+.cashbook-workspace {
+  display: grid;
+  gap: 1rem;
+  color: var(--workspace-ink);
+  padding: 1rem;
+}
+.cashbook-workspace header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.cashbook-workspace h1 {
+  font-size: 1.8rem;
+  font-weight: 750;
+  letter-spacing: -0.04em;
+}
+.cashbook-workspace header p {
+  color: var(--workspace-muted);
+}
+.cashbook-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.cashbook-filters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 1rem;
+  background: var(--workspace-sheet);
+  border: 1px solid var(--workspace-rule);
+  border-radius: 0.8rem;
+  min-width: 0;
+}
+.cashbook-body,
+.cashbook-dialog,
+.cashbook-dialog fieldset {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  align-content: start;
+}
+.cashbook-workspace button,
+.cashbook-dialog button {
+  min-height: 44px;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--workspace-rule);
+  background: var(--workspace-sheet);
+  border-radius: 0.65rem;
+  font-weight: 600;
+}
+.cashbook-workspace button:disabled,
+.cashbook-dialog button:disabled {
+  opacity: 0.5;
+}
+.cashbook-workspace button:focus-visible,
+.cashbook-dialog button:focus-visible {
+  outline: 2px solid var(--workspace-focus);
+  outline-offset: 2px;
+}
+.cashbook-workspace .cashbook-primary,
+.cashbook-dialog .cashbook-primary,
+.cashbook-dialog button[aria-pressed='true'] {
+  background: var(--workspace-ink);
+  color: var(--workspace-canvas) !important;
+}
+.cashbook-columns {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: 1.25rem;
+}
+.cashbook-columns aside {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+.cashbook-desktop .cashbook-filters {
+  display: grid;
+}
+.cashbook-desktop aside .report-metrics {
+  grid-template-columns: 1fr;
+}
+.cashbook-mobile .cashbook-filters {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+.cashbook-mobile .report-metrics {
+  grid-template-columns: 1fr;
+}
+.cashbook-branches {
+  display: grid;
+  gap: 0.5rem;
+}
+.cashbook-branches li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--workspace-rule);
+  padding: 0.5rem 0;
+}
+@media (max-width: 800px) {
+  .cashbook-columns {
+    grid-template-columns: 1fr;
+  }
+}

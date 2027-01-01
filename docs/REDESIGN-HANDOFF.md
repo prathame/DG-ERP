@@ -566,3 +566,11 @@ Four mocked workflow checks, TypeScript, scoped lint, format and whitespace chec
 The kitchen uses queued, preparing and ready lanes with parcel handover, search and platform-specific layouts. A shared feed serializes reads and mutations, stops polling on read failure, guards repeated actions and refreshes after writes. Waiter service adds search, status filters and guarded admin bulk cancellation with an exact-table confirmation. Existing API paths and role gates remain in place.
 
 Four focused mocked Chrome checks and TypeScript pass. The checks cover kitchen transitions and failed writes/refreshes, mobile parcel handover and layout, exact-table bulk cancellation, and waiter search/restrictions. Scoped lint was reported passing by the prior session. Full authenticated role/backend race, native printing and physical-device verification remain pending; no live hospitality records were changed.
+
+## Cash Book workflow checkpoint
+
+Cash Book now has separate web, desktop and mobile layouts with guarded entry and branch dialogs. Branch-assigned users can record entries; head-office entry access stays read-only. Date defaults use the local calendar date, and net movement is labelled as money in less money out for the period rather than a cash balance. Filtered reads discard superseded results; failed loads and writes expose recovery without false zero totals or duplicate pending writes.
+
+Five focused mocked Chrome workflow checks pass, covering role presentation, superseded filters, failed drafts and duplicate saves, deletion confirmation, branch management and load retry. Web, desktop and mobile fixture screenshots were reviewed. TypeScript, scoped Prettier and whitespace checks pass; scoped ESLint has no errors and one pre-existing prefer-const warning in the workspace test file. No live records were changed. Authenticated role/backend race testing, broad regression/build coverage and native physical-device verification remain pending. Next: service and administration workflows.
+
+Web, service-mobile and service-phone Vite builds pass with PGlite and chunk-size warnings; native package builds were not run.
