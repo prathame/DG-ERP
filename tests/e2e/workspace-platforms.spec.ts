@@ -4448,3 +4448,271 @@ test.describe('cashbook workflow batch', () => {
     await expect(page.getByRole('region', { name: 'Entries' })).toContainText('₹123.75');
   });
 });
+
+test.describe('cashbook local date boundary', () => {
+  test.use({ timezoneId: 'Asia/Kolkata' });
+  test('today and entry defaults use the local calendar after UTC midnight boundary', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2027-01-01T20:00:00Z'));
+    await page.route('**/api/**', r => {
+      const url = new URL(r.request().url());
+      if (url.pathname.endsWith('/branches')) return r.fulfill({ json: [{ id: 'b', name: 'Garden' }] });
+      expect(url.searchParams.get('from')).toBe('2027-01-02');
+      expect(url.searchParams.get('to')).toBe('2027-01-02');
+      return r.fulfill({
+        json: url.pathname.endsWith('/cash-summary') ? { moneyIn: 0, moneyOut: 0, byBranch: [] } : [],
+      });
+    });
+    await page.goto('/tests/e2e/fixtures/cashbook.html?branch&staff');
+    await expect(page.getByLabel('From', { exact: true })).toHaveValue('2027-01-02');
+    await expect(page.getByLabel('To', { exact: true })).toHaveValue('2027-01-02');
+    await page.getByRole('button', { name: 'Add entry', exact: true }).click();
+    await expect(page.getByRole('dialog').getByLabel('Date', { exact: true })).toHaveValue('2027-01-02');
+  });
+});
+
+test.describe('service seat management batch', () => {
+  const fixture = '/tests/e2e/fixtures/service-seats.html';
+  const user = {
+    id: 'u',
+    name: 'Maya',
+    email: 'maya@example.test',
+    role: 'Staff',
+    mobileSlots: 1,
+    desktopSlots: 1,
+    devices: [
+      {
+        id: 'd',
+        userId: 'u',
+        deviceKind: 'mobile',
+        machineId: 'test-device',
+        label: 'Test phone',
+        boundAt: null,
+        lastSeen: null,
+      },
+    ],
+    whatsappApiAllowed: true,
+    whatsappPhoneNumberId: 'test-phone-id',
+    whatsappAccessTokenConfigured: true,
+  };
+  const payload = {
+    clientAccessMode: 'both',
+    businessType: 'service',
+    companySessionLock: true,
+    planMaxUsers: 3,
+    activeUserCount: 1,
+    activeSession: null,
+    whatsappBusinessEnabled: true,
+    whatsappSendMode: 'per_user',
+    users: [user],
+  };
+  test('load recovery and access changes guard pending work and preserve another user draft', async ({
+    page,
+  }, testInfo) => {
+    let fail = true;
+    let writes = 0;
+    let release: (() => void) | undefined;
+    let mode = 'both';
+    await page.route('**/api/**', async r => {
+      if (r.request().method() === 'PUT') {
+        writes++;
+        mode = r.request().postDataJSON().clientAccessMode;
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        return r.fulfill({ json: { ok: true } });
+      }
+      return fail
+        ? r.fulfill({ status: 500, json: { error: 'Seats unavailable' } })
+        : r.fulfill({ json: { ...payload, clientAccessMode: mode } });
+    });
+    await page.goto(fixture);
+    await expect(page.getByRole('alert')).toContainText('Seats unavailable');
+    await expect(page.getByRole('button', { name: 'Mobile only', exact: true })).toHaveCount(0);
+    fail = false;
+    await page.getByRole('button', { name: 'Retry seats' }).click();
+    const card = page.getByRole('article', { name: 'Maya' });
+    await card.getByRole('spinbutton', { name: 'Mobile', exact: true }).fill('2');
+    await page.getByRole('button', { name: 'Browser only', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Mobile only', exact: true })).toBeDisabled();
+    await expect.poll(() => writes).toBe(1);
+    release!();
+    await expect(page.getByRole('button', { name: 'Browser only', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(card.getByRole('spinbutton', { name: 'Mobile', exact: true })).toHaveValue('2');
+    await page.screenshot({
+      path: testInfo.outputPath('service-seats-web.png'),
+      fullPage: true,
+      animations: 'disabled',
+    });
+  });
+  test('slot validation and WhatsApp updates do not resubmit stored secrets', async ({ page }) => {
+    const bodies: object[] = [];
+    await page.route('**/api/**', r => {
+      if (r.request().method() === 'PUT') {
+        bodies.push(r.request().postDataJSON());
+        return r.fulfill({ json: { ok: true } });
+      }
+      return r.fulfill({ json: { ...payload, users: [{ ...user, whatsappAccessToken: 'server-test-secret' }] } });
+    });
+    await page.goto(fixture);
+    const card = page.getByRole('article', { name: 'Maya' });
+    await expect(card.getByLabel('Access token', { exact: true })).toHaveValue('');
+    await card.getByRole('spinbutton', { name: 'Mobile', exact: true }).fill('1.5');
+    await card.getByRole('button', { name: 'Save slots' }).click();
+    await expect(page.getByRole('alert')).toContainText('whole numbers');
+    expect(bodies).toHaveLength(0);
+    await card.getByRole('spinbutton', { name: 'Mobile', exact: true }).fill('3');
+    await card.getByRole('button', { name: 'Save slots' }).click();
+    await expect.poll(() => bodies.length).toBe(1);
+    expect(bodies[0]).toEqual({ mobileSlots: 3, desktopSlots: 1 });
+    await card.getByLabel('Phone number ID', { exact: true }).fill('replacement-test-id');
+    await card.getByRole('button', { name: 'Save WhatsApp' }).click();
+    await expect.poll(() => bodies.length).toBe(2);
+    expect(bodies[1]).toEqual({ whatsappApiAllowed: true, whatsappPhoneNumberId: 'replacement-test-id' });
+  });
+  test('unbind and delete use guarded confirmations; notification failures retain drafts', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let writes = 0;
+    let release: (() => void) | undefined;
+    let devices = user.devices;
+    let deleted = false;
+    await page.route('**/api/**', async r => {
+      const path = new URL(r.request().url()).pathname;
+      if (path.endsWith('/notify')) return r.fulfill({ status: 500, json: { error: 'Notification unavailable' } });
+      if (r.request().method() !== 'GET') {
+        writes++;
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        if (path.endsWith('/unbind')) devices = [];
+        if (r.request().method() === 'DELETE') deleted = true;
+        return r.fulfill({ json: { ok: true } });
+      }
+      return r.fulfill({ json: { ...payload, users: deleted ? [] : [{ ...user, devices }] } });
+    });
+    await page.goto(`${fixture}?mobile`);
+    await page.getByRole('button', { name: 'Unbind', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Working…' })).toBeDisabled();
+    await expect.poll(() => writes).toBe(1);
+    release!();
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole('button', { name: 'Notify', exact: true }).click();
+    await dialog.getByRole('textbox', { name: 'Notification title' }).fill('Test notice');
+    await dialog.getByRole('textbox', { name: 'Notification message' }).fill('Mock message only');
+    await dialog.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('Notification unavailable');
+    await expect(dialog.getByRole('textbox', { name: 'Notification title' })).toHaveValue('Test notice');
+    await page.keyboard.press('Escape');
+    await page.screenshot({
+      path: testInfo.outputPath('service-seats-mobile.png'),
+      fullPage: true,
+      animations: 'disabled',
+    });
+    await page.getByRole('article', { name: 'Maya' }).getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(dialog).toContainText('anonymized');
+    expect(writes).toBe(1);
+    await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await expect.poll(() => writes).toBe(2);
+    release!();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('article', { name: 'Maya' })).toHaveCount(0);
+  });
+  test('tenant switch discards old results and reset links handle clipboard failure honestly', async ({ page }) => {
+    let release: (() => void) | undefined;
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: () => Promise.reject(new Error('Clipboard blocked')) },
+      });
+    });
+    await page.route('**/api/**', async r => {
+      const path = new URL(r.request().url()).pathname;
+      if (path.endsWith('/reset-token'))
+        return r.fulfill({
+          json: {
+            resetLink: 'https://example.test/reset/mock-only',
+            expiresAt: '2027-02-01',
+            userName: 'Ravi',
+            email: 'ravi@example.test',
+          },
+        });
+      if (path.includes('tenant-a')) {
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        return r.fulfill({ json: payload });
+      }
+      return r.fulfill({ json: { ...payload, planMaxUsers: 1, users: [{ ...user, name: 'Ravi' }] } });
+    });
+    await page.goto(fixture);
+    await expect.poll(() => !!release).toBe(true);
+    await page.getByRole('button', { name: 'Switch test tenant' }).click();
+    await expect(page.getByRole('article', { name: 'Ravi' })).toBeVisible();
+    release!();
+    await expect(page.getByRole('article', { name: 'Maya' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add user', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: 'Share reset link' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('Reset link', { exact: true })).toHaveValue('https://example.test/reset/mock-only');
+    await dialog.getByRole('button', { name: 'Copy reset link' }).click();
+    await expect(page.getByLabel('Notice')).toContainText('Could not copy');
+  });
+});
+
+test('service seat management batch user creation retains failed drafts and blocks repeat submission', async ({
+  page,
+}) => {
+  let attempts = 0;
+  let release: (() => void) | undefined;
+  await page.route('**/api/**', async r => {
+    if (r.request().method() === 'POST') {
+      attempts++;
+      expect(r.request().postDataJSON()).toEqual({
+        name: 'Test user',
+        email: 'test@example.test',
+        password: 'mock-password-only',
+        mobileSlots: 2,
+        desktopSlots: 1,
+      });
+      await new Promise<void>(resolve => {
+        release = resolve;
+      });
+      return attempts === 1
+        ? r.fulfill({ status: 500, json: { error: 'Create unavailable' } })
+        : r.fulfill({ json: { ok: true } });
+    }
+    return r.fulfill({
+      json: {
+        clientAccessMode: 'both',
+        businessType: 'service',
+        planMaxUsers: 3,
+        activeUserCount: 0,
+        activeSession: null,
+        users: [],
+      },
+    });
+  });
+  await page.goto('/tests/e2e/fixtures/service-seats.html');
+  await page.getByRole('button', { name: 'Add user', exact: true }).click();
+  await page.getByRole('textbox', { name: 'New user name' }).fill('Test user');
+  await page.getByRole('textbox', { name: 'New user email' }).fill('test@example.test');
+  await page.getByLabel('New user password').fill('mock-password-only');
+  await page.getByRole('spinbutton', { name: 'Mobile (phone app)' }).fill('2');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Create', exact: true })).toBeDisabled();
+  await expect.poll(() => attempts).toBe(1);
+  release!();
+  await expect(page.getByRole('alert')).toContainText('Create unavailable');
+  await expect(page.getByRole('textbox', { name: 'New user name' })).toHaveValue('Test user');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect.poll(() => attempts).toBe(2);
+  release!();
+  await expect(page.getByRole('textbox', { name: 'New user name' })).toHaveCount(0);
+});

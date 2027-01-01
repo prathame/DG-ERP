@@ -2,7 +2,7 @@
 
 > Current plan: [REDESIGN-REMAINING.md](REDESIGN-REMAINING.md). This supersedes older “next” instructions below. Deliver complete workflow batches, not small styling PRs.
 
-Current checkpoint: `codex/hospitality-operations`, based on merged membership PR #592 (`8a3e6947`). Hospitality analytics/accounts reports and floor bulk-management reliability are grouped in this batch. See REDESIGN-REMAINING.md for verification limits.
+Current checkpoint: `codex/service-seat-management`, based on merged Cash Book PR #594 (`6af88264`). Cloud user/device-seat administration recovery and managed actions are grouped in this batch, together with the additional Cash Book local-date boundary check. See REDESIGN-REMAINING.md for verification limits.
 
 This is an incremental redesign, not a claim that every business screen is finished. The approved landing page, login film and warm-paper/charcoal brand remain the reference.
 
@@ -20,25 +20,25 @@ Fourteen existing desktop/mobile panels were relocated, with their relative impo
 
 ## Screen status
 
-| Area | Current state | Remaining work |
-| --- | --- | --- |
-| Inventory | Independent web ledger, existing desktop panel and native mobile cards; controller preserved | Real-company web/desktop review, metal/pack edge cases and device interaction |
-| Master directory | Independent web hub; customer/vendor, bank, staff/payment history and price lists use web tables, desktop inspectors and mobile cards; platform editor frames | Interactive/native review; vendor invoice/payment hub and remaining pricing/credential dialogs now adapted in the latest checkpoint |
-| Settings | Independent web topic strip, desktop sidebar and mobile sheets | Presentation adapted through identity, appearance, billing and data management; consolidated billing/backup reliability batch implemented. Authenticated/native, permissions and end-to-end backup/restore review remain; see REDESIGN-REMAINING.md |
-| Accounts | Independent browser report directory and parameters; separate desktop/mobile panels; P&L, Balance Sheet, Cash Flow, Ledger, Day Book and Fine Metal use the themed report kit (tables on web/desktop, cards on mobile) | Registers, Notes and GSTR-2B/3B/ITC adapted through #563; remaining Books panels and real report/export/printing/device review |
-| Vendor finance | Browser ledger and full-page statement; existing desktop inspector/mobile cards; stale selection/allocation protection | Payment/reminder/bank-preview dialogs extracted in #536; real payment, print and device review |
-| Distribution | Browser ledgers/details, desktop panels and native goods-distribution cards; platform creation/edit/payment/split/export dialogs | Service-business-specific presentation; interactive delivery, vendor-role, returns, document halves and compliance review |
-| Purchases | Browser supplier/expense ledger, native mobile cards, desktop directory; supplier history now uses all three record layouts; platform creation/detail/payment/return dialogs | Interactive purchase/return, pack/RCM, native import/scanner and permission review |
-| Product verification | Dedicated web results/inspector workspace and mobile drill-down; existing Electron panel; shared controller/types with request guards | Native camera/scanner, full feature/role matrix, printing and visual review |
-| Analytics | Independent browser layout (KPI strip, calendar, ranked ledgers, payroll, masters); existing desktop and mobile panels | Interactive review in both themes and narrow browsers; desktop/mobile visual refresh |
-| Invoices / quotations | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract | Platform dialog frames and invoice-detail shell implemented; invoice controls/editor section composition and quotation list/detail now platform-adapted; quotation creation/conversion dialogs now adapted; shared leaf field components and interactive review remain; GST-on and cloud/native workflow review pending |
-| Sales | Web entry/history flow, desktop side-by-side panes, mobile entry/history tabs; entered values survive tab changes | Form internals, transaction controller and sale-sharing actions still shared; real vendor/metal workflows need review |
-| Orders | Platform document lists and create-dialog frame; labelled fields and persistent creation footer; shared controller retained | Platform detail uses item ledger/inspector/cards with guarded loading/actions; creation forms now use platform sections and mobile item cards; adapt list headers; verify transitions, fulfillment and imports against disposable data |
-| Books | Platform workspace, overview and product/voucher lists merged in #564; ledger/group directories and editors plus account/product statements merged in #565; day book and core financial reports merged in #566; voucher editors/details merged in #567; year/period controls merged in #568; outstanding, daily status, trade registers and Books notes merged in #569; cash/bank books, quick entries and reconciliation merged in #570; PDC and Miracle import adapted in this checkpoint | Full interactive/native, permissions, accounting parity, export and import verification |
-| Rewards / warranty / replacements | Rewards, warranty and replacements use app-owned web overview, desktop sidebar and mobile cards; managed dialogs, save guards and barcode-check invalidation | Reward-rule/redemption settings now adapted; full role/threshold/date/pagination/native verification remains |
-| Cash Book | Multi-branch workflow and branch fixes merged in #550–552, #554–555 | Design consistency, platform parity and branch-role review; retain latest backend scoping |
-| Hospitality | Existing floor, waiter, kitchen, queue, parcels, menu, members and reports retained | Role-appropriate tablet/desktop/mobile layouts and operational testing |
-| Super-admin | Existing workflows retained | Separate administrative screen review; preserve tenant boundaries |
+| Area                              | Current state                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Remaining work                                                                                                                                                                                                                                                                                                          |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inventory                         | Independent web ledger, existing desktop panel and native mobile cards; controller preserved                                                                                                                                                                                                                                                                                                                                                                                                | Real-company web/desktop review, metal/pack edge cases and device interaction                                                                                                                                                                                                                                           |
+| Master directory                  | Independent web hub; customer/vendor, bank, staff/payment history and price lists use web tables, desktop inspectors and mobile cards; platform editor frames                                                                                                                                                                                                                                                                                                                               | Interactive/native review; vendor invoice/payment hub and remaining pricing/credential dialogs now adapted in the latest checkpoint                                                                                                                                                                                     |
+| Settings                          | Independent web topic strip, desktop sidebar and mobile sheets                                                                                                                                                                                                                                                                                                                                                                                                                              | Presentation adapted through identity, appearance, billing and data management; consolidated billing/backup reliability batch implemented. Authenticated/native, permissions and end-to-end backup/restore review remain; see REDESIGN-REMAINING.md                                                                     |
+| Accounts                          | Independent browser report directory and parameters; separate desktop/mobile panels; P&L, Balance Sheet, Cash Flow, Ledger, Day Book and Fine Metal use the themed report kit (tables on web/desktop, cards on mobile)                                                                                                                                                                                                                                                                      | Registers, Notes and GSTR-2B/3B/ITC adapted through #563; remaining Books panels and real report/export/printing/device review                                                                                                                                                                                          |
+| Vendor finance                    | Browser ledger and full-page statement; existing desktop inspector/mobile cards; stale selection/allocation protection                                                                                                                                                                                                                                                                                                                                                                      | Payment/reminder/bank-preview dialogs extracted in #536; real payment, print and device review                                                                                                                                                                                                                          |
+| Distribution                      | Browser ledgers/details, desktop panels and native goods-distribution cards; platform creation/edit/payment/split/export dialogs                                                                                                                                                                                                                                                                                                                                                            | Service-business-specific presentation; interactive delivery, vendor-role, returns, document halves and compliance review                                                                                                                                                                                               |
+| Purchases                         | Browser supplier/expense ledger, native mobile cards, desktop directory; supplier history now uses all three record layouts; platform creation/detail/payment/return dialogs                                                                                                                                                                                                                                                                                                                | Interactive purchase/return, pack/RCM, native import/scanner and permission review                                                                                                                                                                                                                                      |
+| Product verification              | Dedicated web results/inspector workspace and mobile drill-down; existing Electron panel; shared controller/types with request guards                                                                                                                                                                                                                                                                                                                                                       | Native camera/scanner, full feature/role matrix, printing and visual review                                                                                                                                                                                                                                             |
+| Analytics                         | Independent browser layout (KPI strip, calendar, ranked ledgers, payroll, masters); existing desktop and mobile panels                                                                                                                                                                                                                                                                                                                                                                      | Interactive review in both themes and narrow browsers; desktop/mobile visual refresh                                                                                                                                                                                                                                    |
+| Invoices / quotations             | Independent web ledger, desktop selection/inspector and mobile cards; common display-only contract                                                                                                                                                                                                                                                                                                                                                                                          | Platform dialog frames and invoice-detail shell implemented; invoice controls/editor section composition and quotation list/detail now platform-adapted; quotation creation/conversion dialogs now adapted; shared leaf field components and interactive review remain; GST-on and cloud/native workflow review pending |
+| Sales                             | Web entry/history flow, desktop side-by-side panes, mobile entry/history tabs; entered values survive tab changes                                                                                                                                                                                                                                                                                                                                                                           | Form internals, transaction controller and sale-sharing actions still shared; real vendor/metal workflows need review                                                                                                                                                                                                   |
+| Orders                            | Platform document lists and create-dialog frame; labelled fields and persistent creation footer; shared controller retained                                                                                                                                                                                                                                                                                                                                                                 | Platform detail uses item ledger/inspector/cards with guarded loading/actions; creation forms now use platform sections and mobile item cards; adapt list headers; verify transitions, fulfillment and imports against disposable data                                                                                  |
+| Books                             | Platform workspace, overview and product/voucher lists merged in #564; ledger/group directories and editors plus account/product statements merged in #565; day book and core financial reports merged in #566; voucher editors/details merged in #567; year/period controls merged in #568; outstanding, daily status, trade registers and Books notes merged in #569; cash/bank books, quick entries and reconciliation merged in #570; PDC and Miracle import adapted in this checkpoint | Full interactive/native, permissions, accounting parity, export and import verification                                                                                                                                                                                                                                 |
+| Rewards / warranty / replacements | Rewards, warranty and replacements use app-owned web overview, desktop sidebar and mobile cards; managed dialogs, save guards and barcode-check invalidation                                                                                                                                                                                                                                                                                                                                | Reward-rule/redemption settings now adapted; full role/threshold/date/pagination/native verification remains                                                                                                                                                                                                            |
+| Cash Book                         | Multi-branch workflow and branch fixes merged in #550–552, #554–555                                                                                                                                                                                                                                                                                                                                                                                                                         | Design consistency, platform parity and branch-role review; retain latest backend scoping                                                                                                                                                                                                                               |
+| Hospitality                       | Existing floor, waiter, kitchen, queue, parcels, menu, members and reports retained                                                                                                                                                                                                                                                                                                                                                                                                         | Role-appropriate tablet/desktop/mobile layouts and operational testing                                                                                                                                                                                                                                                  |
+| Super-admin                       | Existing workflows retained                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Separate administrative screen review; preserve tenant boundaries                                                                                                                                                                                                                                                       |
 
 ## Interaction improvements
 
@@ -105,7 +105,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Checks: typecheck passed; scoped lint has zero errors and three existing effect-dependency warnings. Per user direction, no browser suites, build matrix or device tests were run for this checkpoint. Do not carry forward historical test counts as verification of these new screens.
 - Next: staff, bank and price-list forms/lists; vendor credential/detail screens; billing editor internals and remaining business modules. Full redesign and production-readiness work remain incomplete.
 
-
 ## Staff, bank and pricing continuation checkpoint
 
 - Baseline: merged customer/vendor records #537 (`c1ff19a7`). Branch: `codex/staff-bank-pricing`.
@@ -116,7 +115,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Checks: typecheck passed; scoped ESLint zero errors / one existing BankMasterView effect-dependency warning. No browser suites or build matrix were rerun, per user direction. No real financial writes or messages were sent. Visual/native verification is pending.
 - Next: remaining pricing prompt dialogs and vendor credential/detail flows, billing forms/filters, order details and remaining reporting/operational screens. Older checkpoint “next” lists are historical; use this section and the top-level coverage table for current scope. The full redesign remains incomplete.
 
-
 ## Record details and dialog continuation checkpoint
 
 - Baseline #538 (`7ae7f522`); branch `codex/record-detail-dialogs`.
@@ -126,7 +124,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Checks: TypeScript, scoped ESLint (zero errors, two existing vendor effect-dependency warnings), formatting and diff whitespace checks. No browser suites/build matrix/device verification in this checkpoint, per user direction; no real sends or financial mutations.
 - Next: billing editor fields and header/filter controls, order detail content and remaining reporting/operational modules. Verify platform interactions and real native behavior before claiming completion.
 
-
 ## Invoice controls and order details checkpoint
 
 - Baseline #539 / `86981cb0`; branch `codex/billing-controls-order-details`.
@@ -134,7 +131,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Order detail now uses each platform's record composition, including numbered line items and preserved total/GST/discount display, plus required date/contact/GSTIN and fulfillment context. Explicit loading/retry states replace falling through to the list. Late responses are discarded, pending mutations disable repeated actions, and fulfillment refreshes detail.
 - Validation: TypeScript, scoped lint with two pre-existing invoice hook warnings, formatting and whitespace checks. No browser suites, builds or native tests were run for this batch per prior user direction. No actual order/financial writes were made.
 - Next: invoice form internals, quotation header/filter/detail, order creation form internals and remaining operational/reporting modules. Full redesign remains incomplete.
-
 
 ## Billing editor and quotations checkpoint
 
@@ -145,7 +141,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Validation: TypeScript, scoped lint with three existing hook warnings, formatting and whitespace checks. Browser/build/native verification was not repeated per prior user direction; real financial writes and sharing were not executed.
 - Next: quotation create/conversion dialogs and order create fields, finer billing field extraction, reports and operational modules. This is not completion of the full redesign.
 
-
 ## Quotation and order editor checkpoint
 
 - Baseline #541 (`dd8c57ae`); branch `codex/quote-order-editors`.
@@ -154,7 +149,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Quotation conversion uses a platform AppModal with labelled quantity inputs, remaining hints and persistent actions. The controller retains quantity limits/parsing, full/partial payloads, target routing, stock effects and confirmation. Pending conversion is guarded across confirmation and network completion.
 - Checks: TypeScript, scoped lint (one existing quotation hook warning), formatting and whitespace. No browser/build/native suites rerun, and no real financial or stock writes were made. Interactive validation is pending.
 - Next: purchase/distribution presentation, report internals, remaining operations and finer-grained field extraction. Overall redesign remains incomplete.
-
 
 ## Browser purchases/distribution checkpoint
 
@@ -165,7 +159,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Validation: TypeScript, formatting and whitespace passed; scoped lint has four existing controller warnings, zero errors. No browser/build/native suites rerun per user direction; no real writes/reminders/scans/imports executed.
 - Next: purchase supplier/batch details and distribution vendor/batch/barcode drill-downs, native presentation and dialogs, then reports/operations. These modules and the overall redesign remain incomplete.
 
-
 ## Purchase history and distribution details checkpoint
 
 - Baseline #543 (`1f015042`); branch `codex/purchase-distribution-details`.
@@ -174,7 +167,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Initial purchase-batch requests have loading/retry, effect cleanup and loaded-ID matching. Back navigation from single-bill pending/error state leaves the shortcut. Existing batch-body/dialog post-mutation refreshes are unchanged.
 - Validation: TypeScript, formatting, whitespace, scoped lint with four pre-existing controller warnings and zero errors. No browser/build/native verification repeated per user direction; no actual financial/stock/reminder/compliance writes.
 - Next: purchase batch body/actions, purchase/distribution dialogs and native/mobile separation, followed by reporting/operational modules. Overall redesign remains incomplete.
-
 
 ## Purchase finance dialogs checkpoint
 
@@ -185,7 +177,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Validation: TypeScript and whitespace checks passed; scoped lint has four existing controller warnings and no errors. Changed TypeScript files formatted with Prettier. No browser/build/native suites repeated per prior user direction, and no real financial writes executed. Interactive keyboard/touch, nested modal and save/error flows remain to verify.
 - Next: purchase batch body/actions, purchase creation/returns, remaining distribution edit/split/compliance dialogs, native/mobile presentation and reporting/operations. Overall redesign remains incomplete.
 
-
 ## Purchase detail and returns checkpoint
 
 - Baseline #545 (`45fb6e32`); branch `codex/purchase-detail-workspace`.
@@ -194,7 +185,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - PurchaseReturnDialog uses the platform frame, labelled quantities and hints, selected-unit count and persistent actions. Saving disables fields/dismissal/repeat submission. Integer parsing and purchased-quantity clamps are retained. Successful returns refresh via the guarded batch-loading effect instead of a detached request.
 - Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and one pre-existing purchases unused-import warning. No browser/build/native suites rerun per prior user direction; no real stock/financial writes or printing executed. Interactive layout, keyboard/touch, return error/retry and native verification remain pending.
 - Next: purchase creation editor; remaining distribution edit/split/compliance dialogs; native supplier/history and distribution presentation; reporting/operations. Overall redesign remains incomplete.
-
 
 ## Purchase creation editor checkpoint
 
@@ -205,7 +195,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and one pre-existing purchases unused-import warning. No browser/build/native suites rerun per prior user direction; no real supplier/product/stock/financial writes executed. Interactive platform layouts, nested product creation, pending/error/retry and RCM/pack flows remain to verify.
 - Next: distribution creation/edit/split/compliance dialogs, native supplier/history and distribution presentation, reports/operations. Finer field extraction and full production verification remain; overall redesign is incomplete.
 
-
 ## Distribution batch editor checkpoint
 
 - Baseline #547 (`4ac6f8c1`); branch `codex/distribution-batch-editor`.
@@ -214,7 +203,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Saving/deleting disables fields, dismissal and conflicting actions. Delete and product-remove confirmations use managed AppModal frames above the editor. Deletion stays pending in its confirmation and failures allow retry; removal copy clarifies inventory changes occur when saving.
 - Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and three pre-existing distribution controller warnings. Browser/build/native suites not repeated per prior user direction; no real stock/financial/delete writes executed. Interactive responsive layouts, nested dialog focus, GST toggles and save/delete error/retry remain to verify.
 - Next: distribution creation, split-bill/compliance dialogs, native supplier/history and distribution presentation, reports/operations. Overall redesign remains incomplete.
-
 
 ## Distribution document dialogs checkpoint
 
@@ -225,7 +213,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Validation: TypeScript, Prettier and whitespace checks passed; scoped ESLint has no errors and three pre-existing distribution controller warnings. Browser/build/native suites not repeated per prior user direction. No actual financial/compliance writes, exports, printing or sharing executed; interactive confirmation, error/retry, keyboard/touch and native download flows remain pending.
 - Next: distribution creation, native supplier/history and distribution presentation, reporting/operations. Overall redesign and production verification remain incomplete.
 
-
 ## Distribution creation checkpoint
 
 - Baseline main through #555 (`76869449`); branch `codex/distribution-creation-editor`. Preserves newer Cash Book/branch and Mac signing changes.
@@ -234,7 +221,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Saving, cash-account preparation, inline party creation and post-save print/share pending state guard dismissal and conflicting actions. Inline customer/vendor creation uses RecordEditorDialog. Existing print/share handlers and quick-product creation are retained.
 - Validation: TypeScript, scoped ESLint (zero warnings/errors), Prettier and whitespace checks passed. No browser/build/native suites repeated per prior user direction; no actual financial/stock/customer creation, imports, printing or sharing executed. Interactive flows and post-save error recovery remain pending.
 - Updated the main progress table to reflect merged purchase/distribution dialogs and added Cash Book review. Next: native supplier/history and distribution presentation; account/report/analytics interiors; remaining operations and full production verification. Overall redesign is incomplete.
-
 
 ## Native purchase directory and supplier history checkpoint
 
@@ -245,7 +231,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Validation: TypeScript, formatting and whitespace checks passed. Scoped ESLint has no errors and one pre-existing purchases unused-import warning. Browser/build/native suites not repeated per prior user direction; no real financial writes/imports/scans executed. Device layout, directory actions, desktop selection, permissions and file-picker flows remain to verify.
 - Next: native distribution list/detail presentation, accounts/report/analytics interiors, remaining operational modules and full production verification. Overall redesign remains incomplete.
 
-
 ## Native goods-distribution workspace checkpoint
 
 - Baseline #557 (`bc2fe810`); branch `codex/native-distribution-workspace`.
@@ -254,7 +239,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Existing financial/stock calculations, API mutation payloads, reminder policy, tenant/vendor scoping and service navigation are retained. No new dependencies or business rules.
 - Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and three pre-existing distribution controller warnings. Browser/build/native suites not repeated per prior user direction; no real writes, reminders, compliance actions, printing or sharing executed. Native back navigation, vendor-role permissions, mixed GST halves, menus, dispatch and barcode flows remain to verify interactively.
 - Next: account report interiors, browser analytics, product verification and remaining operations. Service-specific presentation and full production verification remain; overall redesign is incomplete.
-
 
 ## Accounts reports and browser analytics checkpoint
 
@@ -267,13 +251,11 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Validation: TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors and one pre-existing AccountsView unused-argument warning. Browser/build/native suites not repeated per prior user direction; no report was generated against real data, and no printing, export or mutation was executed. Visual review of both themes, narrow browser, Electron density, native cards and print output remains pending.
 - Next: convert `ReportTable`, NotesView and GSTR-3B/ITC/2B bodies to the report kit, then product verification/scanner presentation. Overall redesign remains incomplete.
 
-
 ### PR #559 review fixes
 
 - Report bodies select mobile layout using `isMobileAppShell()`, including service-phone workflows independently of navigation chrome.
 - Browser analytics outstanding-party, recent-activity and payroll tables now sit in labelled, keyboard-focusable scroll regions. Their containing sections allow shrinking within the dashboard grid.
 - TypeScript, scoped lint (one existing unused `ds` warning), formatting and whitespace checks passed. Interactive/native and print verification remains pending.
-
 
 ## Accounts register layouts checkpoint
 
@@ -285,7 +267,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace passed. Browser/build/native suites not repeated per prior user direction; no actual report generation/export/printing or financial writes executed. Native layouts, both outstanding modes, stock units and print output still require interactive verification.
 - Next: Notes, GSTR-2B/3B/ITC and Books presentation; product verification and remaining operational modules. Overall redesign and production verification remain incomplete.
 
-
 ## Credit/debit notes checkpoint
 
 - Baseline #560 (`1257af0f`); branch `codex/account-notes-editor`.
@@ -295,7 +276,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace checks passed. Browser/build/native suites not repeated per prior user direction; no actual notes/financial writes or report printing/export executed. Interactive mobile input, links, save/error/retry and print output remain pending.
 - Next: GSTR-2B/3B/ITC report presentation, Books and product verification, then remaining operations and full production verification. Overall redesign remains incomplete.
 
-
 ## GSTR-3B and ITC checkpoint
 
 - Baseline #561 (`9eac8367`); branch `codex/gst-summary-itc-layouts`.
@@ -304,7 +284,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Standalone GST report bodies now receive the report layout context, including service-mobile shells. GSTR-2B presentation itself remains unchanged for the next batch; GSTR-1 retains its existing component.
 - Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace checks passed. Browser/build/native suites not repeated per prior user direction. No actual claims, portal submissions, clipboard operations or financial writes executed. Native cards, ITC save/error/retry and source/tax/total parity still require interactive verification.
 - Next: GSTR-2B reconciliation, Books, product verification and remaining operational modules. Overall redesign and production verification remain incomplete.
-
 
 ## GSTR-2B reconciliation checkpoint
 
@@ -316,7 +295,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Validation: TypeScript, scoped ESLint (one existing unused ds warning), Prettier and whitespace checks passed. Browser/build/native suites not repeated. No real JSON imports, financial writes, CSV exports or portal operations performed. Interactive keyboard/mobile layout, import failure/retry, pending-request guards and IMS save/error/retry still need verification with disposable data.
 - Next: Books presentation, product verification and remaining operational modules. Overall redesign and production verification remain incomplete.
 
-
 ## Books workspace and registers checkpoint
 
 - Baseline #563 (`1022f96f`); branch `codex/books-workspace-layouts`.
@@ -326,7 +304,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Load errors have a retry action; errors are cleared when moving to independently loaded child panels. Removed the unused search dependency from the parent loading effect; ledger search still passes to its existing controller.
 - Validation: TypeScript, scoped ESLint, Prettier and whitespace passed. Browser/build/native suites not repeated. No accounting entries, imports, period locks or financial-year operations performed. Interactive standalone/embedded navigation, item/voucher details, refresh/error/retry and mobile card layouts still require verification.
 - Next: Books ledger master and statements, day book/reports, voucher forms/details, period-lock/financial-year controls, import and remaining Books panels; then product verification and other operations. This batch does not complete Books or the overall redesign.
-
 
 ## Books ledgers and statements checkpoint
 
@@ -338,7 +315,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Validation: TypeScript, scoped ESLint, Prettier and whitespace checks passed. Browser/build/native suites not repeated. No real ledger/group mutations, deletes, accounting entries or exports performed. Interactive search ordering, save/delete failure/retry, focus restoration, date changes, empty statements, native cards and source balance/quantity parity still require disposable-data verification.
 - Next: Books day book/reports, voucher forms/details, period-lock/financial-year controls, import and remaining Books panels, then product verification and other operations. Overall redesign and production verification remain incomplete.
 
-
 ## Books day book and financial reports checkpoint
 
 - Baseline #565 (`0bb7e494`); branch `codex/books-daybook-reports`.
@@ -348,7 +324,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Failed reloads hide previous report data and provide retry. Existing cancellation guards remain. CSV endpoints, query parameters and filenames are unchanged; exports are disabled while loading/error/missing data or already exporting, with a duplicate-request guard and existing error feedback.
 - Validation: TypeScript, scoped ESLint, Prettier and whitespace checks passed. Browser/build/native suites not repeated. No actual report queries against financial data, downloads, entries or portal operations performed. Interactive platform layouts, date/locked-report switching, empty totals, source parity, last-FY comparison and CSV failure/retry remain to verify with disposable data.
 - Next: Books voucher forms/details, period locks/financial years, import and remaining operational Books panels. Product verification and other app operations remain; overall redesign and production verification are incomplete.
-
 
 ## Books voucher editors and details checkpoint
 
@@ -361,7 +336,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - TypeScript, scoped ESLint, Prettier and whitespace checks passed. Existing full browser/build/native suites not repeated. Full visual review, all voucher modes/account filters, stock/against-bill rules, native dialogs/scanners, offline/cloud and permission verification remain outstanding. No production data was mutated or deleted.
 - Next: period-lock/financial-year controls, import and remaining Books operational panels; product verification and other app modules remain. Overall redesign and production verification are incomplete.
 
-
 ## Books financial-year and period-lock checkpoint
 
 - Baseline #567 (`e0531592`); branch `codex/books-year-period-controls`.
@@ -371,7 +345,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Four new Chrome Playwright tests using mocked responses passed: close-year pending/Escape guards and failed-refresh recovery (one close POST), read-only mobile cards/action visibility, lock saving and null unlock payload, and financial-year date validation/create payload. Run `PLAYWRIGHT_CHANNEL=chrome npx playwright test -c playwright.workspace.config.ts --grep 'books year controls'`. Fixture: tests/e2e/fixtures/book-years.html and book-years.tsx.
 - TypeScript, scoped ESLint, Prettier and whitespace checks passed. No real financial year was created/closed, period lock changed, or balances carried forward. Full browser/build/native suites not repeated. Backend carry-forward, role enforcement, native date/dialog behavior, visual and offline/cloud verification remain outstanding.
 - Next: Books outstanding, funds, bank reconciliation, daily status, trade register, PDC, notes and import presentation; product verification and other operations remain. Overall redesign and production verification are incomplete.
-
 
 ## Books operational registers checkpoint
 
@@ -384,7 +357,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - TypeScript, scoped ESLint, Prettier and whitespace checks passed. No real payments, entries or financial exports were performed. Full suites not repeated. Native/visual review, collective FIFO/advance reconciliation, permissions, offline/cloud and all filter/date states still require verification.
 - Next: FundBookPanel/QuickFundEntryModal, BankReconPanel, BooksPdcPanel and MiracleImportPanel, then product verification and remaining app operations. Overall redesign and production verification are incomplete.
 
-
 ## Books funds and reconciliation checkpoint
 
 - Baseline #569 (`226de1fb`); branch `codex/books-funds-reconciliation`.
@@ -394,7 +366,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Three focused Chrome Playwright regressions passed with mocked responses: empty fund totals/account reset, quick-entry pending guards and refresh-only recovery (one POST), and reconciliation draft preservation/account freeze/statement payload/filtering. Run `PLAYWRIGHT_CHANNEL=chrome npx playwright test -c playwright.workspace.config.ts --grep 'books funds'`. Fixture: tests/e2e/fixtures/book-funds.html and book-funds.tsx.
 - TypeScript, scoped ESLint, Prettier and whitespace checks passed. No real entries, marks or statement balances were written. Existing broad/build/native suites were not repeated. Native visual interaction, all account/date states, permission enforcement, source parity and offline/cloud recovery remain to verify.
 - Next: BooksPdcPanel and MiracleImportPanel, then product verification/scanner and remaining operations. The overall redesign and production verification remain incomplete.
-
 
 ## Books post-dated cheques and Miracle import checkpoint
 
@@ -407,7 +378,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - TypeScript, scoped ESLint, Prettier and whitespace checks passed. No real cheque was created/realised/cancelled and no real archive was uploaded. Broad/build/native suites were not repeated. Archive extraction/data parity, backend permissions, all status/filter states, native file pickers/dialogs, visual review and offline/cloud workflows remain pending.
 - Next: dedicated product verification/scanner web/mobile presentation, then rewards/warranty/replacements, hospitality, remaining settings/admin/service-specific screens and cross-platform verification. Books presentation coverage has advanced; the overall redesign and production verification are still incomplete.
 
-
 ## Product verification layouts checkpoint
 
 - Baseline #571 (`13c69e92`); branch `codex/product-verification-layouts`.
@@ -418,7 +388,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Five focused Chrome Playwright checks passed with mocked data: stale search response, verification error versus not-found/retry, late verification invalidated by typing, mobile drill-down/feature gates/zero values/scan callback/no overflow, and staff totals/query reset. Run `PLAYWRIGHT_CHANNEL=chrome npx playwright test -c playwright.workspace.config.ts --grep 'verification layouts'`. Fixtures: tests/e2e/fixtures/verification.html and verification.tsx. Mobile fixture exercises the presentation component, not a native camera.
 - TypeScript, scoped ESLint, Prettier and whitespace checks passed. Broad/build/native suites were not repeated. No real company records, camera streams or print jobs were accessed. Real device scanning/camera permission/cancellation, keyboard scanner input, feature/role matrices, cross-tenant API enforcement, print parity, both themes and offline/cloud workflows remain to verify.
 - Next: rewards, warranty and replacement presentation; then remaining hospitality, settings/admin/service-specific screens and desktop/mobile analytics polish. Overall redesign and production verification remain incomplete.
-
 
 ## Rewards and customer-care layouts checkpoint
 
@@ -431,7 +400,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - TypeScript, scoped ESLint, Prettier and whitespace checks passed. No real points were redeemed or exports generated. Broad/build/native suites were not repeated. Full role/tenant enforcement, threshold edges, CSV output, desktop visual review, both themes, native modal behavior and offline/cloud workflows remain pending.
 - Next: WarrantyView and ReplacementsView. Preserve activation/update payloads, vendor/status/date filters, pagination, barcode allocation checks and replacement rules; guard stale validation responses and pending saves. Overall redesign and production verification remain incomplete.
 
-
 ## Warranty and replacement layouts checkpoint
 
 - Baseline #573 (`af69b26e`); branch `codex/warranty-replacement-layouts`.
@@ -443,7 +411,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - TypeScript, scoped ESLint, Prettier and whitespace checks passed. No real warranties were activated/edited, barcodes validated, replacements recorded or CSVs downloaded. Broad/build/native suites were not repeated. Real expiry/stock allocation/role enforcement, date/pagination combinations, CSV parity, native hardware input/back behavior, both themes and offline/cloud verification remain pending.
 - Next: individual settings sections and permission-driven controls (including reward rules), then hospitality, remaining service-specific/admin presentation and desktop/mobile analytics polish. Overall redesign and production verification remain incomplete.
 
-
 ## Reward-rule settings checkpoint
 
 - Baseline #574 (`44015276`); branch `codex/reward-rules-settings`.
@@ -453,7 +420,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - Four focused Chrome Playwright checks passed with mocked APIs: mobile read-only fields/actions and zero values, pending settings PUT/server-returned values, create then failed rules refresh with a preserved settings draft (one POST), and deletion failure/retry with pending confirmation guards. Run `PLAYWRIGHT_CHANNEL=chrome npx playwright test -c playwright.workspace.config.ts --grep 'reward rules layouts'`. Fixtures: tests/e2e/fixtures/reward-rules.html and reward-rules.tsx.
 - TypeScript, scoped ESLint, Prettier and whitespace checks passed. No real settings, rules or reward points were changed and no CSV was downloaded. Broad/build/native suites were not repeated. Server access enforcement, rule-award behavior, all threshold edge cases, edit path, exports, native interaction, both themes and offline/cloud workflows remain to verify.
 - Next: SettingsView user/access-management presentation and dialogs, then communications and other settings details; hospitality, remaining service/admin presentation and desktop/mobile analytics polish also remain. Overall redesign and production verification remain incomplete.
-
 
 ## Settings user/access-management checkpoint
 
@@ -465,7 +431,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - TypeScript, Prettier and whitespace checks passed. Scoped ESLint has no errors; SettingsView retains three pre-existing warnings (unused Palette and two effect-dependency warnings). New panel/policy/fixture code has no lint warnings. Broad/build/native suites were not repeated. Backend role/tenant enforcement, complete role/hospitality/vendor/branch matrix, enclosing SettingsView navigation, native back/keyboard, both themes and offline/cloud integration remain pending.
 - Next: EmailSettingsPanel and WhatsApp communications presentation, then remaining identity/bill/data settings, hospitality and service/admin screens. Overall redesign and production verification remain incomplete.
 
-
 ## Communications settings checkpoint
 
 - Baseline: main `d8f98a16` (merged #576). Branch: `codex/communications-settings`.
@@ -476,7 +441,6 @@ Continue with Books cash/bank fund books and quick entries, bank reconciliation,
 - No real email, WhatsApp message, campaign or account change was sent. Browser fixtures simulate desktop/mobile shells; native devices, complete SettingsView integration, tenant/backend permission enforcement and live provider interoperability remain unverified. Broad/build/native suites were not repeated.
 - Next: **WhatsAppBroadcastPanel**. Preserve recipient modes, selection, attachments, campaign progress and recipient history while adding platform presentation, explicit loading/retry states, accessible controls, pending guards and reliable polling. Then remaining identity/bill/data settings, hospitality, service/admin screens and desktop/mobile analytics polish. Overall redesign and production verification remain incomplete.
 
-
 ## Broadcast composer checkpoint
 
 Branch `codex/broadcast-settings` starts from merged #577 (`e993af27`). Campaign composition now has a workspace surface, touch-sized controls, labelled message/search inputs and selected audience state. Search-result bulk selection preserves selections outside the filter. Recipient load failures offer retry and block sends, stale list responses are ignored, and a native disabled fieldset plus synchronous pending guard protects sends and edits. Disconnected sessions cannot submit through the handler. Existing recipient modes, API payloads and attachments remain.
@@ -485,13 +449,11 @@ Validation: TypeScript and scoped ESLint pass; focused mocked browser coverage e
 
 Next: broadcast connection/history load errors, campaign polling recovery and resumption, recipient delivery-history presentation, attachment validation and visual review. This is the composer checkpoint, not completion of the entire broadcast redesign. Continue in the durable redesign worktree and preserve the original checkout.
 
-
 ## Broadcast history checkpoint
 
 Latest branch: `codex/broadcast-history`, based on merged #578 (`28a6e8b1`). Campaign and recipient history now use ReportLedger tables/cards via the existing platform layout context. Overview failures and recipient failures expose retries. Pending recipient states are displayed accurately instead of being marked failed. Running campaigns resume polling on mount; recursive requests avoid overlap, ignore stale results after cleanup, stop on failure and offer read-only retry. No automatic campaign resubmission occurs. Audience selection now exposes aria-pressed.
 
 TypeScript and scoped lint pass. Focused mocked composer and history/recovery browser checks pass; no real messages sent. Native and visual verification remain pending. Next: attachment validation/read lifecycle, ambiguous send-failure recovery and multi-running-campaign review, then remaining identity/bill/data settings. The broadcast redesign and full production verification remain incomplete. Resume this checkpoint instead of older branch instructions above.
-
 
 ## Broadcast attachment and uncertain-send checkpoint
 
@@ -501,13 +463,11 @@ Unconfirmed POST outcomes retain the draft and block another send in the mounted
 
 TypeScript and scoped lint pass; focused mocked checks cover invalid/valid attachment selection and removal, uncertain submission lock, history refresh, acknowledgment and existing composer/history flows. No real messages sent. Native/visual and real attachment interoperability remain pending. Next: multi-running-campaign review and durable submission recovery, then remaining identity/bill/data settings. Preserve the original checkout; continue in the redesign worktree.
 
-
 ## Multiple-campaign monitoring checkpoint
 
 Latest: `codex/broadcast-campaign-monitor`, based on merged #580 (`99c95fd4`). All running campaigns returned by overview are now polled sequentially. A failed status read does not prevent other campaigns in that round from updating; a visible read-only retry resumes updates. History preserves its row order and displays all API-returned rows rather than silently truncating to five. The progress summary identifies its campaign.
 
 TypeScript/scoped lint and focused mocked broadcast checks pass, including two concurrent running campaigns, one failing status request and six history rows. No real messages sent. Native and visual review remain outstanding. Durable uncertain-send recovery/backend idempotency remain unresolved; the current acknowledgment guard still lasts only for the mounted panel. Next: evaluate tenant-scoped backend idempotency before claiming reliable resend protection, or continue the remaining identity/bill/data presentation work with this limitation documented.
-
 
 ## Business identity / tax presentation checkpoint
 
@@ -515,13 +475,11 @@ Latest branch `codex/business-identity-settings`, based on merged #581 (`73893f0
 
 TypeScript, formatting, whitespace checks and scoped lint pass (three existing SettingsView warnings). No new browser or native tests run for this presentation extraction; authenticated visual/keyboard and profile-save integration review remain pending. No real profile data changed. Next: remaining company appearance and billing/data settings presentation. Durable campaign duplicate-send prevention remains a separate backend reliability task.
 
-
 ## Appearance settings checkpoint
 
 Latest branch `codex/appearance-settings`, based on merged #582 (`71c9e161`). Appearance controls use scoped workspace styles, responsive option grids and at least 44px control heights. Language/navigation choices have labelled groups and aria-pressed selection; language options identify their language. Navigation visibility labels wrap, switches retain their existing accessible names/states, and reduced motion disables their transitions. Preference storage, role-derived tab availability, voice selection and handlers remain unchanged.
 
 TypeScript, formatting and whitespace checks pass. Scoped lint reports only the same three SettingsView warnings. No new browser/native tests or authenticated visual checks performed for this presentation-only batch. Next: billing preferences and data-management presentation; full theme/keyboard/native review remains pending. Durable campaign idempotency remains a separate unresolved backend task.
-
 
 ## Billing preferences presentation checkpoint
 
@@ -529,13 +487,11 @@ Latest branch `codex/billing-preferences`, based on merged #583 (`9873afb2`). Bi
 
 TypeScript, formatting and whitespace checks pass; scoped lint has the same three SettingsView warnings. No browser/native test or real settings write performed. Authenticated visual/save integration review remains pending. Next: data-management presentation, plus separate billing reliability work for failed initial loads and asynchronous logo/signature read lifecycle. Durable broadcast idempotency remains unresolved.
 
-
 ## Data-management presentation checkpoint
 
 Latest branch `codex/data-management-settings`, based on merged #584 (`d9b86397`). Data-management actions have responsive grouping, workspace spacing, larger controls and labelled backup preference fields. Restore file selection is now visually hidden but keyboard-focusable, with a visible focus outline on its label. PercentProgressBar exposes its existing stage label as its accessible name. Existing Admin/platform gates, export/restore handlers, destructive confirmation and scheduling behavior are unchanged. Cloud automatic backup remains a preference only as already explained in the UI.
 
 TypeScript, formatting and whitespace checks pass; scoped lint has the same three SettingsView warnings. No actual backup/export/restore or browser/native check performed. Next: billing settings load/file-read reliability, backup preference save/error handling and authenticated keyboard/visual review. Durable campaign idempotency and broader platform verification remain unresolved.
-
 
 ## Consolidated settings reliability checkpoint
 
@@ -545,7 +501,6 @@ BackupPreferences replaces four overlapping auto-save handlers with one explicit
 
 Focused mocked browser coverage verifies load/save failure recovery, GST coupling, pending controls, bank retry, image read failure/success, explicit backup saves, offline frequency normalization and custom interval validation. No real company settings, backups, restores or messages were changed. Full authenticated/native integration remains unverified.
 
-
 ## Hospitality guest-queue workflow checkpoint
 
 Web uses an intake column and stacked ledgers, desktop uses reception controls beside a two-lane board, and mobile uses called/waiting cards with expandable intake. App-owned layout files share a presentation-only slot contract. The queue controller retains server ordering, API paths/payloads and parent application permission gates. No capacity restriction was added beyond displaying existing seat counts.
@@ -553,7 +508,6 @@ Web uses an intake column and stacked ledgers, desktop uses reception controls b
 Issue token, call-next, call, seat, no-show and leave all use a synchronous pending guard and visible errors. Polling waits for the previous refresh and stops on failure; read-only refresh recovers without repeating an acknowledged mutation. Failed mutation results prompt queue review. Drafts survive failures; successful token creation clears intake before refresh. AppModal supplies platform presentation/focus handling; closing is blocked during a seating request. Refreshes remove unavailable tables and invalidate guests no longer called.
 
 Six focused mocked workflow checks pass; TypeScript, scoped lint, formatting and whitespace checks pass. Web, desktop and mobile screenshots reviewed. No live guest/table writes performed. Full authenticated role/backend-race and physical-device review remain pending. Next: complete floor/table-order workflow as one coherent batch.
-
 
 ## Floor / table-order checkpoint
 
