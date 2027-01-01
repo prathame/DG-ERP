@@ -3845,3 +3845,231 @@ test('hospitality menu batch import guards pending close and flags an uncertain 
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Import dishes from CSV / Excel' })).toHaveCount(0);
 });
+
+test.describe('hospitality membership batch', () => {
+  const fixture = '/tests/e2e/fixtures/hospitality-members.html';
+  const plan = {
+    id: 'p',
+    name: 'Regular',
+    period: 'monthly',
+    fee: 100,
+    discount_percent: 10,
+    use_member_prices: false,
+    active: true,
+  };
+  const member = {
+    id: 'm',
+    name: 'Maya',
+    phone: '9999999999',
+    plan_id: 'p',
+    plan_name: 'Regular',
+    status: 'active',
+    valid_until: '2027-02-01',
+    valid_from: '2027-01-01',
+    currently_active: true,
+  };
+  test('plan load recovery, validation and pending edits retain failed drafts', async ({ page }, testInfo) => {
+    let failRead = true;
+    let failWrite = true;
+    let writes = 0;
+    let release: (() => void) | undefined;
+    await page.route('**/api/**', async r => {
+      const path = new URL(r.request().url()).pathname;
+      if (r.request().method() === 'PUT') {
+        writes++;
+        expect(r.request().postDataJSON()).toEqual({
+          name: 'Regular plus',
+          period: 'yearly',
+          fee: 0,
+          discountPercent: 15,
+          useMemberPrices: true,
+          active: false,
+        });
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        return failWrite
+          ? r.fulfill({ status: 500, json: { error: 'Plan save unavailable' } })
+          : r.fulfill({ json: { plan: {} } });
+      }
+      if (failRead) return r.fulfill({ status: 500, json: { error: 'Connection unavailable' } });
+      return r.fulfill({ json: path.endsWith('/membership-plans') ? { plans: [plan] } : { members: [member] } });
+    });
+    await page.goto(fixture);
+    await expect(page.getByRole('alert')).toContainText('could not be refreshed');
+    await expect(page.getByRole('button', { name: 'Plans', exact: true })).toBeDisabled();
+    failRead = false;
+    await page.getByRole('button', { name: 'Retry memberships' }).click();
+    await page.getByRole('button', { name: 'Plans', exact: true }).click();
+    await page.screenshot({ path: testInfo.outputPath('membership-web.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Edit plan Regular' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Regular plus');
+    await dialog.getByRole('textbox', { name: 'Fee (₹)' }).fill('');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('valid fee');
+    await dialog.getByRole('textbox', { name: 'Fee (₹)' }).fill('0');
+    await dialog.getByRole('textbox', { name: 'Discount %' }).fill('101');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('0–100');
+    await dialog.getByRole('textbox', { name: 'Discount %' }).fill('15');
+    await dialog.getByRole('combobox', { name: 'Period' }).selectOption('yearly');
+    await dialog.getByRole('checkbox', { name: 'Use member prices on dishes (when set)' }).check();
+    await dialog.getByRole('checkbox', { name: 'Active', exact: true }).uncheck();
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => writes).toBe(1);
+    release!();
+    await expect(dialog.getByRole('alert')).toContainText('Plan save unavailable');
+    await expect(dialog.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Regular plus');
+    failWrite = false;
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(() => writes).toBe(2);
+    release!();
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test('mobile enrollment, status edits and server-validity filters preserve payloads', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let members: object[] = [member, { ...member, id: 'inactive', name: 'Ravi', currently_active: false }];
+    const bodies: object[] = [];
+    await page.route('**/api/**', r => {
+      const path = new URL(r.request().url()).pathname;
+      if (r.request().method() !== 'GET') {
+        bodies.push(r.request().postDataJSON());
+        if (r.request().method() === 'POST') members.push({ ...member, id: 'new', name: 'Asha', phone: '8888888888' });
+        return r.fulfill({ json: { member: {} } });
+      }
+      return r.fulfill({ json: path.endsWith('/membership-plans') ? { plans: [plan] } : { members } });
+    });
+    await page.goto(`${fixture}?mobile&dark`);
+    await page.getByRole('combobox', { name: 'Membership status' }).selectOption('not-current');
+    await expect(page.getByRole('button', { name: 'Edit member Ravi' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Edit member Maya' })).toHaveCount(0);
+    await page.getByRole('combobox', { name: 'Membership status' }).selectOption('all');
+    await page.getByRole('searchbox', { name: 'Search members' }).fill('regular');
+    await page.screenshot({ path: testInfo.outputPath('membership-mobile.png'), fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByRole('button', { name: 'Add member', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Asha');
+    await dialog.getByRole('textbox', { name: 'Phone', exact: true }).fill('8888888888');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(bodies[0]).toEqual({ name: 'Asha', phone: '8888888888', planId: 'p' });
+    await page.getByRole('button', { name: 'Edit member Asha' }).click();
+    await dialog.getByRole('combobox', { name: 'Status', exact: true }).selectOption('cancelled');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(bodies[1]).toEqual({ name: 'Asha', phone: '8888888888', planId: 'p', status: 'cancelled' });
+  });
+
+  test('desktop renewal requires confirmation, guards pending work and blocks immediate uncertain retry', async ({
+    page,
+  }, testInfo) => {
+    let renewals = 0;
+    let release: (() => void) | undefined;
+    let fail = true;
+    await page.route('**/api/**', async r => {
+      const path = new URL(r.request().url()).pathname;
+      if (path.endsWith('/renew')) {
+        renewals++;
+        expect(r.request().postDataJSON()).toEqual({});
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        return fail
+          ? r.fulfill({ status: 500, json: { error: 'Renewal response lost' } })
+          : r.fulfill({ json: { member } });
+      }
+      return r.fulfill({ json: path.endsWith('/membership-plans') ? { plans: [plan] } : { members: [member] } });
+    });
+    await page.goto(`${fixture}?desktop`);
+    await expect(page.getByRole('button', { name: 'Renew Maya' })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('membership-desktop.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Renew Maya' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('2027-02-01');
+    expect(renewals).toBe(0);
+    await dialog.getByRole('button', { name: 'Renew membership', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Renew membership', exact: true })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => renewals).toBe(1);
+    release!();
+    await expect(dialog.getByRole('alert')).toContainText('Renewal response lost');
+    await expect(dialog.getByRole('button', { name: 'Renew membership', exact: true })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    fail = false;
+    await page.getByRole('button', { name: 'Renew Maya' }).click();
+    await dialog.getByRole('button', { name: 'Renew membership', exact: true }).click();
+    await expect.poll(() => renewals).toBe(2);
+    release!();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByLabel('Notice')).toHaveText('Membership renewed');
+  });
+
+  test('plan deletion keeps a single managed dialog and surfaces server rejection', async ({ page }) => {
+    let fail = true;
+    await page.route('**/api/**', r => {
+      const path = new URL(r.request().url()).pathname;
+      if (r.request().method() === 'DELETE')
+        return fail
+          ? r.fulfill({ status: 409, json: { error: 'Members use this plan' } })
+          : r.fulfill({ json: { ok: true } });
+      return r.fulfill({ json: path.endsWith('/membership-plans') ? { plans: [plan] } : { members: [] } });
+    });
+    await page.goto(fixture);
+    await page.getByRole('button', { name: 'Plans', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit plan Regular' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(dialog).toHaveCount(1);
+    await expect(dialog).toContainText('Only allowed if no members');
+    await dialog.getByRole('button', { name: 'Delete plan', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('Members use this plan');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveAccessibleName('Edit plan');
+    fail = false;
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Delete plan', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  });
+});
+
+test('hospitality membership batch plan import protects pending work and reports uncertainty', async ({ page }) => {
+  let writes = 0;
+  let release: (() => void) | undefined;
+  await page.route('**/api/**', async r => {
+    const path = new URL(r.request().url()).pathname;
+    if (path.endsWith('/membership-plans/batch')) {
+      writes++;
+      expect(r.request().postDataJSON()).toEqual({ items: [{ name: 'Regular', period: 'monthly', fee: '100' }] });
+      await new Promise<void>(resolve => {
+        release = resolve;
+      });
+      return r.fulfill({ status: 500, json: { error: 'Import response lost' } });
+    }
+    return r.fulfill({ json: path.endsWith('/membership-plans') ? { plans: [] } : { members: [] } });
+  });
+  await page.goto('/tests/e2e/fixtures/hospitality-members.html');
+  await page.getByRole('button', { name: 'Plans', exact: true }).click();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'plans.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('name,period,fee\nRegular,monthly,100\n'),
+  });
+  await page.getByRole('button', { name: 'Import 1 plans', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Importing...' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Close import' }).click();
+  await expect(page.getByRole('heading', { name: 'Import plans from CSV / Excel' })).toBeVisible();
+  await expect.poll(() => writes).toBe(1);
+  release!();
+  await expect(page.getByText('Import result could not be confirmed')).toBeVisible();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Import plans from CSV / Excel' })).toHaveCount(0);
+});

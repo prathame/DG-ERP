@@ -2,13 +2,13 @@
 
 > Current plan: [REDESIGN-REMAINING.md](REDESIGN-REMAINING.md). This supersedes older “next” instructions below. Deliver complete workflow batches, not small styling PRs.
 
-Current checkpoint: `codex/hospitality-menu`, based on merged parcel PR #590 (`64c9d443`). Menu/category/modifier management, catalog filters, guarded editors/deletion and import uncertainty handling are grouped in this batch. See REDESIGN-REMAINING.md for verification limits.
+Current checkpoint: `codex/hospitality-memberships`, based on merged menu PR #591 (`4781ca43`). Membership plans, directory, enrollment/editing, renewal confirmation and guarded plan imports are grouped in this batch. See REDESIGN-REMAINING.md for verification limits.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue from main if the hospitality-menu PR is merged; otherwise inspect that branch first. Read REDESIGN-REMAINING.md as the authoritative backlog. Preserve the original checkout, use the durable redesign worktree, and deliver larger coherent workflow batches with focused tests and explicit verification limits.
+> Continue from main if the hospitality-memberships PR is merged; otherwise inspect that branch first. Read REDESIGN-REMAINING.md as the authoritative backlog. Preserve the original checkout, use the durable redesign worktree, and deliver larger coherent workflow batches with focused tests and explicit verification limits.
 
 ## Implemented
 
