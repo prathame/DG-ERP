@@ -3164,7 +3164,7 @@ test.describe('hospitality floor order batch', () => {
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Name / number').fill('Window');
     await dialog.getByRole('button', { name: 'Save table' }).click();
-    await expect(page.getByLabel('Notice')).toContainText('Save failed');
+    await expect(dialog.getByRole('alert')).toContainText('Save failed');
     await expect(dialog.getByLabel('Name / number')).toHaveValue('Window');
     await dialog.getByRole('button', { name: 'Save table' }).click();
     await expect(dialog.getByLabel('Name / number')).toBeDisabled();
@@ -4072,4 +4072,179 @@ test('hospitality membership batch plan import protects pending work and reports
   await expect(page.getByText('Import result could not be confirmed')).toBeVisible();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Import plans from CSV / Excel' })).toHaveCount(0);
+});
+
+test.describe('hospitality operations batch', () => {
+  const fixture = '/tests/e2e/fixtures/hospitality-operations.html';
+  const sales = {
+    period: 'today',
+    periodStart: '2027-01-01',
+    sales: {
+      revenue: 123.75,
+      orderCount: 2,
+      dineIn: { revenue: 100.25, orders: 1 },
+      parcel: { revenue: 23.5, orders: 1 },
+    },
+    byDay: [{ date: '2027-01-01', revenue: 123.75, orders: 2, dineIn: 1, parcel: 1 }],
+    expenses: { total: 10.5, count: 1, byCategory: [{ category: 'Supplies', total: 10.5, count: 1 }] },
+    gst: { chargeGst: true, pricesIncludeGst: true, note: 'Server GST note' },
+  };
+  test('sales period changes hide stale figures, ignore superseded results and retain paise', async ({
+    page,
+  }, testInfo) => {
+    let first = true;
+    let release: (() => void) | undefined;
+    let returned = false;
+    await page.route('**/api/**', async r => {
+      const week = new URL(r.request().url()).searchParams.get('period') === 'week';
+      if (first) {
+        first = false;
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+      }
+      await r.fulfill({
+        json: { ...sales, period: week ? 'week' : 'today', sales: { ...sales.sales, revenue: week ? 987.65 : 123.75 } },
+      });
+      if (!week) returned = true;
+    });
+    await page.goto(`${fixture}?accounts`);
+    await expect.poll(() => !!release).toBe(true);
+    await page.getByRole('button', { name: 'This week', exact: true }).click();
+    await expect(page.getByText('₹987.65', { exact: true })).toBeVisible();
+    release!();
+    await expect.poll(() => returned).toBe(true);
+    await expect(page.getByText('₹987.65', { exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Daily sales' })).toContainText('₹123.75');
+    await expect(page.getByRole('region', { name: 'Expenses by category' })).toContainText('₹10.50');
+    await page.screenshot({
+      path: testInfo.outputPath('hospitality-sales-web.png'),
+      fullPage: true,
+      animations: 'disabled',
+    });
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export daily sales' }).click();
+    expect((await download).suggestedFilename()).toContain('hospitality-sales-week');
+  });
+  test('mobile accounts exposes retry instead of zero totals after a failed period load', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let fail = true;
+    await page.route('**/api/**', r =>
+      fail ? r.fulfill({ status: 500, json: { error: 'Summary unavailable' } }) : r.fulfill({ json: sales }),
+    );
+    await page.goto(`${fixture}?accounts&mobile&dark`);
+    await expect(page.getByRole('alert')).toContainText('Summary unavailable');
+    await expect(page.getByText('₹0.00', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Export daily sales' })).toBeDisabled();
+    fail = false;
+    await page.getByRole('button', { name: 'Refresh report' }).click();
+    await expect(page.getByRole('region', { name: 'Daily sales' })).toContainText('₹123.75');
+    await expect(page.getByRole('region', { name: 'GST note' })).toContainText('Server GST note');
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await page.screenshot({
+      path: testInfo.outputPath('hospitality-sales-mobile.png'),
+      fullPage: true,
+      animations: 'disabled',
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    fail = true;
+    await page.getByRole('button', { name: 'This week', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('Summary unavailable');
+    await expect(page.getByRole('region', { name: 'Daily sales' })).toHaveCount(0);
+  });
+  test('desktop overview separates live counts from selected-period sales', async ({ page }, testInfo) => {
+    await page.route('**/api/**', r =>
+      r.fulfill({
+        json: {
+          period: 'today',
+          periodStart: '2027-01-01',
+          tables: { total: 8, occupied: 3, billing: 1, available: 2, cleaning: 2 },
+          orders: { revenue: 123.75, total: 2, dineIn: 1, parcel: 1 },
+          kitchenQueueDepth: 5,
+          parcelsOpen: 2,
+          queueWaiting: 4,
+        },
+      }),
+    );
+    await page.goto(`${fixture}?desktop`);
+    await expect(page.getByRole('region', { name: 'Live service' })).toContainText('4/8');
+    await expect(page.getByRole('region', { name: 'Live service' })).toContainText('Waiting parties');
+    await expect(page.getByText('₹123.75', { exact: true })).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath('hospitality-overview-desktop.png'),
+      fullPage: true,
+      animations: 'disabled',
+    });
+  });
+
+  test('floor bulk cancellation guards exact selection, pending Escape and partial failures', async ({ page }) => {
+    const tables = [
+      { id: 'a', name: 'Garden 1', zone: 'Garden', seats: 4, status: 'occupied', open_items: 1 },
+      { id: 'b', name: 'Garden 2', zone: 'Garden', seats: 2, status: 'available', open_items: 0 },
+    ];
+    let writes = 0;
+    let release: (() => void) | undefined;
+    await page.route('**/api/**', async r => {
+      if (r.request().method() === 'POST') {
+        expect(r.request().postDataJSON()).toEqual({ tableIds: ['a'] });
+        writes++;
+        await new Promise<void>(resolve => {
+          release = resolve;
+        });
+        return r.fulfill({ json: { cancelled: 0, errors: ['Busy order changed'] } });
+      }
+      return r.fulfill({ json: { tables } });
+    });
+    await page.goto('/tests/e2e/fixtures/hospitality-floor.html');
+    await page.getByRole('button', { name: 'Manage tables' }).click();
+    await page.getByRole('checkbox', { name: 'Select Garden 1', exact: true }).check();
+    await page.getByRole('checkbox', { name: 'Select Garden 2', exact: true }).check();
+    await page.getByRole('button', { name: 'Cancel orders (1)' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Garden 1 · Garden');
+    await expect(dialog).not.toContainText('Garden 2');
+    await dialog.getByRole('button', { name: 'Cancel orders', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Working…' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => writes).toBe(1);
+    release!();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByLabel('Notice')).toContainText('Cancelled 0; 1 failed');
+  });
+  test('floor bulk deletion retains failure context and recovers refresh errors', async ({ page }) => {
+    let failRead = false;
+    let failWrite = true;
+    const table = { id: 't', name: 'Hall 1', zone: 'Main', seats: 4, status: 'available', open_items: 0 };
+    await page.route('**/api/**', r => {
+      if (r.request().method() === 'POST') {
+        expect(r.request().postDataJSON()).toEqual({ ids: ['t'] });
+        failRead = failWrite;
+        return failWrite
+          ? r.fulfill({ status: 500, json: { error: 'Delete response lost' } })
+          : r.fulfill({ json: { deleted: 1, errors: [] } });
+      }
+      return failRead
+        ? r.fulfill({ status: 500, json: { error: 'Floor offline' } })
+        : r.fulfill({ json: { tables: [table] } });
+    });
+    await page.goto('/tests/e2e/fixtures/hospitality-floor.html');
+    await page.getByRole('button', { name: 'Manage tables' }).click();
+    await page.getByRole('checkbox', { name: 'Select Hall 1' }).check();
+    await page.getByRole('button', { name: 'Delete selected (1)' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Delete selected', exact: true }).click();
+    await expect(dialog.getByRole('alert').first()).toContainText('Delete response lost');
+    await expect(dialog.getByRole('button', { name: 'Delete selected', exact: true })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    failRead = false;
+    failWrite = false;
+    await page.getByRole('button', { name: 'Retry floor' }).click();
+    await page.getByRole('button', { name: 'Delete selected (1)' }).click();
+    await dialog.getByRole('button', { name: 'Delete selected', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByLabel('Notice')).toContainText('Deleted 1 table(s)');
+  });
 });
