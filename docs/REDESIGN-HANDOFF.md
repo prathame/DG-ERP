@@ -2,13 +2,13 @@
 
 > Current plan: [REDESIGN-REMAINING.md](REDESIGN-REMAINING.md). This supersedes older “next” instructions below. Deliver complete workflow batches, not small styling PRs.
 
-Current checkpoint: `codex/cashbook-navigation-notices`, based on merged mobile clearance PR #596 (`55ce6a9a`). Cash Book mobile grants/navigation and startup destinations are fixed; subscription/trial reminders now use notifications only, and branch creation/deletion lives in Settings → Branches. See REDESIGN-REMAINING.md for verification and remaining work.
+Current checkpoint: `codex/cashbook-home-mobile-access`, based on merged main through #603 (`c6c02a32`). Restore the separate Cash Book Home mobile grant/toggle introduced by the newer Home route. Explicit access denials remain respected. See REDESIGN-REMAINING.md.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue from main if the cashbook-navigation-notices PR is merged; otherwise inspect that branch first. Read REDESIGN-REMAINING.md as the authoritative backlog. Preserve the original checkout, use the durable redesign worktree, and deliver larger coherent workflow batches with focused tests and explicit verification limits.
+> Continue from main if the cashbook-home-mobile-access PR is merged; otherwise inspect that branch first. Read REDESIGN-REMAINING.md as the authoritative backlog. Preserve the original checkout, use the durable redesign worktree, and deliver larger coherent workflow batches with focused tests and explicit verification limits.
 
 ## Implemented
 

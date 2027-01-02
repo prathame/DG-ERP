@@ -466,6 +466,7 @@ const LazyFallback = () => (
 );
 
 const nativeTabSymbols: Record<string, string> = {
+  cashbook_home: 'house',
   cashbook: 'indianrupeesign.circle',
   analytics: 'chart.bar.xaxis',
   masters: 'person.2',
@@ -1517,6 +1518,7 @@ export default function App() {
   })();
   const mobileNavIds = mobilePrimaryTabIds(user?.businessType, user?.role, servicePhoneUx);
   const mobileNavLabel: Record<string, string> = {
+    cashbook_home: 'Home',
     cashbook: tc('cashbook', 'Cash Book'),
     analytics: t('nav.analytics'),
     masters: t('nav.masters'),

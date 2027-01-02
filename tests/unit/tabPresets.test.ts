@@ -112,9 +112,10 @@ describe('tabPresets', () => {
     expect(TAB_PRESETS.manufacturer.hosp_parcels.visible).toBe(false);
   });
 
-  it('cashbook preset exposes only Cash Book + Settings; other types keep cashbook hidden', () => {
+  it('cashbook preset exposes Home, Cash Book and Settings; other types keep cashbook hidden', () => {
     const p = TAB_PRESETS.cashbook;
     expect(p.cashbook.visible).toBe(true);
+    expect(p.cashbook_home.visible).toBe(true);
     expect(p.settings.visible).toBe(true);
     // Everything else is off — the tenant is a cash-book-only vertical
     expect(p.analytics.visible).toBe(false);

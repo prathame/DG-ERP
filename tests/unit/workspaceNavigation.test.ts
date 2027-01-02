@@ -16,6 +16,8 @@ describe('Cash Book navigation', () => {
     expect(isTabVisibleForUser('cashbook', preset, true)).toBe(true);
     expect(resolveTabAccess('cashbook', { role: 'Admin', permissions: { accounts: 'full' } })).toBe('full');
     expect(resolveTabAccess('cashbook', { role: 'Admin', permissions: { accounts: 'hidden' } })).toBe('hidden');
+    expect(resolveTabAccess('cashbook_home', { role: 'Admin', permissions: { accounts: 'hidden' } })).toBe('hidden');
+    expect(resolveTabAccess('cashbook_home', { role: 'Admin', permissions: { accounts: 'view' } })).toBe('view');
     expect(isTabVisibleForUser('cashbook', { ...preset, cashbook: { label: 'Cash Book', visible: false } }, true)).toBe(
       false,
     );

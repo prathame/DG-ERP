@@ -46,7 +46,7 @@ const baseAllVisible = (overrides: Partial<TabConfig> = {}): TabConfig => ({
   job_work: { label: 'Job Work', visible: false },
   // Cash Book — multi-branch daily cash-in/cash-out; only the cashbook preset shows it
   cashbook: { label: 'Cash Book', visible: false },
-  cashbook_home: { label: 'Cashbook Home', visible: false },
+  cashbook_home: { label: 'Cash Book Home', visible: false },
   // Ledgers/vouchers / Miracle — off in base; BOOKS_ON enables under Accounts for every named type
   // Device Settings collapses the family to one `books` toggle; book_* remain for SA / deep links
   books: { label: 'Ledgers & vouchers', visible: false },
@@ -161,7 +161,7 @@ export const TAB_PRESETS: Record<NamedBusinessType, TabConfig> = {
     rewards: { label: 'Rewards', visible: false },
     chatbot: { label: 'Chatbot', visible: false },
     cashbook: { label: 'Cash Book', visible: true },
-    cashbook_home: { label: 'Cashbook Home', visible: true },
+    cashbook_home: { label: 'Cash Book Home', visible: true },
     settings: { label: 'Settings', visible: true },
   }),
 };
