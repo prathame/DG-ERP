@@ -25,20 +25,45 @@ const router = Router();
  * Also carries the tenant business_type — cashbook tenants are write-locked to
  * branch users (head office is view-only).
  */
-type UserScope = { branchId: string | null; businessType: string };
+type UserScope = { branchId: string | null; businessType: string; visibleBranchIds: string[] | null };
 
 async function resolveUserScope(req: AuthRequest, tenantId: string): Promise<UserScope> {
   const userId = req.user?.userId;
-  if (!userId) return { branchId: null, businessType: 'manufacturer' };
+  if (!userId) return { branchId: null, businessType: 'manufacturer', visibleBranchIds: null };
   const row = (
     await pool.query(
-      `SELECT u.branch_id, COALESCE(t.business_type, 'manufacturer') AS business_type
+      `SELECT u.branch_id, u.visible_branch_ids, COALESCE(t.business_type, 'manufacturer') AS business_type
        FROM users u JOIN tenants t ON u.tenant_id = t.id
        WHERE u.id = $1 AND u.tenant_id = $2`,
       [userId, tenantId],
     )
-  ).rows[0] as { branch_id: string | null; business_type: string } | undefined;
-  return { branchId: row?.branch_id ?? null, businessType: row?.business_type || 'manufacturer' };
+  ).rows[0] as { branch_id: string | null; visible_branch_ids: string[] | null; business_type: string } | undefined;
+  const vids = row?.visible_branch_ids as string[] | null;
+  return {
+    branchId: row?.branch_id ?? null,
+    businessType: row?.business_type || 'manufacturer',
+    visibleBranchIds: vids?.length ? vids : null,
+  };
+}
+
+function visibleBranchSet(scope: UserScope): string[] | null {
+  if (!scope.branchId) return null; // head office: unrestricted
+  if (!scope.visibleBranchIds?.length) return [scope.branchId]; // own branch only
+  const set = new Set([scope.branchId, ...scope.visibleBranchIds]);
+  return [...set];
+}
+
+function buildBranchFilter(
+  scope: UserScope,
+  queryBranchId: string | null | undefined,
+): { filter: string[] | null; error?: string } {
+  const visible = visibleBranchSet(scope);
+  if (visible === null) return { filter: queryBranchId ? [queryBranchId] : null }; // head office
+  if (queryBranchId) {
+    if (!visible.includes(queryBranchId)) return { filter: null, error: 'Branch not accessible' };
+    return { filter: [queryBranchId] };
+  }
+  return { filter: visible };
 }
 
 type ExpenseRowOut = {
@@ -76,10 +101,11 @@ router.get('/api/expenses', async (req, res) => {
     const tenantId = req.headers['x-tenant-id'] as string;
     if (!tenantId) return res.status(401).json({ error: 'Tenant ID required' });
     const { category, from, to } = req.query;
-    // Branch scope: forced for branch staff; optional filter for head office (?branchId=)
     const userScope = await resolveUserScope(req as AuthRequest, tenantId);
-    const branchFilter =
-      userScope.branchId ?? (typeof req.query.branchId === 'string' && req.query.branchId ? req.query.branchId : null);
+    const queryBranchId = typeof req.query.branchId === 'string' && req.query.branchId ? req.query.branchId : null;
+    const branchFilterResult = buildBranchFilter(userScope, queryBranchId);
+    if (branchFilterResult.error) return res.status(403).json({ error: branchFilterResult.error });
+    const branchFilter = branchFilterResult.filter; // null = all, string[] = allowed set
 
     // CSV export — direct ops query, no pagination
     if (req.query.format === 'csv') {
@@ -100,7 +126,7 @@ router.get('/api/expenses', async (req, res) => {
         params.push(to);
       }
       if (branchFilter) {
-        sql += ` AND branch_id = $${idx++}`;
+        sql += ` AND branch_id = ANY($${idx++})`;
         params.push(branchFilter);
       }
       sql += ' ORDER BY expense_date DESC';
@@ -223,7 +249,7 @@ router.get('/api/expenses', async (req, res) => {
       params.push(to);
     }
     if (branchFilter) {
-      where += ` AND e.branch_id = $${idx++}`;
+      where += ` AND e.branch_id = ANY($${idx++})`;
       params.push(branchFilter);
     }
     // Staff payroll rows are mirrored into expenses for audit; list them only under Staff.
@@ -339,8 +365,10 @@ router.get('/api/expenses/cash-summary', async (req, res) => {
     const tenantId = req.headers['x-tenant-id'] as string;
     if (!tenantId) return res.status(401).json({ error: 'Tenant ID required' });
     const userScope = await resolveUserScope(req as AuthRequest, tenantId);
-    const branchFilter =
-      userScope.branchId ?? (typeof req.query.branchId === 'string' && req.query.branchId ? req.query.branchId : null);
+    const queryBranchId = typeof req.query.branchId === 'string' && req.query.branchId ? req.query.branchId : null;
+    const bf = buildBranchFilter(userScope, queryBranchId);
+    if (bf.error) return res.status(403).json({ error: bf.error });
+    const branchFilter = bf.filter;
     const today = new Date().toISOString().slice(0, 10);
     const from = (typeof req.query.from === 'string' && req.query.from) || today;
     const to = (typeof req.query.to === 'string' && req.query.to) || today;
@@ -348,7 +376,7 @@ router.get('/api/expenses/cash-summary', async (req, res) => {
     const params: unknown[] = [tenantId, from, to];
     let where = 'WHERE tenant_id = $1 AND expense_date >= $2 AND expense_date <= $3';
     if (branchFilter) {
-      where += ` AND branch_id = $4`;
+      where += ` AND branch_id = ANY($4)`;
       params.push(branchFilter);
     }
     const rows = (
@@ -369,6 +397,147 @@ router.get('/api/expenses/cash-summary', async (req, res) => {
         branchId: r.branch_id,
         moneyIn: Number(r.money_in),
         moneyOut: Number(r.money_out),
+      })),
+    });
+  } catch (err) {
+    return handleApiError(req, res, err);
+  }
+});
+
+/** Home: cash-flow hero + quick-entry context for a single day (defaults to today). */
+router.get('/api/expenses/home-summary', async (req, res) => {
+  try {
+    const tenantId = req.headers['x-tenant-id'] as string;
+    if (!tenantId) return res.status(401).json({ error: 'Tenant ID required' });
+    const userScope = await resolveUserScope(req as AuthRequest, tenantId);
+    const queryBranchId = typeof req.query.branchId === 'string' && req.query.branchId ? req.query.branchId : null;
+    const bf = buildBranchFilter(userScope, queryBranchId);
+    if (bf.error) return res.status(403).json({ error: bf.error });
+    const branchFilter = bf.filter;
+    const today = (typeof req.query.date === 'string' && req.query.date) || new Date().toISOString().slice(0, 10);
+
+    // Opening balance = cumulative net before today (branch-scoped)
+    const openingParams: unknown[] = [tenantId, today];
+    let openingWhere = 'WHERE tenant_id = $1 AND expense_date < $2';
+    if (branchFilter) {
+      openingWhere += ' AND branch_id = ANY($3)';
+      openingParams.push(branchFilter);
+    }
+    const openingRow = (
+      await pool.query(
+        `SELECT COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END), 0) AS opening
+         FROM expenses ${openingWhere}`,
+        openingParams,
+      )
+    ).rows[0] as { opening: string };
+
+    // Today's totals + counts
+    const todayParams: unknown[] = [tenantId, today];
+    let todayWhere = 'WHERE tenant_id = $1 AND expense_date = $2';
+    if (branchFilter) {
+      todayWhere += ' AND branch_id = ANY($3)';
+      todayParams.push(branchFilter);
+    }
+    const todayRow = (
+      await pool.query(
+        `SELECT
+           COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS money_in,
+           COALESCE(SUM(CASE WHEN direction <> 'in' THEN amount ELSE 0 END), 0) AS money_out,
+           COUNT(*)::int AS total_count,
+           COUNT(*) FILTER (WHERE direction = 'in')::int AS in_count,
+           COUNT(*) FILTER (WHERE direction <> 'in')::int AS out_count
+         FROM expenses ${todayWhere}`,
+        todayParams,
+      )
+    ).rows[0] as { money_in: string; money_out: string; total_count: number; in_count: number; out_count: number };
+
+    // Hourly sparkline: group by hour of created_at (fallback to 0 if no timestamp)
+    const hourlyRows = (
+      await pool.query(
+        `SELECT EXTRACT(HOUR FROM COALESCE(created_at, expense_date::timestamp))::int AS hr,
+                SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END) AS net
+         FROM expenses ${todayWhere}
+         GROUP BY hr ORDER BY hr`,
+        todayParams,
+      )
+    ).rows as { hr: number; net: string }[];
+
+    // Recent transactions (latest 5 today)
+    let recentBranch = '';
+    if (branchFilter) {
+      recentBranch = ' AND e.branch_id = $3';
+    }
+    const recentRows = (
+      await pool.query(
+        `SELECT e.id, e.category, e.description, e.amount, e.direction, e.payment_method,
+                e.reference_number, e.branch_id, e.expense_date, e.created_at,
+                b.name AS branch_name
+         FROM expenses e
+         LEFT JOIN branches b ON b.id = e.branch_id AND b.tenant_id = e.tenant_id
+         ${todayWhere.replace('WHERE', 'WHERE e.')}
+         ORDER BY e.created_at DESC NULLS LAST, e.expense_date DESC
+         LIMIT 5`,
+        todayParams,
+      )
+    ).rows as Record<string, unknown>[];
+
+    // Build cumulative hourly points for sparkline
+    const hourMap = new Map<number, number>();
+    for (const r of hourlyRows) hourMap.set(Number(r.hr), Number(r.net));
+    let cumulative = 0;
+    const sparkline: { hour: number; cumulative: number }[] = [];
+    for (let h = 0; h < 24; h++) {
+      if (hourMap.has(h)) cumulative += hourMap.get(h)!;
+      sparkline.push({ hour: h, cumulative });
+    }
+    // Only include hours that had activity (or compress to active hours for cleaner chart)
+    const activeSparkline = hourlyRows.length
+      ? hourlyRows
+          .map(r => {
+            cumulative = 0;
+            return r;
+          })
+          .reduce(
+            (acc, _, idx) => {
+              if (idx === 0) acc.cum = 0;
+              acc.cum += Number(hourlyRows[idx].net);
+              acc.points.push({ hour: Number(hourlyRows[idx].hr), cumulative: acc.cum });
+              return acc;
+            },
+            { cum: 0, points: [] as { hour: number; cumulative: number }[] },
+          ).points
+      : [];
+
+    const opening = Number(openingRow.opening) || 0;
+    const moneyIn = Number(todayRow.money_in) || 0;
+    const moneyOut = Number(todayRow.money_out) || 0;
+    const netMovement = moneyIn - moneyOut;
+    const closing = opening + netMovement;
+
+    res.json({
+      date: today,
+      branchId: branchFilter,
+      opening,
+      closing,
+      netMovement,
+      moneyIn,
+      moneyOut,
+      inCount: Number(todayRow.in_count) || 0,
+      outCount: Number(todayRow.out_count) || 0,
+      totalCount: Number(todayRow.total_count) || 0,
+      sparkline: activeSparkline.length ? activeSparkline : sparkline.filter(p => p.cumulative !== 0),
+      recent: recentRows.map(r => ({
+        id: String(r.id),
+        category: String(r.category || ''),
+        description: r.description ? String(r.description) : null,
+        amount: Number(r.amount) || 0,
+        direction: String(r.direction || 'out') as 'in' | 'out',
+        paymentMethod: String(r.payment_method || 'Cash'),
+        referenceNumber: r.reference_number ? String(r.reference_number) : null,
+        branchId: r.branch_id ? String(r.branch_id) : null,
+        branchName: r.branch_name ? String(r.branch_name) : null,
+        expenseDate: String(r.expense_date),
+        createdAt: r.created_at ? String(r.created_at) : null,
       })),
     });
   } catch (err) {

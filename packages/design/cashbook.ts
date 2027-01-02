@@ -55,6 +55,7 @@ export interface CashBookLayoutProps {
     busy: boolean;
     canWrite: boolean;
     userBranchId: string | null;
+    visibleBranchIds?: string[] | null;
     branchName: (id?: string | null) => string;
     onRefresh: () => void;
     onToday: () => void;

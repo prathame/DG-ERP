@@ -45,7 +45,11 @@ function inr(amount: number) {
   return `₹${Number(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-export function CashBookView({ user }: { user?: { id?: string; role?: string; branchId?: string | null } | null }) {
+export function CashBookView({
+  user,
+}: {
+  user?: { id?: string; role?: string; branchId?: string | null; visibleBranchIds?: string[] | null } | null;
+}) {
   const { toast } = useToast();
   const userBranchId = user?.branchId ?? null;
   const canWrite = !!userBranchId;
@@ -81,6 +85,22 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
     paymentMethod: 'Cash',
     description: '',
   });
+  // Home quick-entry → Cash Book: pre-select direction and open add-entry
+  useEffect(() => {
+    try {
+      const dir = sessionStorage.getItem('cashbook_quick_direction') as 'in' | 'out' | null;
+      if (dir === 'in' || dir === 'out') {
+        sessionStorage.removeItem('cashbook_quick_direction');
+        if (canWrite) {
+          setForm(f => ({ ...f, direction: dir, category: '' }));
+          setAddOpen(true);
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [canWrite]);
+
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -106,9 +126,11 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
       active = false;
     };
   }, [branchVersion, user?.id]);
+  const isFirstLoad = !snapshot;
   useEffect(() => {
     let active = true;
-    setSnapshot(null);
+    // Keep existing snapshot visible while refetching — only blank on first load
+    if (isFirstLoad) setSnapshot(null);
     setLoadError('');
     if (!validRange) {
       setLoading(false);
@@ -131,7 +153,7 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
     return () => {
       active = false;
     };
-  }, [from, to, effectiveBranch, key, validRange, version]);
+  }, [from, to, effectiveBranch, key, validRange, version, isFirstLoad]);
   const branchName = (id?: string | null) =>
     id ? branches.find(branch => branch.id === id)?.name || 'Unknown branch' : 'Head Office';
   const refresh = () => setVersion(v => v + 1);
@@ -179,7 +201,7 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
       if (!mounted.current) return;
       setAddOpen(false);
       setForm(f => ({ ...f, category: '', amount: '', description: '' }));
-      toast('Entry saved', 'success');
+      if (mode !== 'mobile') toast('Entry saved', 'success');
     });
   }
   async function removeConfirmed() {
@@ -190,7 +212,7 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
       await api.expenses.delete(target.entry.id);
       if (!mounted.current) return;
       setConfirm(null);
-      toast('Entry deleted', 'success');
+      if (mode !== 'mobile') toast('Entry deleted', 'success');
     });
   }
   const rangeError = !validRange ? 'Choose a valid date range with From on or before To.' : '';
@@ -218,6 +240,7 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
           busy,
           canWrite,
           userBranchId,
+          visibleBranchIds: user?.visibleBranchIds ?? null,
           branchName,
           onRefresh: refresh,
           onToday: () => {

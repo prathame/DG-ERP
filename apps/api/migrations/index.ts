@@ -268,4 +268,17 @@ export const migrations: Migration[] = [
       END $$;
     `,
   },
+
+  /**
+   * 0010 — Cross-branch view: branch users may be granted visibility into specific other branches.
+   * visible_branch_ids is a TEXT[] of branch IDs (excluding own branch). NULL/empty = own branch only.
+   * Writes stay locked to users.branch_id; only reads widen via ANY(visible_branch_ids).
+   */
+  {
+    id: '0010_visible_branch_ids',
+    up: `
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS visible_branch_ids TEXT[] DEFAULT NULL;
+      CREATE INDEX IF NOT EXISTS idx_users_visible_branch_ids ON users USING GIN (visible_branch_ids);
+    `,
+  },
 ];

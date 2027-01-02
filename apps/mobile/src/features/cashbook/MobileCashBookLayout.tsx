@@ -23,26 +23,36 @@ import type { CashBookLayoutProps } from '../../../../../packages/design/cashboo
 function fmtINR(n: number) {
   return `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
+function toDateOnly(iso: string): string {
+  // Handles DATE strings "2027-01-02", ISO "2027-01-02T00:00:00.000Z", or "2027-01-02 00:00:00"
+  const m = String(iso).match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : iso;
+}
 function fmtDateLabel(iso: string) {
+  const dOnly = toDateOnly(iso);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dOnly)) return iso;
   try {
-    const d = new Date(iso + 'T00:00:00');
+    const d = new Date(dOnly + 'T00:00:00');
+    if (isNaN(d.getTime())) return dOnly;
     return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   } catch {
-    return iso;
+    return dOnly;
   }
 }
 function fmtDateShort(iso: string) {
+  const dOnly = toDateOnly(iso);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dOnly)) return iso;
   try {
-    const d = new Date(iso + 'T00:00:00');
+    const d = new Date(dOnly + 'T00:00:00');
+    if (isNaN(d.getTime())) return dOnly;
     return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   } catch {
-    return iso;
+    return dOnly;
   }
 }
 function timeFromDate(iso: string) {
-  const t = iso.slice(11, 16);
-  if (t) return t;
-  return fmtDateShort(iso.slice(0, 10));
+  // Expenses are date-only; show the date, not a fake time
+  return fmtDateShort(toDateOnly(iso));
 }
 function PaymentMethodIcon({ method, size = 13 }: { method: string; size?: number }) {
   const m = method.toLowerCase();
@@ -74,12 +84,15 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
     return () => window.removeEventListener('keydown', h);
   }, []);
 
+  const canSwitchBranch = !d?.userBranchId || !!d?.visibleBranchIds?.length;
   const displayBranchLabel = useMemo(() => {
     if (!d) return 'All Branches';
-    if (d.userBranchId) return d.branchName(d.userBranchId);
     if (d.branchFilter) return d.branchName(d.branchFilter);
+    if (d.userBranchId && !d.visibleBranchIds?.length) return d.branchName(d.userBranchId);
+    if (d.userBranchId && d.visibleBranchIds?.length)
+      return d.branchFilter ? d.branchName(d.branchFilter) : `${d.branchName(d.userBranchId)} + others`;
     return 'All Branches';
-  }, [d?.userBranchId, d?.branchFilter, d?.branchName]);
+  }, [d?.userBranchId, d?.branchFilter, d?.branchName, d?.visibleBranchIds]);
 
   const dateLabel = useMemo(() => {
     if (!d) return '';
@@ -191,7 +204,7 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
                 <ChevronDown size={12} className="cbm-chip-caret" aria-hidden />
               </button>
 
-              {!d.userBranchId ? (
+              {canSwitchBranch ? (
                 <button
                   type="button"
                   className="cbm-chip"
@@ -306,7 +319,7 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
           </div>
         )}
 
-        {d.loading && (
+        {d.loading && !filteredEntries && (
           <div className="cbm-state">
             <div className="cbm-skeleton" />
             <div className="cbm-skeleton" style={{ width: '70%' }} />
@@ -314,8 +327,8 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
           </div>
         )}
 
-        {/* Entry cards */}
-        {!d.loading && filteredEntries && (
+        {/* Entry cards — keep old data visible while refreshing */}
+        {filteredEntries && (
           <>
             {filteredEntries.length === 0 ? (
               <div className="cbm-empty">
@@ -443,7 +456,7 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
       )}
 
       {/* Branch Sheet */}
-      {branchSheetOpen && !d.userBranchId && (
+      {branchSheetOpen && canSwitchBranch && (
         <div className="cbm-overlay" role="presentation" onClick={() => setBranchSheetOpen(false)}>
           <div
             className="cbm-sheet"
@@ -464,18 +477,23 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
               </button>
             </div>
             <div className="cbm-sheet-list">
-              <button
-                type="button"
-                className={`cbm-sheet-item${!d.branchFilter ? ' cbm-sheet-item-active' : ''}`}
-                onClick={() => {
-                  d.onBranchFilter('');
-                  setBranchSheetOpen(false);
-                }}
-              >
-                <span>All Branches</span>
-                {!d.branchFilter && <Check size={18} className="cbm-check" aria-hidden />}
-              </button>
-              {d.branches.map(b => (
+              {(!d.userBranchId || d.visibleBranchIds?.length) && (
+                <button
+                  type="button"
+                  className={`cbm-sheet-item${!d.branchFilter ? ' cbm-sheet-item-active' : ''}`}
+                  onClick={() => {
+                    d.onBranchFilter('');
+                    setBranchSheetOpen(false);
+                  }}
+                >
+                  <span>All Branches</span>
+                  {!d.branchFilter && <Check size={18} className="cbm-check" aria-hidden />}
+                </button>
+              )}
+              {(d.userBranchId && d.visibleBranchIds?.length
+                ? d.branches.filter(b => b.id === d.userBranchId || d.visibleBranchIds!.includes(b.id))
+                : d.branches
+              ).map(b => (
                 <button
                   key={b.id}
                   type="button"
@@ -902,8 +920,8 @@ html.dark .cbm-delete-btn:hover { background: rgba(147,0,10,0.4); }
 .cbm-empty-hint { font-size: 13px; color: var(--cb-text-variant); margin-top: 6px; }
 .cbm-empty-action { margin-top: 12px; padding: 8px 16px; border-radius: 999px; background: var(--cb-primary); color: #fff; font-size: 13px; font-weight: 600; border: 0; cursor: pointer; }
 html.dark .cbm-empty-action { color: #001946; }
-.cbm-spacer { height: 80px; }
-.cbm-fab { position: fixed; bottom: max(84px, calc(16px + var(--safe-bottom, 0px))); right: 16px; z-index: 40; display: inline-flex; align-items: center; gap: 8px; padding: 14px 20px; border-radius: 999px; background: var(--cb-primary); color: #fff; font-size: 14px; font-weight: 600; border: 0; box-shadow: 0 4px 16px rgba(51,102,204,0.35); cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; }
+.cbm-spacer { height: 100px; }
+.cbm-fab { position: fixed; bottom: calc(88px + var(--safe-bottom, 0px) + env(safe-area-inset-bottom, 0px)); right: 16px; z-index: 55; display: inline-flex; align-items: center; gap: 8px; padding: 14px 20px; border-radius: 999px; background: var(--cb-primary); color: #fff; font-size: 14px; font-weight: 600; border: 0; box-shadow: 0 4px 16px rgba(51,102,204,0.35); cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; }
 html.dark .cbm-fab { color: #001946; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
 .cbm-fab:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(51,102,204,0.4); }
 .cbm-fab:active { transform: scale(0.96); }
