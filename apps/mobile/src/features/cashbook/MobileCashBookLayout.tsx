@@ -902,8 +902,8 @@ html.dark .cbm-delete-btn:hover { background: rgba(147,0,10,0.4); }
 .cbm-empty-hint { font-size: 13px; color: var(--cb-text-variant); margin-top: 6px; }
 .cbm-empty-action { margin-top: 12px; padding: 8px 16px; border-radius: 999px; background: var(--cb-primary); color: #fff; font-size: 13px; font-weight: 600; border: 0; cursor: pointer; }
 html.dark .cbm-empty-action { color: #001946; }
-.cbm-spacer { height: 80px; }
-.cbm-fab { position: fixed; bottom: max(84px, calc(16px + var(--safe-bottom, 0px))); right: 16px; z-index: 40; display: inline-flex; align-items: center; gap: 8px; padding: 14px 20px; border-radius: 999px; background: var(--cb-primary); color: #fff; font-size: 14px; font-weight: 600; border: 0; box-shadow: 0 4px 16px rgba(51,102,204,0.35); cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; }
+.cbm-spacer { height: 100px; }
+.cbm-fab { position: fixed; bottom: calc(88px + var(--safe-bottom, 0px) + env(safe-area-inset-bottom, 0px)); right: 16px; z-index: 55; display: inline-flex; align-items: center; gap: 8px; padding: 14px 20px; border-radius: 999px; background: var(--cb-primary); color: #fff; font-size: 14px; font-weight: 600; border: 0; box-shadow: 0 4px 16px rgba(51,102,204,0.35); cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; }
 html.dark .cbm-fab { color: #001946; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
 .cbm-fab:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(51,102,204,0.4); }
 .cbm-fab:active { transform: scale(0.96); }
