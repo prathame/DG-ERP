@@ -49,7 +49,7 @@ const blankForm = (): UserForm => ({
 });
 
 const URM_CSS = `
-.urm-root {
+.urm-root, .urm-overlay, .urm-sheet {
   --urm-bg: #faf9fa;
   --urm-surface: #ffffff;
   --urm-surface-low: #f5f3f4;
@@ -64,12 +64,14 @@ const URM_CSS = `
   --urm-error-container: #ffdad6;
   --urm-tertiary-fixed: #f9e37a;
   --urm-on-tertiary-fixed: #211b00;
+}
+.urm-root {
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
   display: flex;
   flex-direction: column;
   gap: 20px;
 }
-html.dark .urm-root {
+html.dark .urm-root, html.dark .urm-overlay, html.dark .urm-sheet {
   --urm-bg: #121316;
   --urm-surface: #1b1d22;
   --urm-surface-low: #23262d;
@@ -232,7 +234,8 @@ html.dark .urm-overlay { background: rgba(0,0,0,0.55); }
   width: 100%;
   max-width: 420px;
   max-height: min(92vh, 760px);
-  overflow-y: auto;
+  max-height: min(calc(92dvh - env(safe-area-inset-bottom, 0px) - 16px), 760px);
+  overflow: hidden;
   background: var(--urm-surface);
   border: 1px solid var(--urm-border);
   border-radius: 16px;
@@ -261,8 +264,8 @@ html.dark .urm-overlay { background: rgba(0,0,0,0.55); }
   font-size: 18px;
   cursor: pointer;
 }
-.urm-sheet-body { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 16px; }
-.urm-sheet-footer { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 16px 20px; border-top: 1px solid var(--urm-border-soft); }
+.urm-sheet-body { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 16px; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height: 0; }
+.urm-sheet-footer { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 16px 20px; border-top: 1px solid var(--urm-border-soft); flex-shrink: 0; background: var(--urm-surface); position: sticky; bottom: 0; }
 .urm-fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 14px; }
 .urm-field { display: flex; flex-direction: column; gap: 6px; }
 .urm-field-label { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--urm-text-variant); }
