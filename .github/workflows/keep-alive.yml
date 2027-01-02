@@ -1,29 +1,49 @@
-# Ping Render every 10 minutes so the free web service does not sleep.
-# Manual run: GitHub → Actions → "Keep Render Awake" → Run workflow
+# Best-effort backup only: GitHub schedules can be delayed or dropped.
+# Use an external 5-minute monitor for free-tier warming; paid Render compute
+# removes idle sleeping. See docs/RENDER-AVAILABILITY.md.
 name: Keep Render Awake
 
 on:
   schedule:
-    # ~every 10 min (GitHub cron can drift a few minutes)
-    - cron: '*/10 * * * *'
+    # Same frequency, away from the top of the hour. Not an uptime guarantee.
+    - cron: '3,13,23,33,43,53 * * * *'
   workflow_dispatch:
+
+permissions: {}
 
 jobs:
   hello:
     name: Ping /api/hello
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 6
     steps:
-      - name: GET hello
+      - name: GET hello with cold-start recovery
         env:
-          # Optional repo variable; defaults to current Render URL
           KEEP_ALIVE_URL: ${{ vars.RENDER_KEEP_ALIVE_URL }}
+        shell: bash
         run: |
           set -euo pipefail
           URL="${KEEP_ALIVE_URL:-https://dhandho-2kdx.onrender.com/api/hello}"
-          echo "Pinging $URL"
-          code=$(curl -sS -o /tmp/hello.json -w '%{http_code}' --max-time 60 "$URL")
-          echo "HTTP $code"
-          cat /tmp/hello.json || true
-          echo
-          test "$code" = "200"
+          case "$URL" in
+            https://*) ;;
+            *) echo '::error::RENDER_KEEP_ALIVE_URL must use HTTPS'; exit 1 ;;
+          esac
+          response=$(mktemp)
+          trap 'rm -f "$response"' EXIT
+          # Three bounded GET attempts tolerate a sleeping service waking up.
+          # An HTML Render loading page is not a successful API response.
+          for attempt in 1 2 3; do
+            code=000
+            if code=$(curl --silent --show-error --output "$response" \
+              --write-out '%{http_code}' --connect-timeout 10 --max-time 90 \
+              --max-filesize 65536 --header 'Cache-Control: no-cache' --url "$URL"); then
+              if [[ "$code" == 200 ]] && jq -e '.ok == true' "$response" >/dev/null 2>&1; then
+                echo "API responded successfully on attempt $attempt."
+                exit 0
+              fi
+            fi
+            echo "Attempt $attempt did not return a healthy API response (HTTP $code)."
+            if [[ "$attempt" != 3 ]]; then sleep 5; fi
+          done
+          echo '::error::Render API did not respond successfully after three attempts. Check Render events, quotas and logs.'
+          exit 1

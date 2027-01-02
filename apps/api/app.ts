@@ -618,6 +618,7 @@ export function createApp(): express.Application {
 
   /** Tiny public ping (no DB) — keep-alive cron / manual click. */
   app.get('/api/hello', (_req, res) => {
+    res.set('Cache-Control', 'no-store');
     res.json({ ok: true, message: 'hello', ts: new Date().toISOString() });
   });
 
