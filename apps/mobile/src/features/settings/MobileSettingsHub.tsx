@@ -170,7 +170,7 @@ const MSH_CSS = `
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding: 20px 16px 32px;
+  padding: 20px 16px calc(var(--app-bottom-nav, 56px) + var(--safe-bottom, 0px) + 24px);
   background: var(--msh-bg);
   min-height: 100%;
   font-family: var(--msh-font);

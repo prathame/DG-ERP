@@ -33,7 +33,6 @@ import {
 } from '../../components/ui';
 import { DesktopAnalyticsDashboard } from '../../../apps/desktop/src/DesktopAnalyticsDashboard';
 import { MobileAnalyticsDashboard } from '../../../apps/mobile/src/MobileAnalyticsDashboard';
-import { MobileHomeCashFlow } from '../../../apps/mobile/src/features/home/MobileHomeCashFlow';
 import { WebAnalyticsDashboard } from '../../../apps/web/features/analytics/WebAnalyticsDashboard';
 import { MetricInfoTip } from './MetricInfoTip';
 import { TransactionCalendar } from './TransactionCalendar';
@@ -429,22 +428,6 @@ export function AnalyticsView({
           hideCustomerMaster={!cfg.features.customerTracking}
         />
       </motion.div>
-    );
-  }
-
-  if (cfg.type === 'cashbook' && isMobileAppShell()) {
-    return (
-      <MobileHomeCashFlow
-        onQuickEntry={dir => {
-          try {
-            sessionStorage.setItem('cashbook_quick_direction', dir);
-          } catch {
-            /* ignore */
-          }
-          setActiveTab('cashbook' as Tab);
-        }}
-        onViewAll={() => setActiveTab('cashbook' as Tab)}
-      />
     );
   }
 

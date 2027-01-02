@@ -3,7 +3,7 @@ import { api } from '../../api';
 import { AppModal, LoadingSpinner } from '../../components/ui';
 import { isServiceMobileMode } from '../../platforms/service-mobile/mode';
 import { isMobileAppShell } from '../../lib/mobileAppShell';
-import { Shield, Plus, Trash2, Settings2 } from 'lucide-react';
+import { Plus, Trash2, Settings2 } from 'lucide-react';
 import { getBusinessConfig } from '../../lib/businessTypeConfig';
 import { useTranslation } from '../../i18n';
 import { CustomerCareSurface } from '../customer-care/CustomerCareSurface';
@@ -554,17 +554,7 @@ export function UserAccessPanel({
               <Plus size={16} aria-hidden /> Add User
             </button>
           </div>
-          <div className="urm-info-card">
-            <div className="urm-info-head">
-              <Shield size={18} className="urm-info-icon" aria-hidden />
-              <h3 className="urm-info-title">Role and access</h3>
-            </div>
-            <p className="urm-info-body">
-              Role presets supply the starting permissions. Read includes viewing and printing; Write includes creating,
-              editing and deleting. Settings Write requires an Admin role.
-            </p>
-            {!editor && lookupNotice && <div className="urm-notice">{lookupNotice}</div>}
-          </div>
+          {!editor && lookupNotice && <div className="urm-notice">{lookupNotice}</div>}
           <div className="urm-directory">
             <h3 className="urm-section-title">Team directory</h3>
             {loading ? (
@@ -927,14 +917,7 @@ export function UserAccessPanel({
                 </button>
               </div>
             </section>
-            <section className="business-sheet accounts-register-controls">
-              <h3>Role and access</h3>
-              <p className="record-field-hint">
-                Role presets supply the starting permissions. Read includes viewing and printing; Write includes
-                creating, editing and deleting. Settings Write requires an Admin role.
-              </p>
-              {!editor && lookupNotice}
-            </section>
+            {!editor && lookupNotice}
           </>
         }
         controls={<h3>Team directory</h3>}

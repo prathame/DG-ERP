@@ -283,13 +283,8 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
         </div>
 
         {/* Notices */}
-        {(d.rangeError || d.loadError || d.branchError || (!d.canWrite && !d.loading)) && (
+        {(d.rangeError || d.loadError || d.branchError) && (
           <div className="cbm-notices">
-            {!d.canWrite && !d.loading && (
-              <p className="cbm-notice cbm-notice-info">
-                Head-office access is read-only. Branch users can add entries.
-              </p>
-            )}
             {d.rangeError && (
               <p className="cbm-notice cbm-notice-error" role="alert">
                 {d.rangeError}
@@ -443,8 +438,6 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
             <p className="cbm-empty-hint">Select a date range to load entries.</p>
           </div>
         )}
-
-        <div className="cbm-spacer" />
       </div>
 
       {/* FAB */}
@@ -839,7 +832,7 @@ html.dark .cbm-root {
   --cb-shadow: 0 1px 8px rgba(0,0,0,0.35);
   --cb-shadow-lg: 0 12px 40px rgba(0,0,0,0.55);
 }
-.cbm-scroll { padding: 16px 16px 0; display: flex; flex-direction: column; gap: 12px; padding-bottom: 24px; }
+.cbm-scroll { padding: 16px 16px 0; display: flex; flex-direction: column; gap: 12px; padding-bottom: calc(var(--app-bottom-nav, 64px) + var(--safe-bottom, 0px) + 80px); }
 .cbm-bento { background: var(--cb-surface); border: 1px solid var(--cb-border); border-radius: var(--cb-radius); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .cbm-bento-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cbm-chips { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
@@ -920,7 +913,7 @@ html.dark .cbm-delete-btn:hover { background: rgba(147,0,10,0.4); }
 .cbm-empty-hint { font-size: 13px; color: var(--cb-text-variant); margin-top: 6px; }
 .cbm-empty-action { margin-top: 12px; padding: 8px 16px; border-radius: 999px; background: var(--cb-primary); color: #fff; font-size: 13px; font-weight: 600; border: 0; cursor: pointer; }
 html.dark .cbm-empty-action { color: #001946; }
-.cbm-spacer { height: 100px; }
+.cbm-spacer { height: 16px; }
 .cbm-fab { position: fixed; bottom: calc(88px + var(--safe-bottom, 0px) + env(safe-area-inset-bottom, 0px)); right: 16px; z-index: 55; display: inline-flex; align-items: center; gap: 8px; padding: 14px 20px; border-radius: 999px; background: var(--cb-primary); color: #fff; font-size: 14px; font-weight: 600; border: 0; box-shadow: 0 4px 16px rgba(51,102,204,0.35); cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; }
 html.dark .cbm-fab { color: #001946; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
 .cbm-fab:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(51,102,204,0.4); }

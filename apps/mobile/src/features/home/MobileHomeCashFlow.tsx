@@ -316,6 +316,7 @@ const HCB_CSS = `
   flex-direction: column;
   gap: 14px;
   padding: 16px;
+  padding-bottom: calc(var(--app-bottom-nav, 64px) + var(--safe-bottom, 0px) + 48px);
   background: var(--hcb-bg);
   min-height: 100%;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;

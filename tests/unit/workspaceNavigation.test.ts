@@ -5,9 +5,9 @@ import { getTabPreset, isPermissionModuleRelevant, isTabVisibleForUser } from '.
 
 describe('Cash Book navigation', () => {
   it('starts Cash Book tenants in their ledger and offers it as a mobile destination', () => {
-    expect(workspaceHomeTab('cashbook')).toBe('cashbook');
-    expect(mobilePrimaryTabIds('cashbook', 'Admin', false)).toEqual(['cashbook']);
-    expect(mobilePrimaryTabIds('cashbook', 'Staff', true)).toEqual(['cashbook']);
+    expect(workspaceHomeTab('cashbook')).toBe('cashbook_home');
+    expect(mobilePrimaryTabIds('cashbook', 'Admin', false)).toEqual(['cashbook_home', 'cashbook']);
+    expect(mobilePrimaryTabIds('cashbook', 'Staff', true)).toEqual(['cashbook_home', 'cashbook']);
     expect(workspaceHomeTab('service')).toBe('analytics');
   });
   it('keeps accounts permissions editable for Cash Book while preserving explicit denials', () => {

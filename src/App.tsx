@@ -9,6 +9,7 @@ import { QuickAddMenu } from './components/layout/QuickAddMenu';
 import { api } from './api';
 import {
   LayoutDashboard,
+  House,
   BookUser,
   ShieldCheck,
   Gift,
@@ -148,6 +149,7 @@ const PurchasesView = lazy(() =>
   import('./features/purchases/PurchasesView').then(m => ({ default: m.PurchasesView })),
 );
 const CashBookView = lazy(() => import('./features/cashbook/CashBookView').then(m => ({ default: m.CashBookView })));
+const CashbookHomeView = lazy(() => import('./features/cashbook/CashbookHomeAdapter'));
 const QuotationsView = lazy(() =>
   import('./features/quotations/QuotationsView').then(m => ({ default: m.QuotationsView })),
 );
@@ -977,6 +979,7 @@ export default function App() {
     hosp_menu: BookOpen,
     hosp_members: IdCard,
     cashbook: Wallet,
+    cashbook_home: House,
   };
   const navLabel = (id: string, fallback: string) => tc(id, fallback);
   const navItem = (id: string, fallback: string, show: boolean) => ({
@@ -992,6 +995,7 @@ export default function App() {
       label: '',
       items: [
         navItem('analytics', t('nav.analytics'), tv('analytics')),
+        navItem('cashbook_home', tc('cashbook_home', 'Home'), tv('cashbook_home')),
         navItem('masters', t('nav.masters'), tv('masters')),
         navItem('cashbook', tc('cashbook', 'Cash Book'), tv('cashbook')),
       ],
@@ -2100,6 +2104,9 @@ export default function App() {
                         />
                       )}
                       {canAccess(activeTab) && activeTab === 'sales' && <SalesEntryView user={user} />}
+                      {canAccess(activeTab) && activeTab === 'cashbook_home' && (
+                        <CashbookHomeView user={user} setActiveTab={setActiveTab as (t: string) => void} />
+                      )}
                       {canAccess(activeTab) && activeTab === 'cashbook' && <CashBookView user={user} />}
                       {canAccess(activeTab) && activeTab === 'purchases' && (
                         <PurchasesView
