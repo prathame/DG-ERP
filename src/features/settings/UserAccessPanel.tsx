@@ -559,7 +559,7 @@ export function UserAccessPanel({
             <h3 className="urm-section-title">Team directory</h3>
             {loading ? (
               <div className="urm-loading" role="status">
-                <LoadingSpinner /> Loading users\u2026
+                <LoadingSpinner /> Loading users…
               </div>
             ) : loadError ? (
               <div className="urm-error" role="alert">
@@ -638,8 +638,8 @@ export function UserAccessPanel({
                 <h2 className="urm-sheet-title">
                   {editor.account ? 'Edit: ' + editor.account.name : 'Create new user'}
                 </h2>
-                <button type="button" className="urm-sheet-close" onClick={closeEditor}>
-                  \u00d7
+                <button type="button" className="urm-sheet-close" onClick={closeEditor} aria-label="Close">
+                  ×
                 </button>
               </header>
               <form id="user-access-editor-mobile" onSubmit={save} className="urm-sheet-body">
@@ -685,7 +685,7 @@ export function UserAccessPanel({
                           value={form.password}
                           onChange={e => setForm({ ...form, password: e.target.value })}
                           className="urm-input"
-                          placeholder="\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
+                          placeholder="••••••••"
                         />
                       </label>
                     </>
