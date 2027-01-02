@@ -1,3 +1,4 @@
+import { MobileAccountSettingsShell } from './MobileAccountSettingsShell';
 import { BranchSettingsPanel } from './BranchSettingsPanel';
 import { BackupPreferences } from './BackupPreferences';
 import { BusinessTaxFields } from './BusinessTaxFields';
@@ -1895,8 +1896,20 @@ export function SettingsView({
               <BranchSettingsPanel />
             </React.Fragment>
           )}
-          {/* Auth Section */}
-          <div className={cn(settingsPanel(), !showTab('personal') && 'hidden')}>
+          {/* Mobile: Stitch account_settings_minimal — replaces entire personal tab */}
+          {capMobileSettings && (
+            <div className={cn(!showTab('personal') && 'hidden')}>
+              <MobileAccountSettingsShell
+                user={user}
+                profileForm={profileForm}
+                setProfileForm={setProfileForm}
+                handleProfileSave={handleProfileSave}
+                profileSubmitting={profileSubmitting}
+              />
+            </div>
+          )}
+          {/* Auth Section — desktop only */}
+          <div className={cn(settingsPanel(), !showTab('personal') && 'hidden', capMobileSettings && 'hidden')}>
             <div className={settingsPanelHead()}>
               <h3 className="font-bold text-lg flex items-center gap-2">
                 <LogIn size={20} /> Login & Account
