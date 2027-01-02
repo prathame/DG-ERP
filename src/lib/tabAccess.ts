@@ -42,6 +42,7 @@ const UNMAPPED_TAB_FALLBACK: Record<string, string> = {
   book_import: 'accounts',
   // Cash Book entries ride the accounts module server-side (PATH_MODULE: /expenses → accounts)
   cashbook: 'accounts',
+  cashbook_home: 'accounts',
 };
 
 /**

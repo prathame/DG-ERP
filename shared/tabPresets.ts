@@ -46,6 +46,7 @@ const baseAllVisible = (overrides: Partial<TabConfig> = {}): TabConfig => ({
   job_work: { label: 'Job Work', visible: false },
   // Cash Book — multi-branch daily cash-in/cash-out; only the cashbook preset shows it
   cashbook: { label: 'Cash Book', visible: false },
+  cashbook_home: { label: 'Cashbook Home', visible: false },
   // Ledgers/vouchers / Miracle — off in base; BOOKS_ON enables under Accounts for every named type
   // Device Settings collapses the family to one `books` toggle; book_* remain for SA / deep links
   books: { label: 'Ledgers & vouchers', visible: false },
@@ -160,6 +161,7 @@ export const TAB_PRESETS: Record<NamedBusinessType, TabConfig> = {
     rewards: { label: 'Rewards', visible: false },
     chatbot: { label: 'Chatbot', visible: false },
     cashbook: { label: 'Cash Book', visible: true },
+    cashbook_home: { label: 'Cashbook Home', visible: true },
     settings: { label: 'Settings', visible: true },
   }),
 };
@@ -374,6 +376,7 @@ export function isPermissionModuleRelevant(
 ): boolean {
   // Cash Book uses the accounts API permission even though it hides the reports tab.
   if (moduleId === 'accounts' && tabConfig.cashbook?.visible === true) return true;
+  if (moduleId === 'accounts' && tabConfig.cashbook_home?.visible === true) return true;
   const tabKey = PERMISSION_MODULE_TAB_KEY[moduleId] ?? moduleId;
   return tabConfig[tabKey]?.visible !== false;
 }
