@@ -81,9 +81,11 @@ function Sparkline({ points, isOutflow }: { points: { hour: number; cumulative: 
 type Props = {
   onQuickEntry?: (direction: 'in' | 'out') => void;
   onViewAll?: () => void;
+  branchFilter?: string;
+  compactHeader?: boolean;
 };
 
-export function MobileHomeCashFlow({ onQuickEntry, onViewAll }: Props) {
+export function MobileHomeCashFlow({ onQuickEntry, onViewAll, branchFilter, compactHeader }: Props) {
   const [data, setData] = useState<HomeSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -92,14 +94,14 @@ export function MobileHomeCashFlow({ onQuickEntry, onViewAll }: Props) {
     setLoading(true);
     setError('');
     try {
-      const res = await api.expenses.homeSummary();
+      const res = await api.expenses.homeSummary(undefined, branchFilter || undefined);
       setData(res as unknown as HomeSummary);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load home summary');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [branchFilter]);
 
   useEffect(() => {
     void load();
