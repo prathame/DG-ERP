@@ -126,9 +126,11 @@ export function CashBookView({
       active = false;
     };
   }, [branchVersion, user?.id]);
+  const isFirstLoad = !snapshot;
   useEffect(() => {
     let active = true;
-    setSnapshot(null);
+    // Keep existing snapshot visible while refetching — only blank on first load
+    if (isFirstLoad) setSnapshot(null);
     setLoadError('');
     if (!validRange) {
       setLoading(false);
@@ -151,7 +153,7 @@ export function CashBookView({
     return () => {
       active = false;
     };
-  }, [from, to, effectiveBranch, key, validRange, version]);
+  }, [from, to, effectiveBranch, key, validRange, version, isFirstLoad]);
   const branchName = (id?: string | null) =>
     id ? branches.find(branch => branch.id === id)?.name || 'Unknown branch' : 'Head Office';
   const refresh = () => setVersion(v => v + 1);
@@ -199,7 +201,7 @@ export function CashBookView({
       if (!mounted.current) return;
       setAddOpen(false);
       setForm(f => ({ ...f, category: '', amount: '', description: '' }));
-      toast('Entry saved', 'success');
+      if (mode !== 'mobile') toast('Entry saved', 'success');
     });
   }
   async function removeConfirmed() {
@@ -210,7 +212,7 @@ export function CashBookView({
       await api.expenses.delete(target.entry.id);
       if (!mounted.current) return;
       setConfirm(null);
-      toast('Entry deleted', 'success');
+      if (mode !== 'mobile') toast('Entry deleted', 'success');
     });
   }
   const rangeError = !validRange ? 'Choose a valid date range with From on or before To.' : '';

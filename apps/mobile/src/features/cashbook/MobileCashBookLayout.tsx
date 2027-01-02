@@ -309,7 +309,7 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
           </div>
         )}
 
-        {d.loading && (
+        {d.loading && !filteredEntries && (
           <div className="cbm-state">
             <div className="cbm-skeleton" />
             <div className="cbm-skeleton" style={{ width: '70%' }} />
@@ -317,8 +317,8 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
           </div>
         )}
 
-        {/* Entry cards */}
-        {!d.loading && filteredEntries && (
+        {/* Entry cards — keep old data visible while refreshing */}
+        {filteredEntries && (
           <>
             {filteredEntries.length === 0 ? (
               <div className="cbm-empty">
