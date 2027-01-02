@@ -1728,6 +1728,38 @@ export const api = {
         byBranch: { branchId: string | null; moneyIn: number; moneyOut: number }[];
       }>(`/expenses/cash-summary?${q}`);
     },
+    homeSummary: (date?: string, branchId?: string) => {
+      const q = new URLSearchParams();
+      if (date) q.set('date', date);
+      if (branchId) q.set('branchId', branchId);
+      const qs = q.toString();
+      return fetchApi<{
+        date: string;
+        branchId: string | null;
+        opening: number;
+        closing: number;
+        netMovement: number;
+        moneyIn: number;
+        moneyOut: number;
+        inCount: number;
+        outCount: number;
+        totalCount: number;
+        sparkline: { hour: number; cumulative: number }[];
+        recent: {
+          id: string;
+          category: string;
+          description: string | null;
+          amount: number;
+          direction: 'in' | 'out';
+          paymentMethod: string;
+          referenceNumber: string | null;
+          branchId: string | null;
+          branchName: string | null;
+          expenseDate: string;
+          createdAt: string | null;
+        }[];
+      }>(`/expenses/home-summary${qs ? `?${qs}` : ''}`);
+    },
     summary: (year?: number) =>
       fetchApi<{
         year: number;

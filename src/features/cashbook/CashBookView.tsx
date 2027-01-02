@@ -81,6 +81,22 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
     paymentMethod: 'Cash',
     description: '',
   });
+  // Home quick-entry → Cash Book: pre-select direction and open add-entry
+  useEffect(() => {
+    try {
+      const dir = sessionStorage.getItem('cashbook_quick_direction') as 'in' | 'out' | null;
+      if (dir === 'in' || dir === 'out') {
+        sessionStorage.removeItem('cashbook_quick_direction');
+        if (canWrite) {
+          setForm(f => ({ ...f, direction: dir, category: '' }));
+          setAddOpen(true);
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [canWrite]);
+
   useEffect(() => {
     mounted.current = true;
     return () => {

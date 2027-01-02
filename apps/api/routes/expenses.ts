@@ -376,6 +376,145 @@ router.get('/api/expenses/cash-summary', async (req, res) => {
   }
 });
 
+/** Home: cash-flow hero + quick-entry context for a single day (defaults to today). */
+router.get('/api/expenses/home-summary', async (req, res) => {
+  try {
+    const tenantId = req.headers['x-tenant-id'] as string;
+    if (!tenantId) return res.status(401).json({ error: 'Tenant ID required' });
+    const userScope = await resolveUserScope(req as AuthRequest, tenantId);
+    const branchFilter =
+      userScope.branchId ?? (typeof req.query.branchId === 'string' && req.query.branchId ? req.query.branchId : null);
+    const today = (typeof req.query.date === 'string' && req.query.date) || new Date().toISOString().slice(0, 10);
+
+    // Opening balance = cumulative net before today (branch-scoped)
+    const openingParams: unknown[] = [tenantId, today];
+    let openingWhere = 'WHERE tenant_id = $1 AND expense_date < $2';
+    if (branchFilter) {
+      openingWhere += ' AND branch_id = $3';
+      openingParams.push(branchFilter);
+    }
+    const openingRow = (
+      await pool.query(
+        `SELECT COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END), 0) AS opening
+         FROM expenses ${openingWhere}`,
+        openingParams,
+      )
+    ).rows[0] as { opening: string };
+
+    // Today's totals + counts
+    const todayParams: unknown[] = [tenantId, today];
+    let todayWhere = 'WHERE tenant_id = $1 AND expense_date = $2';
+    if (branchFilter) {
+      todayWhere += ' AND branch_id = $3';
+      todayParams.push(branchFilter);
+    }
+    const todayRow = (
+      await pool.query(
+        `SELECT
+           COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS money_in,
+           COALESCE(SUM(CASE WHEN direction <> 'in' THEN amount ELSE 0 END), 0) AS money_out,
+           COUNT(*)::int AS total_count,
+           COUNT(*) FILTER (WHERE direction = 'in')::int AS in_count,
+           COUNT(*) FILTER (WHERE direction <> 'in')::int AS out_count
+         FROM expenses ${todayWhere}`,
+        todayParams,
+      )
+    ).rows[0] as { money_in: string; money_out: string; total_count: number; in_count: number; out_count: number };
+
+    // Hourly sparkline: group by hour of created_at (fallback to 0 if no timestamp)
+    const hourlyRows = (
+      await pool.query(
+        `SELECT EXTRACT(HOUR FROM COALESCE(created_at, expense_date::timestamp))::int AS hr,
+                SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END) AS net
+         FROM expenses ${todayWhere}
+         GROUP BY hr ORDER BY hr`,
+        todayParams,
+      )
+    ).rows as { hr: number; net: string }[];
+
+    // Recent transactions (latest 5 today)
+    let recentBranch = '';
+    if (branchFilter) {
+      recentBranch = ' AND e.branch_id = $3';
+    }
+    const recentRows = (
+      await pool.query(
+        `SELECT e.id, e.category, e.description, e.amount, e.direction, e.payment_method,
+                e.reference_number, e.branch_id, e.expense_date, e.created_at,
+                b.name AS branch_name
+         FROM expenses e
+         LEFT JOIN branches b ON b.id = e.branch_id AND b.tenant_id = e.tenant_id
+         ${todayWhere.replace('WHERE', 'WHERE e.')}
+         ORDER BY e.created_at DESC NULLS LAST, e.expense_date DESC
+         LIMIT 5`,
+        todayParams,
+      )
+    ).rows as Record<string, unknown>[];
+
+    // Build cumulative hourly points for sparkline
+    const hourMap = new Map<number, number>();
+    for (const r of hourlyRows) hourMap.set(Number(r.hr), Number(r.net));
+    let cumulative = 0;
+    const sparkline: { hour: number; cumulative: number }[] = [];
+    for (let h = 0; h < 24; h++) {
+      if (hourMap.has(h)) cumulative += hourMap.get(h)!;
+      sparkline.push({ hour: h, cumulative });
+    }
+    // Only include hours that had activity (or compress to active hours for cleaner chart)
+    const activeSparkline = hourlyRows.length
+      ? hourlyRows
+          .map(r => {
+            cumulative = 0;
+            return r;
+          })
+          .reduce(
+            (acc, _, idx) => {
+              if (idx === 0) acc.cum = 0;
+              acc.cum += Number(hourlyRows[idx].net);
+              acc.points.push({ hour: Number(hourlyRows[idx].hr), cumulative: acc.cum });
+              return acc;
+            },
+            { cum: 0, points: [] as { hour: number; cumulative: number }[] },
+          ).points
+      : [];
+
+    const opening = Number(openingRow.opening) || 0;
+    const moneyIn = Number(todayRow.money_in) || 0;
+    const moneyOut = Number(todayRow.money_out) || 0;
+    const netMovement = moneyIn - moneyOut;
+    const closing = opening + netMovement;
+
+    res.json({
+      date: today,
+      branchId: branchFilter,
+      opening,
+      closing,
+      netMovement,
+      moneyIn,
+      moneyOut,
+      inCount: Number(todayRow.in_count) || 0,
+      outCount: Number(todayRow.out_count) || 0,
+      totalCount: Number(todayRow.total_count) || 0,
+      sparkline: activeSparkline.length ? activeSparkline : sparkline.filter(p => p.cumulative !== 0),
+      recent: recentRows.map(r => ({
+        id: String(r.id),
+        category: String(r.category || ''),
+        description: r.description ? String(r.description) : null,
+        amount: Number(r.amount) || 0,
+        direction: String(r.direction || 'out') as 'in' | 'out',
+        paymentMethod: String(r.payment_method || 'Cash'),
+        referenceNumber: r.reference_number ? String(r.reference_number) : null,
+        branchId: r.branch_id ? String(r.branch_id) : null,
+        branchName: r.branch_name ? String(r.branch_name) : null,
+        expenseDate: String(r.expense_date),
+        createdAt: r.created_at ? String(r.created_at) : null,
+      })),
+    });
+  } catch (err) {
+    return handleApiError(req, res, err);
+  }
+});
+
 router.post('/api/expenses', blockVendors, async (req: AuthRequest, res) => {
   try {
     const tenantId = req.headers['x-tenant-id'] as string;
