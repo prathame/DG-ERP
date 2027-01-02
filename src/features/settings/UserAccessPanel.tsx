@@ -264,8 +264,8 @@ html.dark .urm-overlay { background: rgba(0,0,0,0.55); }
   font-size: 18px;
   cursor: pointer;
 }
-.urm-sheet-body { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 16px; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height: 0; }
-.urm-sheet-footer { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 16px 20px; border-top: 1px solid var(--urm-border-soft); flex-shrink: 0; background: var(--urm-surface); position: sticky; bottom: 0; }
+.urm-sheet-body { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 16px; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height: 0; padding-bottom: 20px; }
+.urm-sheet-footer { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 16px 20px calc(16px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--urm-border-soft); flex-shrink: 0; background: var(--urm-surface); }
 .urm-fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 14px; }
 .urm-field { display: flex; flex-direction: column; gap: 6px; }
 .urm-field-label { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--urm-text-variant); }
@@ -833,19 +833,20 @@ export function UserAccessPanel({
                     ))}
                   </section>
                 </fieldset>
-                <div className="urm-sheet-footer">
-                  <button type="button" className="urm-btn-ghost" disabled={busy} onClick={closeEditor}>
-                    {t('common.cancel')}
-                  </button>
-                  <button
-                    type="submit"
-                    className="urm-btn-primary"
-                    disabled={busy || unavailable || lookupLoading || !!lookupError}
-                  >
-                    {busy ? t('settings.saving') : editor.account ? t('common.save') : 'Create user'}
-                  </button>
-                </div>
               </form>
+              <div className="urm-sheet-footer">
+                <button type="button" className="urm-btn-ghost" disabled={busy} onClick={closeEditor}>
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="submit"
+                  form="user-access-editor-mobile"
+                  className="urm-btn-primary"
+                  disabled={busy || unavailable || lookupLoading || !!lookupError}
+                >
+                  {busy ? t('settings.saving') : editor.account ? t('common.save') : 'Create user'}
+                </button>
+              </div>
             </div>
           </div>
         )}
