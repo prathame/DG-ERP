@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   TrendingDown,
   TrendingUp,
@@ -9,6 +9,9 @@ import {
   CheckCircle2,
   Info,
   Receipt,
+  Store,
+  ChevronDown,
+  Check,
 } from 'lucide-react';
 import { api } from '../../../../../src/api';
 
@@ -78,14 +81,36 @@ function Sparkline({ points, isOutflow }: { points: { hour: number; cumulative: 
   );
 }
 
+type Branch = { id: string; name: string };
 type Props = {
   onQuickEntry?: (direction: 'in' | 'out') => void;
   onViewAll?: () => void;
   branchFilter?: string;
   compactHeader?: boolean;
+  branches?: Branch[];
+  canSwitchBranch?: boolean;
+  visibleBranchIds?: string[] | null;
+  userBranchId?: string | null;
+  displayBranchLabel?: string;
+  branchLoading?: boolean;
+  branchError?: string;
+  onBranchFilter?: (id: string) => void;
 };
 
-export function MobileHomeCashFlow({ onQuickEntry, onViewAll, branchFilter, compactHeader }: Props) {
+export function MobileHomeCashFlow({
+  onQuickEntry,
+  onViewAll,
+  branchFilter,
+  compactHeader: _compactHeader,
+  branches = [],
+  canSwitchBranch = true,
+  visibleBranchIds,
+  userBranchId,
+  displayBranchLabel,
+  branchLoading: _branchLoading,
+  branchError: _branchError,
+  onBranchFilter,
+}: Props) {
   const [data, setData] = useState<HomeSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -106,6 +131,32 @@ export function MobileHomeCashFlow({ onQuickEntry, onViewAll, branchFilter, comp
   useEffect(() => {
     void load();
   }, [load]);
+
+  const [branchOpen, setBranchOpen] = useState(false);
+  const allowedBranches = useMemo(() => {
+    if (!userBranchId || !visibleBranchIds?.length) {
+      if (!canSwitchBranch && userBranchId) return branches.filter(b => b.id === userBranchId);
+      return branches;
+    }
+    return branches.filter(b => b.id === userBranchId || visibleBranchIds.includes(b.id));
+  }, [branches, userBranchId, visibleBranchIds, canSwitchBranch]);
+  const branchLabel =
+    displayBranchLabel ??
+    (branchFilter ? (branches.find(b => b.id === branchFilter)?.name ?? 'Branch') : 'All Branches');
+  useEffect(() => {
+    if (!branchOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setBranchOpen(false);
+    };
+    const onClick = () => setBranchOpen(false);
+    window.addEventListener('keydown', onKey);
+    const t = setTimeout(() => window.addEventListener('click', onClick), 0);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('click', onClick);
+      clearTimeout(t);
+    };
+  }, [branchOpen]);
 
   if (loading) {
     return (
@@ -142,6 +193,67 @@ export function MobileHomeCashFlow({ onQuickEntry, onViewAll, branchFilter, comp
   return (
     <div className="hcb-root">
       <style>{HCB_CSS}</style>
+      {(branches.length > 0 || branchFilter) && (
+        <div className="hcb-branch-wrap">
+          {canSwitchBranch ? (
+            <button
+              type="button"
+              className="hcb-branch-pill"
+              onClick={e => {
+                e.stopPropagation();
+                setBranchOpen(o => !o);
+              }}
+              aria-expanded={branchOpen}
+              aria-haspopup="menu"
+            >
+              <Store size={14} className="hcb-branch-icon" aria-hidden />
+              <span className="hcb-branch-label">{branchLabel}</span>
+              <ChevronDown
+                size={14}
+                className={`hcb-branch-caret ${branchOpen ? 'hcb-branch-caret-open' : ''}`}
+                aria-hidden
+              />
+            </button>
+          ) : (
+            <span className="hcb-branch-pill hcb-branch-pill-static">
+              <Store size={14} className="hcb-branch-icon" aria-hidden />
+              <span className="hcb-branch-label">{branchLabel}</span>
+            </span>
+          )}
+          {branchOpen && canSwitchBranch && (
+            <div className="hcb-branch-menu" role="menu" onClick={e => e.stopPropagation()}>
+              <button
+                type="button"
+                className={`hcb-branch-item ${!branchFilter ? 'hcb-branch-item-active' : ''}`}
+                role="menuitem"
+                onClick={() => {
+                  onBranchFilter?.('');
+                  setBranchOpen(false);
+                }}
+              >
+                <span>All Branches</span>
+                {!branchFilter && <Check size={14} className="hcb-branch-check" aria-hidden />}
+              </button>
+              {allowedBranches.map(b => (
+                <button
+                  key={b.id}
+                  type="button"
+                  className={`hcb-branch-item ${branchFilter === b.id ? 'hcb-branch-item-active' : ''}`}
+                  role="menuitem"
+                  onClick={() => {
+                    onBranchFilter?.(b.id);
+                    setBranchOpen(false);
+                  }}
+                >
+                  <span>{b.name}</span>
+                  {branchFilter === b.id && <Check size={14} className="hcb-branch-check" aria-hidden />}
+                </button>
+              ))}
+              {allowedBranches.length === 0 && <p className="hcb-branch-empty">No branches</p>}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Hero: Net Movement */}
       <section className="hcb-hero">
@@ -486,6 +598,22 @@ html.dark .hcb-recent-icon-out { background: rgba(255,180,171,0.10); color: #ffb
 }
 .hcb-sync-icon { color: var(--hcb-success); }
 .hcb-sync-time { margin-left: auto; font-family: JetBrains Mono, monospace; }
+
+/* Branch filter (Stitch: All Branches pill + dropdown) */
+.hcb-branch-wrap { position: relative; display: flex; }
+.hcb-branch-pill { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: var(--hcb-surface); border: 1px solid var(--hcb-border); font-size: 12px; font-weight: 500; color: var(--hcb-text); cursor: pointer; white-space: nowrap; }
+.hcb-branch-pill-static { cursor: default; }
+.hcb-branch-icon { color: var(--hcb-text-variant); flex-shrink: 0; }
+.hcb-branch-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hcb-branch-caret { color: var(--hcb-text-variant); transition: transform 0.15s; }
+.hcb-branch-caret-open { transform: rotate(180deg); }
+.hcb-branch-menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; min-width: 180px; max-width: 220px; background: var(--hcb-surface); border: 1px solid var(--hcb-border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.12); padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+html.dark .hcb-branch-menu { box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
+.hcb-branch-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; border-radius: 8px; font-size: 12px; font-weight: 500; color: var(--hcb-text-variant); background: transparent; border: 0; cursor: pointer; text-align: left; }
+.hcb-branch-item:hover { background: var(--hcb-surface-low); color: var(--hcb-text); }
+.hcb-branch-item-active { background: var(--hcb-surface-low); color: var(--hcb-text); font-weight: 600; }
+.hcb-branch-check { color: var(--hcb-primary); flex-shrink: 0; }
+.hcb-branch-empty { font-size: 12px; color: var(--hcb-text-muted); padding: 8px 10px; }
 
 /* Skeletons */
 .hcb-skeleton { height: 120px; border-radius: 16px; background: var(--hcb-surface); border: 1px solid var(--hcb-border); animation: hcb-pulse 1.4s ease-in-out infinite; }
