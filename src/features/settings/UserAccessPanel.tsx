@@ -49,7 +49,7 @@ const blankForm = (): UserForm => ({
 });
 
 const URM_CSS = `
-.urm-root {
+.urm-root, .urm-overlay, .urm-sheet {
   --urm-bg: #faf9fa;
   --urm-surface: #ffffff;
   --urm-surface-low: #f5f3f4;
@@ -64,12 +64,14 @@ const URM_CSS = `
   --urm-error-container: #ffdad6;
   --urm-tertiary-fixed: #f9e37a;
   --urm-on-tertiary-fixed: #211b00;
+}
+.urm-root {
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
   display: flex;
   flex-direction: column;
   gap: 20px;
 }
-html.dark .urm-root {
+html.dark .urm-root, html.dark .urm-overlay, html.dark .urm-sheet {
   --urm-bg: #121316;
   --urm-surface: #1b1d22;
   --urm-surface-low: #23262d;
