@@ -4814,3 +4814,47 @@ test.describe('mobile overlay clearance', () => {
     await expect(nav).toBeVisible();
   });
 });
+
+for (const platform of ['web', 'desktop', 'mobile']) {
+  test(`cashbook shell opens ledger and keeps expiry only in notifications on ${platform}`, async ({
+    page,
+  }, testInfo) => {
+    if (platform === 'mobile') await page.setViewportSize({ width: 390, height: 844 });
+    await page.route('**/api/**', async route => {
+      const path = new URL(route.request().url()).pathname;
+      let body: unknown = {};
+      if (path === '/api/notifications')
+        body = {
+          items: [
+            {
+              id: 'expiry-fixture',
+              kind: 'subscription',
+              priority: 'high',
+              title: 'Subscription ending soon',
+              body: 'Subscription ends in 13 days.',
+              hrefTab: 'settings',
+            },
+          ],
+          generatedAt: new Date().toISOString(),
+        };
+      if (path.endsWith('/expenses') || path.endsWith('/branches')) body = [];
+      if (path.endsWith('/cash-summary')) body = { moneyIn: 0, moneyOut: 0, byBranch: [] };
+      await route.fulfill({ json: body });
+    });
+    await page.goto(`/tests/e2e/fixtures/cashbook-shell.html?${platform}`);
+    await expect(page.locator('.cashbook-workspace')).toBeVisible();
+    await expect(page.getByText(/Your subscription expires/)).toHaveCount(0);
+    if (platform === 'mobile') {
+      await expect(
+        page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Cash Book' }),
+      ).toBeVisible();
+    }
+    await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+    const reminder = page.getByText('Subscription ends in 13 days.', { exact: true });
+    await expect(reminder).toBeVisible();
+    const noticeBounds = (await reminder.boundingBox())!;
+    expect(noticeBounds.x).toBeGreaterThanOrEqual(0);
+    expect(noticeBounds.x + noticeBounds.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await page.screenshot({ path: testInfo.outputPath(`cashbook-${platform}-notifications.png`) });
+  });
+}

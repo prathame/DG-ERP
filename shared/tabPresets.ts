@@ -372,6 +372,8 @@ export function isPermissionModuleRelevant(
   moduleId: string,
   tabConfig: Record<string, { visible?: boolean }>,
 ): boolean {
+  // Cash Book uses the accounts API permission even though it hides the reports tab.
+  if (moduleId === 'accounts' && tabConfig.cashbook?.visible === true) return true;
   const tabKey = PERMISSION_MODULE_TAB_KEY[moduleId] ?? moduleId;
   return tabConfig[tabKey]?.visible !== false;
 }
