@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   Store,
@@ -72,6 +72,27 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [branchSheetOpen, setBranchSheetOpen] = useState(false);
   const [dateSheetOpen, setDateSheetOpen] = useState(false);
+  const [fabPos, setFabPos] = useState<{ x: number; y: number } | null>(null);
+  const fabRef = useRef<HTMLButtonElement>(null);
+  const fabDrag = useRef<{ dragging: boolean; moved: boolean; sx: number; sy: number; sl: number; st: number } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('cbm-fab-pos');
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && typeof p.x === 'number' && typeof p.y === 'number') setFabPos(p);
+      }
+    } catch {}
+  }, []);
+  useEffect(() => {
+    if (!fabPos) return;
+    try {
+      localStorage.setItem('cbm-fab-pos', JSON.stringify(fabPos));
+    } catch {}
+  }, [fabPos]);
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -440,9 +461,73 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
         )}
       </div>
 
-      {/* FAB */}
-      {d.canWrite && (
-        <button type="button" className="cbm-fab" onClick={() => d.onAddOpen(true)} aria-label="Add entry">
+      {/* FAB — floatable/draggable; hide when any sheet/confirm is open so it doesn't overlay the form */}
+      {d.canWrite && !d.addOpen && !d.confirm && !branchSheetOpen && !dateSheetOpen && (
+        <button
+          ref={fabRef}
+          type="button"
+          className="cbm-fab"
+          aria-label="Add entry"
+          title="Drag to move — double tap to reset"
+          onDoubleClick={() => {
+            setFabPos(null);
+            try {
+              localStorage.removeItem('cbm-fab-pos');
+            } catch {}
+          }}
+          onPointerDown={e => {
+            const el = fabRef.current;
+            if (!el) return;
+            const r = el.getBoundingClientRect();
+            fabDrag.current = { dragging: true, moved: false, sx: e.clientX, sy: e.clientY, sl: r.left, st: r.top };
+            (e.target as Element).setPointerCapture?.(e.pointerId);
+            e.preventDefault();
+          }}
+          onPointerMove={e => {
+            const drag = fabDrag.current;
+            if (!drag?.dragging) return;
+            const dx = e.clientX - drag.sx;
+            const dy = e.clientY - drag.sy;
+            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) drag.moved = true;
+            const el = fabRef.current;
+            const w = el?.offsetWidth ?? 140,
+              h = el?.offsetHeight ?? 48;
+            const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+            const nx = clamp(drag.sl + dx, 8, window.innerWidth - w - 8);
+            const ny = clamp(drag.st + dy, 8, window.innerHeight - h - 8);
+            setFabPos({ x: nx, y: ny });
+          }}
+          onPointerUp={() => {
+            const drag = fabDrag.current;
+            if (!drag) return;
+            if (drag.moved) {
+              // suppress the click that follows a drag
+              const el = fabRef.current;
+              if (el) el.dataset.dragged = '1';
+              setTimeout(() => {
+                const ee = fabRef.current;
+                if (ee) delete ee.dataset.dragged;
+              }, 300);
+            }
+            fabDrag.current = null;
+          }}
+          onPointerCancel={() => {
+            fabDrag.current = null;
+          }}
+          onClick={e => {
+            const el = e.currentTarget as HTMLButtonElement;
+            if (el.dataset.dragged === '1') {
+              delete el.dataset.dragged;
+              return;
+            }
+            d.onAddOpen(true);
+          }}
+          style={
+            fabPos
+              ? ({ left: fabPos.x, top: fabPos.y, right: 'auto', bottom: 'auto', touchAction: 'none' } as const)
+              : ({ touchAction: 'none' } as const)
+          }
+        >
           <Plus size={18} className="cbm-fab-icon" aria-hidden />
           <span>Add Entry</span>
         </button>

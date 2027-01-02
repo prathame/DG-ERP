@@ -1704,9 +1704,11 @@ export default function App() {
             <div
               className={cn(
                 'w-8 h-8 sm:w-10 sm:h-10 rounded-full border-2 shadow-sm flex items-center justify-center text-white font-bold text-[11px] sm:text-sm shrink-0',
-                desktopGlass || capGlassHeader
+                desktopGlass
                   ? 'dg-bg-primary border-[var(--dg-card-border)]'
-                  : 'bg-gradient-to-tr from-brand to-[#FFB347] border-white',
+                  : capGlassHeader
+                    ? 'dg-m-bg-primary border-[var(--dg-card-border)]'
+                    : 'bg-gradient-to-tr from-brand to-[#FFB347] border-white',
               )}
             >
               {avatarInitials}
@@ -1848,7 +1850,11 @@ export default function App() {
                     <div
                       className={cn(
                         'lg:hidden w-9 h-9 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0',
-                        desktopGlass ? 'dg-bg-primary' : 'bg-gradient-to-tr from-brand to-[#FFB347]',
+                        desktopGlass
+                          ? 'dg-bg-primary'
+                          : capGlassHeader
+                            ? 'dg-m-bg-primary'
+                            : 'bg-gradient-to-tr from-brand to-[#FFB347]',
                       )}
                     >
                       {user?.name?.charAt(0) ?? '?'}
