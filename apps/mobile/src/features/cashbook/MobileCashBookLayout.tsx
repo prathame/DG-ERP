@@ -23,26 +23,36 @@ import type { CashBookLayoutProps } from '../../../../../packages/design/cashboo
 function fmtINR(n: number) {
   return `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
+function toDateOnly(iso: string): string {
+  // Handles DATE strings "2027-01-02", ISO "2027-01-02T00:00:00.000Z", or "2027-01-02 00:00:00"
+  const m = String(iso).match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : iso;
+}
 function fmtDateLabel(iso: string) {
+  const dOnly = toDateOnly(iso);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dOnly)) return iso;
   try {
-    const d = new Date(iso + 'T00:00:00');
+    const d = new Date(dOnly + 'T00:00:00');
+    if (isNaN(d.getTime())) return dOnly;
     return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   } catch {
-    return iso;
+    return dOnly;
   }
 }
 function fmtDateShort(iso: string) {
+  const dOnly = toDateOnly(iso);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dOnly)) return iso;
   try {
-    const d = new Date(iso + 'T00:00:00');
+    const d = new Date(dOnly + 'T00:00:00');
+    if (isNaN(d.getTime())) return dOnly;
     return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   } catch {
-    return iso;
+    return dOnly;
   }
 }
 function timeFromDate(iso: string) {
-  const t = iso.slice(11, 16);
-  if (t) return t;
-  return fmtDateShort(iso.slice(0, 10));
+  // Expenses are date-only; show the date, not a fake time
+  return fmtDateShort(toDateOnly(iso));
 }
 function PaymentMethodIcon({ method, size = 13 }: { method: string; size?: number }) {
   const m = method.toLowerCase();
