@@ -127,11 +127,26 @@ describe('Cash Book mobile access', () => {
   it('adds Cash Book for existing tenant payloads without granting unrelated tabs', () => {
     const grants = normalizeMobileFeatures({ analytics: false, accounts: false }, 'cashbook');
     expect(mobileFeatureAllowsTab('cashbook', grants)).toBe(true);
+    expect(mobileFeatureAllowsTab('cashbook_home', grants)).toBe(true);
+    expect(defaultMobileFeatures('manufacturer').cashbook_home).toBe(false);
     expect(mobileFeatureAllowsTab('analytics', grants)).toBe(false);
-    expect(mobileFeatureOptions('cashbook').map(option => option.key)).toEqual(['cashbook', 'chatbot']);
+    expect(mobileFeatureOptions('cashbook').map(option => option.key)).toEqual([
+      'cashbook_home',
+      'cashbook',
+      'chatbot',
+    ]);
     expect(defaultMobileFeatures('manufacturer').cashbook).toBe(false);
   });
   it('preserves an explicit Cash Book mobile restriction', () => {
     expect(mobileFeatureAllowsTab('cashbook', normalizeMobileFeatures({ cashbook: false }, 'cashbook'))).toBe(false);
   });
+});
+
+it('keeps Home and Cash Book grants independent, including explicit Home denial', () => {
+  const deniedHome = normalizeMobileFeatures({ cashbook: true, cashbook_home: false }, 'cashbook');
+  expect(mobileFeatureAllowsTab('cashbook_home', deniedHome)).toBe(false);
+  expect(mobileFeatureAllowsTab('cashbook', deniedHome)).toBe(true);
+  const homeOnly = normalizeMobileFeatures({ cashbook: false, cashbook_home: true }, 'cashbook');
+  expect(mobileFeatureAllowsTab('cashbook_home', homeOnly)).toBe(true);
+  expect(mobileFeatureAllowsTab('cashbook', homeOnly)).toBe(false);
 });

@@ -3,7 +3,7 @@ import { Smartphone, Monitor, Plus, Unlink, RefreshCw, KeyRound, Bell, Copy, Che
 import { session } from '../../lib/session';
 import { AppModal, useToast } from '../../components/ui';
 import { cn } from '../../lib/utils';
-import { mobileFeatureOptions, type MobileFeatures } from '../../../shared/mobileFeatures';
+import { mobileFeatureOptions, normalizeMobileFeatures, type MobileFeatures } from '../../../shared/mobileFeatures';
 
 type AccessMode = 'mobile' | 'desktop' | 'browser' | 'both';
 
@@ -122,7 +122,13 @@ function ServiceCloudSeatsWorkspace({ tenantId, onUsersChanged }: Props) {
         if (!response.ok) throw new Error((await response.json()).error || 'Failed to load');
         return response.json();
       })
-      .then((payload: SeatsPayload) => {
+      .then((rawPayload: SeatsPayload) => {
+        const payload = {
+          ...rawPayload,
+          mobileFeatures: rawPayload.mobileFeatures
+            ? normalizeMobileFeatures(rawPayload.mobileFeatures, rawPayload.businessType)
+            : rawPayload.mobileFeatures,
+        };
         if (!mounted.current || version !== readVersion.current) return;
         const previous = previousData.current;
         setData(payload);

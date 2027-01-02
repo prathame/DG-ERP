@@ -198,6 +198,7 @@ public final class DhandhoNativeTabsPlugin extends Plugin {
     private Drawable iconDrawable(String icon) {
         int resource;
         switch (icon) {
+            case "house": resource = R.drawable.native_tab_home; break;
             case "chart.bar.xaxis": resource = R.drawable.native_tab_analytics; break;
             case "person.2": resource = R.drawable.native_tab_masters; break;
             case "doc.text": resource = R.drawable.native_tab_invoices; break;

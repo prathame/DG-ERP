@@ -21,7 +21,7 @@ session.setUser({
   businessType: 'cashbook',
   companyName: 'Cash Book fixture',
   permissions: { accounts: 'full', settings: 'full' },
-  mobileFeatures: { analytics: false, accounts: false },
+  mobileFeatures: { analytics: false, accounts: false, ...(params.has('deny-home') ? { cashbook_home: false } : {}) },
   subscriptionEndsAt: new Date(Date.now() + 13 * 86400000).toISOString(),
 });
 session.setTenantId('fixture-tenant');

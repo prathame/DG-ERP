@@ -4822,7 +4822,7 @@ test.describe('mobile overlay clearance', () => {
 });
 
 for (const platform of ['web', 'desktop', 'mobile', 'mobile-staff']) {
-  test(`cashbook shell opens ledger and keeps expiry only in notifications on ${platform}`, async ({
+  test(`cashbook shell opens Home and keeps expiry only in notifications on ${platform}`, async ({
     page,
   }, testInfo) => {
     if (platform.startsWith('mobile')) await page.setViewportSize({ width: 390, height: 844 });
@@ -4844,11 +4844,32 @@ for (const platform of ['web', 'desktop', 'mobile', 'mobile-staff']) {
           generatedAt: new Date().toISOString(),
         };
       if (path.endsWith('/expenses') || path.endsWith('/branches')) body = [];
+      if (path.endsWith('/home-summary'))
+        body = {
+          date: '2027-01-02',
+          branchId: null,
+          opening: 0,
+          closing: 0,
+          netMovement: 0,
+          moneyIn: 0,
+          moneyOut: 0,
+          inCount: 0,
+          outCount: 0,
+          totalCount: 0,
+          sparkline: [],
+          recent: [],
+        };
       if (path.endsWith('/cash-summary')) body = { moneyIn: 0, moneyOut: 0, byBranch: [] };
       await route.fulfill({ json: body });
     });
     await page.goto(`/tests/e2e/fixtures/cashbook-shell.html?${platform.replace('-staff', '&staff')}`);
-    await expect(page.locator('.cashbook-workspace')).toBeVisible();
+    await expect(page.locator('.hcb-root')).toBeVisible();
+    if (platform.startsWith('mobile'))
+      await expect(
+        page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Home', exact: true }),
+      ).toBeVisible();
+    await page.getByRole('button', { name: 'Cash Book', exact: true }).first().click();
+    await expect(page.locator('.cashbook-workspace, .cbm-root')).toBeVisible();
     await expect(page.getByText(/Your subscription expires/)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Branches', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Add branch', exact: true })).toHaveCount(0);
@@ -4881,3 +4902,55 @@ for (const platform of ['web', 'desktop', 'mobile', 'mobile-staff']) {
     await expect(page.getByRole('dialog', { name: 'Add branch', exact: true })).toBeVisible();
   });
 }
+
+test('Cash Book Home mobile grant is visible and saves independently in Super Admin', async ({ page }, testInfo) => {
+  let grants: Record<string, boolean> = { cashbook: true, analytics: false, accounts: false, chatbot: false };
+  let writes = 0;
+  await page.route('**/api/**', async route => {
+    if (route.request().method() === 'PUT') {
+      grants = route.request().postDataJSON().mobileFeatures;
+      expect(grants.cashbook).toBe(true);
+      expect(grants.cashbook_home).toBe(writes > 0);
+      writes++;
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.fulfill({
+      json: {
+        businessType: 'cashbook',
+        clientAccessMode: 'both',
+        mobileFeatures: grants,
+        users: [],
+        activeUserCount: 0,
+        planMaxUsers: null,
+      },
+    });
+  });
+  await page.goto('/tests/e2e/fixtures/service-seats.html');
+  const home = page.getByRole('checkbox', { name: 'Cash Book Home', exact: true });
+  await expect(home).toBeChecked();
+  await home.click();
+  await expect(home).not.toBeChecked();
+  await home.click();
+  await expect(home).toBeChecked();
+  await expect.poll(() => writes).toBe(2);
+  await expect(page.getByRole('checkbox', { name: 'Cash Book', exact: true })).toBeChecked();
+  await page.screenshot({ path: testInfo.outputPath('cashbook-home-mobile-grants.png') });
+});
+
+test('Cash Book Home explicit mobile denial still hides Home without hiding the ledger', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const body = path.endsWith('/cash-summary')
+      ? { moneyIn: 0, moneyOut: 0, byBranch: [] }
+      : path.endsWith('/branches') || path.endsWith('/expenses')
+        ? []
+        : {};
+    await route.fulfill({ json: body });
+  });
+  await page.goto('/tests/e2e/fixtures/cashbook-shell.html?mobile&deny-home');
+  await expect(page.locator('.cashbook-workspace, .cbm-root')).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'Primary' });
+  await expect(nav.getByRole('button', { name: 'Home', exact: true })).toHaveCount(0);
+  await expect(nav.getByRole('button', { name: 'Cash Book', exact: true })).toBeVisible();
+});
