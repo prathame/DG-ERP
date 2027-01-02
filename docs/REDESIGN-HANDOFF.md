@@ -2,7 +2,7 @@
 
 > Current plan: [REDESIGN-REMAINING.md](REDESIGN-REMAINING.md). This supersedes older “next” instructions below. Deliver complete workflow batches, not small styling PRs.
 
-Current checkpoint: `codex/cashbook-navigation-notices`, based on merged mobile clearance PR #596 (`55ce6a9a`). Cash Book mobile grants/navigation and startup destinations are fixed; subscription/trial reminders now use notifications only. See REDESIGN-REMAINING.md for verification and remaining work.
+Current checkpoint: `codex/cashbook-navigation-notices`, based on merged mobile clearance PR #596 (`55ce6a9a`). Cash Book mobile grants/navigation and startup destinations are fixed; subscription/trial reminders now use notifications only, and branch creation/deletion lives in Settings → Branches. See REDESIGN-REMAINING.md for verification and remaining work.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 

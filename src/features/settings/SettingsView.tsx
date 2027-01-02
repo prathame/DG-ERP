@@ -1,3 +1,4 @@
+import { BranchSettingsPanel } from './BranchSettingsPanel';
 import { BackupPreferences } from './BackupPreferences';
 import { BusinessTaxFields } from './BusinessTaxFields';
 import { UserAccessPanel } from './UserAccessPanel';
@@ -1750,15 +1751,19 @@ export function SettingsView({
   // no GST/bill/WhatsApp/guide. Keep personal, company (identity + appearance),
   // data, preferences, and users (branch logins).
   const cashbookSettings = getBusinessConfig().type === 'cashbook';
+  const canManageBranches =
+    cashbookSettings && !!user && ['Admin', 'Super Admin', 'super_admin', 'owner'].includes(user.role ?? '');
 
   const showTab = (id: SettingsTabId | SettingsTabId[]) => {
     const ids = Array.isArray(id) ? id : [id];
     if (desktopGlass) return ids.includes(desktopTab);
     if (capMobileSettings) return mobileSheet != null && ids.includes(mobileSheet);
+    if (ids.includes('branches') || desktopTab === 'branches') return ids.includes(desktopTab);
     return true;
   };
 
   const desktopTabs: SettingsTab[] = [
+    { id: 'branches', label: 'Branches', icon: Building2, hidden: !canManageBranches },
     { id: 'personal', label: st('settings.personalInfoShort'), icon: User },
     // Company Details also hosts Appearance (dark mode / language / nav toggles) for everyone —
     // stays reachable for non-admins, but the company identity form inside is Admin-only (below).
@@ -1799,7 +1804,7 @@ export function SettingsView({
                 : tab.id === 'guide'
                   ? st('settings.howToGuide')
                   : tab.label,
-    blurb: moduleBlurb(tab.id, st),
+    blurb: tab.id === 'branches' ? 'Create branches and manage branch access' : moduleBlurb(tab.id, st),
     icon: tab.icon,
     hidden: tab.hidden,
   }));
@@ -1885,6 +1890,11 @@ export function SettingsView({
               ),
           )}
         >
+          {canManageBranches && showTab('branches') && (
+            <React.Fragment key={user?.id}>
+              <BranchSettingsPanel />
+            </React.Fragment>
+          )}
           {/* Auth Section */}
           <div className={cn(settingsPanel(), !showTab('personal') && 'hidden')}>
             <div className={settingsPanelHead()}>

@@ -4382,13 +4382,14 @@ test.describe('cashbook workflow batch', () => {
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText('No entries for this period.')).toBeVisible();
   });
-  test('desktop branch management recovers loads, preserves names and confirms unassignment', async ({
+  test('settings branch management recovers loads, preserves names and confirms unassignment', async ({
     page,
   }, testInfo) => {
+    let releaseDelete: (() => void) | undefined;
     let branchFail = true;
     let createFail = true;
     let branches = [branch];
-    await page.route('**/api/**', r => {
+    await page.route('**/api/**', async r => {
       const path = new URL(r.request().url()).pathname;
       if (r.request().method() === 'POST') {
         expect(r.request().postDataJSON()).toEqual({ name: 'Window' });
@@ -4398,6 +4399,9 @@ test.describe('cashbook workflow batch', () => {
         return r.fulfill({ json: created });
       }
       if (r.request().method() === 'DELETE') {
+        await new Promise<void>(resolve => {
+          releaseDelete = resolve;
+        });
         branches = branches.filter(b => b.id !== 'w');
         return r.fulfill({ json: { ok: true } });
       }
@@ -4407,30 +4411,32 @@ test.describe('cashbook workflow batch', () => {
           : r.fulfill({ json: branches });
       return r.fulfill({ json: path.endsWith('/cash-summary') ? summary : [entry] });
     });
-    await page.goto(`${fixture}?desktop`);
-    await expect(page.getByRole('alert')).toContainText('Branch names could not be loaded');
+    await page.goto('/tests/e2e/fixtures/settings-reliability.html?branches');
+    await expect(page.getByRole('alert')).toContainText('Branch list unavailable');
     branchFail = false;
     await page.getByRole('button', { name: 'Retry branches' }).click();
-    await expect(page.getByRole('region', { name: 'By branch' })).toContainText('Garden');
-    await page.screenshot({
-      path: testInfo.outputPath('cashbook-desktop.png'),
-      fullPage: true,
-      animations: 'disabled',
-    });
-    await page.getByRole('button', { name: 'Branches', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Branch management' })).toContainText('Garden');
+    await page.getByRole('button', { name: 'Add branch', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('textbox', { name: 'New branch name' }).fill('Window');
-    await dialog.getByRole('button', { name: 'Add branch' }).click();
+    await dialog.getByRole('button', { name: 'Save branch' }).click();
     await expect(dialog.getByRole('alert')).toContainText('Branch save unavailable');
     await expect(dialog.getByRole('textbox', { name: 'New branch name' })).toHaveValue('Window');
     createFail = false;
-    await dialog.getByRole('button', { name: 'Add branch' }).click();
-    await dialog.getByRole('button', { name: 'Delete branch Window' }).click();
+    await dialog.getByRole('button', { name: 'Save branch' }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole('button', { name: 'Delete branch Window' }).click();
     await expect(dialog).toHaveCount(1);
     await expect(dialog).toContainText('Users assigned to it will be unassigned');
     await dialog.getByRole('button', { name: 'Delete permanently' }).click();
-    await expect(dialog).toHaveAccessibleName('Branches');
-    await expect(dialog.getByRole('button', { name: 'Delete branch Window' })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Deleting…' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => !!releaseDelete).toBe(true);
+    releaseDelete!();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Delete branch Window' })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('settings-branches.png') });
   });
   test('failed Cash Book load has no false zero totals and can retry', async ({ page }) => {
     let fail = true;
@@ -4815,11 +4821,11 @@ test.describe('mobile overlay clearance', () => {
   });
 });
 
-for (const platform of ['web', 'desktop', 'mobile']) {
+for (const platform of ['web', 'desktop', 'mobile', 'mobile-staff']) {
   test(`cashbook shell opens ledger and keeps expiry only in notifications on ${platform}`, async ({
     page,
   }, testInfo) => {
-    if (platform === 'mobile') await page.setViewportSize({ width: 390, height: 844 });
+    if (platform.startsWith('mobile')) await page.setViewportSize({ width: 390, height: 844 });
     await page.route('**/api/**', async route => {
       const path = new URL(route.request().url()).pathname;
       let body: unknown = {};
@@ -4841,10 +4847,12 @@ for (const platform of ['web', 'desktop', 'mobile']) {
       if (path.endsWith('/cash-summary')) body = { moneyIn: 0, moneyOut: 0, byBranch: [] };
       await route.fulfill({ json: body });
     });
-    await page.goto(`/tests/e2e/fixtures/cashbook-shell.html?${platform}`);
+    await page.goto(`/tests/e2e/fixtures/cashbook-shell.html?${platform.replace('-staff', '&staff')}`);
     await expect(page.locator('.cashbook-workspace')).toBeVisible();
     await expect(page.getByText(/Your subscription expires/)).toHaveCount(0);
-    if (platform === 'mobile') {
+    await expect(page.getByRole('button', { name: 'Branches', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add branch', exact: true })).toHaveCount(0);
+    if (platform.startsWith('mobile')) {
       await expect(
         page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Cash Book' }),
       ).toBeVisible();
@@ -4856,5 +4864,20 @@ for (const platform of ['web', 'desktop', 'mobile']) {
     expect(noticeBounds.x).toBeGreaterThanOrEqual(0);
     expect(noticeBounds.x + noticeBounds.width).toBeLessThanOrEqual(page.viewportSize()!.width);
     await page.screenshot({ path: testInfo.outputPath(`cashbook-${platform}-notifications.png`) });
+    await reminder.click();
+    if (platform.endsWith('staff')) {
+      await expect(page.getByRole('heading', { name: 'Global Settings' })).toBeVisible();
+      await expect(page.getByRole('button', { name: /Branches/ })).toHaveCount(0);
+      await expect(page.getByRole('region', { name: 'Branch management' })).toHaveCount(0);
+      return;
+    }
+    await page
+      .getByRole('button', { name: /Branches/ })
+      .first()
+      .click();
+    await expect(page.getByRole('region', { name: 'Branch management' })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`settings-${platform}-branches.png`) });
+    await page.getByRole('button', { name: 'Add branch', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Add branch', exact: true })).toBeVisible();
   });
 }

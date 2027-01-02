@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { BranchSettingsPanel } from '../../../src/features/settings/BranchSettingsPanel';
 import { createRoot } from 'react-dom/client';
 import { BillCustomizationSection } from '../../../src/features/settings/SettingsView';
 import { BackupPreferences, type BackupSettings } from '../../../src/features/settings/BackupPreferences';
@@ -14,7 +15,9 @@ function Fixture() {
     <LanguageProvider>
       <ToastContext.Provider value={{ toast: setNotice }}>
         <main className="app-shell" style={{ padding: 16 }}>
-          {params.has('backup') ? (
+          {params.has('branches') ? (
+            <BranchSettingsPanel />
+          ) : params.has('backup') ? (
             <BackupPreferences offline={params.has('offline')} onSaved={setSaved} />
           ) : (
             <BillCustomizationSection />

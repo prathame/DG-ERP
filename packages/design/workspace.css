@@ -4480,3 +4480,36 @@ body:has(dialog[open]) .app-bottom-nav {
 .app-bottom-nav > div {
   height: var(--app-bottom-nav);
 }
+
+.branch-settings {
+  padding: 1.25rem;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 1rem;
+  background: var(--workspace-sheet);
+  color: var(--workspace-ink);
+}
+.branch-settings h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.branch-settings header p {
+  color: var(--workspace-muted);
+  margin-top: 0.4rem;
+}
+.branch-settings button {
+  min-height: 44px;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 0.6rem;
+}
+.branch-settings button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.branch-settings button:focus-visible {
+  outline: 2px solid var(--workspace-focus);
+  outline-offset: 2px;
+}
+[data-platform='mobile'] .branch-settings {
+  margin-bottom: calc(var(--app-bottom-nav) + var(--safe-bottom) + 1rem);
+}

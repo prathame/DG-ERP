@@ -17,7 +17,7 @@ session.setUser({
   id: 'fixture-user',
   name: 'Test Admin',
   email: 'test@example.invalid',
-  role: 'Admin',
+  role: params.has('staff') ? 'Staff' : 'Admin',
   businessType: 'cashbook',
   companyName: 'Cash Book fixture',
   permissions: { accounts: 'full', settings: 'full' },

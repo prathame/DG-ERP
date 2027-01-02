@@ -2,7 +2,7 @@
 
 > Current plan: [REDESIGN-REMAINING.md](REDESIGN-REMAINING.md). This supersedes older “next” instructions below. Deliver complete workflow batches, not small styling PRs.
 
-Current checkpoint: `codex/cashbook-navigation-notices`, based on merged mobile clearance PR #596 (`55ce6a9a`). Cash Book mobile grants/navigation and startup destinations are fixed; subscription/trial reminders now use notifications only. See REDESIGN-REMAINING.md for verification and remaining work.
+Current checkpoint: `codex/cashbook-navigation-notices`, based on merged mobile clearance PR #596 (`55ce6a9a`). Cash Book mobile grants/navigation and startup destinations are fixed; subscription/trial reminders now use notifications only, and branch creation/deletion lives in Settings → Branches. See REDESIGN-REMAINING.md for verification and remaining work.
 
 This is an incremental redesign, not a claim that every business screen is finished. The approved landing page, login film and warm-paper/charcoal brand remain the reference.
 
