@@ -33,7 +33,6 @@ import {
 } from '../../components/ui';
 import { DesktopAnalyticsDashboard } from '../../../apps/desktop/src/DesktopAnalyticsDashboard';
 import { MobileAnalyticsDashboard } from '../../../apps/mobile/src/MobileAnalyticsDashboard';
-import { MobileHomeCashFlow } from '../../../apps/mobile/src/features/home/MobileHomeCashFlow';
 import { WebAnalyticsDashboard } from '../../../apps/web/features/analytics/WebAnalyticsDashboard';
 import { MetricInfoTip } from './MetricInfoTip';
 import { TransactionCalendar } from './TransactionCalendar';
@@ -432,24 +431,9 @@ export function AnalyticsView({
     );
   }
 
-  // Cashbook tenants: home cash-flow dashboard on mobile (Stitch home_cash_flow design)
-  if (cfg.type === 'cashbook' && isMobileAppShell()) {
-    return (
-      <MobileHomeCashFlow
-        onQuickEntry={dir => {
-          // Switch to Cash Book tab — CashBookView will pick up via activeTab;
-          // pass direction via sessionStorage so Cash Book can pre-select it
-          try {
-            sessionStorage.setItem('cashbook_quick_direction', dir);
-          } catch {
-            /* ignore */
-          }
-          setActiveTab('cashbook' as Tab);
-        }}
-        onViewAll={() => setActiveTab('cashbook' as Tab)}
-      />
-    );
-  }
+  // Cashbook tenants: home cash-flow dashboard on mobile is embedded inside
+  // Cash Book (single-tab tenant). Keeping this branch as no-op to avoid double rendering.
+  // See MobileCashBookLayout → MobileHomeCashFlow.
 
   if (capMobileGlass) {
     return (
