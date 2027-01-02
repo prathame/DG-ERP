@@ -10,6 +10,7 @@ import { getTabPreset, type TabConfig } from './tabPresets';
 
 /** Cap-gatable tabs (settings always available on Cap; not stored here). */
 export type MobileFeatureKey =
+  | 'cashbook'
   | 'analytics'
   | 'masters'
   | 'inventory'
@@ -29,6 +30,7 @@ export type MobileFeatureKey =
 export type MobileFeatures = Record<MobileFeatureKey, boolean>;
 
 export const MOBILE_FEATURE_KEYS: MobileFeatureKey[] = [
+  'cashbook',
   'analytics',
   'masters',
   'inventory',
@@ -48,6 +50,7 @@ export const MOBILE_FEATURE_KEYS: MobileFeatureKey[] = [
 
 /** Fallback labels when preset has no entry. */
 export const MOBILE_FEATURE_LABELS: Record<MobileFeatureKey, string> = {
+  cashbook: 'Cash Book',
   analytics: 'Analytics',
   masters: 'Masters',
   inventory: 'Inventory / stock',

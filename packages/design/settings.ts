@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 
 export type SettingsTabId =
-  'personal' | 'company' | 'gst' | 'bill' | 'whatsapp' | 'data' | 'preferences' | 'guide' | 'users';
+  'personal' | 'company' | 'gst' | 'bill' | 'whatsapp' | 'data' | 'preferences' | 'guide' | 'users' | 'branches';
 
 export type SettingsTab = {
   id: SettingsTabId;

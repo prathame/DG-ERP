@@ -358,7 +358,14 @@ export function NotificationCenter({ onNavigate, canAccessTab, portaled, openBel
 
       {open && !portaled ? panel : null}
       {open && portaled && anchor ? (
-        <ShellDropdownPortal anchor={anchor} openBelow={openBelow} align="right" panelRef={panelRef} forceOpaque>
+        <ShellDropdownPortal
+          anchor={anchor}
+          openBelow={openBelow}
+          align="right"
+          panelRef={panelRef}
+          className="max-sm:!left-4 max-sm:!right-4"
+          forceOpaque
+        >
           {panel}
         </ShellDropdownPortal>
       ) : null}

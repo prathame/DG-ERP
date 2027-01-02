@@ -29,7 +29,6 @@ type Summary = {
   byBranch: { branchId: string | null; moneyIn: number; moneyOut: number }[];
 };
 
-const ADMIN_ROLES = ['Admin', 'Super Admin', 'super_admin', 'owner'];
 const INCOME_CATEGORIES = ['Sales', 'Collection', 'Other Income'];
 const EXPENSE_CATEGORIES = ['Purchases', 'Rent', 'Salaries', 'Electricity', 'Transport', 'Miscellaneous'];
 const PAYMENT_METHODS = ['Cash', 'UPI', 'Bank Transfer', 'Card', 'Cheque'];
@@ -49,7 +48,6 @@ function inr(amount: number) {
 export function CashBookView({ user }: { user?: { id?: string; role?: string; branchId?: string | null } | null }) {
   const { toast } = useToast();
   const userBranchId = user?.branchId ?? null;
-  const isAdmin = !!user?.role && ADMIN_ROLES.includes(user.role);
   const canWrite = !!userBranchId;
   const mode = isMobileAppShell() ? 'mobile' : isElectronAppShell() ? 'desktop' : 'web';
   const Layout =
@@ -74,11 +72,7 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
   const mounted = useRef(false);
   const [error, setError] = useState('');
   const [addOpen, setAddOpen] = useState(false);
-  const [manageOpen, setManageOpen] = useState(false);
-  const [newBranchName, setNewBranchName] = useState('');
-  const [confirm, setConfirm] = useState<
-    { kind: 'entry'; entry: CashEntry } | { kind: 'branch'; branch: Branch } | null
-  >(null);
+  const [confirm, setConfirm] = useState<{ kind: 'entry'; entry: CashEntry } | null>(null);
   const [form, setForm] = useState({
     direction: 'out' as 'in' | 'out',
     category: '',
@@ -188,32 +182,15 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
       toast('Entry saved', 'success');
     });
   }
-  async function addBranch(event: FormEvent) {
-    event.preventDefault();
-    if (!isAdmin || !newBranchName.trim() || branchLoading || branchError) return;
-    await write(async () => {
-      const branch = await api.branches.create(newBranchName.trim());
-      if (!mounted.current) return;
-      setBranches(prev => [...prev, branch].sort((a, b) => a.name.localeCompare(b.name)));
-      setNewBranchName('');
-      toast('Branch added', 'success');
-    });
-  }
   async function removeConfirmed() {
     if (!confirm) return;
     const target = confirm;
-    if (target.kind === 'entry' && (!canWrite || !data?.entries.some(entry => entry.id === target.entry.id))) return;
-    if (target.kind === 'branch' && !isAdmin) return;
+    if (!canWrite || !data?.entries.some(entry => entry.id === target.entry.id)) return;
     await write(async () => {
-      if (target.kind === 'entry') await api.expenses.delete(target.entry.id);
-      else await api.branches.remove(target.branch.id);
+      await api.expenses.delete(target.entry.id);
       if (!mounted.current) return;
-      if (target.kind === 'branch') {
-        setBranches(prev => prev.filter(branch => branch.id !== target.branch.id));
-        if (branchFilter === target.branch.id) setBranchFilter('');
-      }
       setConfirm(null);
-      toast(target.kind === 'entry' ? 'Entry deleted' : 'Branch deleted', 'success');
+      toast('Entry deleted', 'success');
     });
   }
   const rangeError = !validRange ? 'Choose a valid date range with From on or before To.' : '';
@@ -223,18 +200,6 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
       <Layout
         actions={
           <div className="cashbook-actions">
-            {isAdmin && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setError('');
-                  setManageOpen(true);
-                }}
-              >
-                Branches
-              </button>
-            )}
             {canWrite && (
               <button
                 type="button"
@@ -480,63 +445,9 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
           </form>
         </AppModal>
       )}
-      {manageOpen && isAdmin && !confirm && (
-        <AppModal
-          title="Branches"
-          size="md"
-          closeDisabled={busy}
-          onClose={() => closeDialog(() => setManageOpen(false))}
-        >
-          <div className="cashbook-dialog">
-            {error && <p role="alert">{error}</p>}
-            {branchError && (
-              <p role="alert">
-                {branchError}{' '}
-                <button type="button" onClick={() => setBranchVersion(v => v + 1)}>
-                  Retry branches
-                </button>
-              </p>
-            )}
-            <form onSubmit={addBranch}>
-              <fieldset disabled={busy || branchLoading || !!branchError}>
-                <label className="business-field">
-                  New branch name
-                  <input required value={newBranchName} onChange={e => setNewBranchName(e.target.value)} />
-                </label>
-                <button type="submit">{busy ? 'Saving…' : 'Add branch'}</button>
-              </fieldset>
-            </form>
-            {branchLoading ? (
-              <p role="status">Loading branches…</p>
-            ) : (
-              !branchError && (
-                <ul className="cashbook-branches">
-                  {branches.map(branch => (
-                    <li key={branch.id}>
-                      <span>{branch.name}</span>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-label={`Delete branch ${branch.name}`}
-                        onClick={() => {
-                          setError('');
-                          setConfirm({ kind: 'branch', branch });
-                        }}
-                      >
-                        Delete
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )
-            )}
-            {!branchLoading && !branchError && branches.length === 0 && <p>No branches yet.</p>}
-          </div>
-        </AppModal>
-      )}
       {confirm && (
         <AppModal
-          title={confirm.kind === 'entry' ? 'Delete entry?' : 'Delete branch?'}
+          title="Delete entry?"
           size="md"
           closeDisabled={busy}
           onClose={() =>
@@ -549,16 +460,10 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
         >
           <div className="cashbook-dialog">
             <p>
-              {confirm.kind === 'entry'
-                ? `Delete ${confirm.entry.category} (${inr(confirm.entry.amount)}) dated ${confirm.entry.expenseDate.slice(0, 10)}?`
-                : `Delete ${confirm.branch.name}? Users assigned to it will be unassigned.`}
+              {`Delete ${confirm.entry.category} (${inr(confirm.entry.amount)}) dated ${confirm.entry.expenseDate.slice(0, 10)}?`}
             </p>
             {error && <p role="alert">{error} Close this confirmation to review refreshed records.</p>}
-            <button
-              type="button"
-              disabled={busy || !!error || (confirm.kind === 'entry' && (loading || !data))}
-              onClick={() => void removeConfirmed()}
-            >
+            <button type="button" disabled={busy || !!error || loading || !data} onClick={() => void removeConfirmed()}>
               {busy ? 'Deleting…' : 'Delete permanently'}
             </button>
           </div>

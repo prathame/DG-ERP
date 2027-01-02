@@ -1,3 +1,4 @@
+import { workspaceHomeTab, mobilePrimaryTabIds } from './lib/workspaceNavigation';
 import React, { useState, useEffect, useRef, lazy, Suspense, useMemo } from 'react';
 import {
   ShellDropdownPortal,
@@ -463,6 +464,7 @@ const LazyFallback = () => (
 );
 
 const nativeTabSymbols: Record<string, string> = {
+  cashbook: 'indianrupeesign.circle',
   analytics: 'chart.bar.xaxis',
   masters: 'person.2',
   invoices: 'doc.text',
@@ -637,7 +639,13 @@ export default function App() {
     };
   }, [serviceMobile]);
 
-  const [activeTab, setActiveTabRaw] = useState<Tab>('analytics');
+  const [activeTab, setActiveTabRaw] = useState<Tab>(() => {
+    try {
+      return workspaceHomeTab(session.getUser()?.businessType as string | undefined);
+    } catch {
+      return 'analytics';
+    }
+  });
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
   const [tabKey, setTabKey] = useState(0);
@@ -784,6 +792,10 @@ export default function App() {
     }
   });
 
+  const homeTab = workspaceHomeTab(user?.businessType);
+  const homeTabRef = useRef(homeTab);
+  homeTabRef.current = homeTab;
+
   useEffect(() => {
     if (user && session.getToken()) {
       api.settings
@@ -828,15 +840,15 @@ export default function App() {
       } else {
         const path = window.location.pathname;
         if (isNativeCapacitorShell()) {
-          window.history.replaceState({ tab: 'analytics' }, '', path);
+          window.history.replaceState({ tab: homeTabRef.current }, '', path);
         } else {
-          window.history.pushState({ tab: 'analytics' }, '', path);
+          window.history.pushState({ tab: homeTabRef.current }, '', path);
         }
-        setActiveTabRaw('analytics');
+        setActiveTabRaw(homeTabRef.current);
       }
     };
     window.addEventListener('popstate', onPopState);
-    window.history.replaceState({ tab: 'analytics' }, '', window.location.pathname);
+    window.history.replaceState({ tab: homeTabRef.current }, '', window.location.pathname);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
@@ -874,13 +886,13 @@ export default function App() {
     return true;
   }, isSidebarOpen);
 
-  // Cap/PWA: at a tab root (no nested UI), first back goes home to Analytics; only Analytics exits.
+  // Cap/PWA: at a tab root (no nested UI), first back goes to this business type’s home.
   // asRoot so nested Settings/Masters/Invoice handlers always run first.
   useEscapeKey(
     () => {
       if (!(isMobileAppShell() || isPwaStandalone())) return false;
-      if (!user || activeTabRef.current === 'analytics') return false;
-      setActiveTab('analytics');
+      if (!user || activeTabRef.current === homeTabRef.current) return false;
+      setActiveTab(homeTabRef.current);
       return true;
     },
     !!(user && (isMobileAppShell() || isPwaStandalone())),
@@ -914,6 +926,7 @@ export default function App() {
     tabConfig?: Record<string, { label: string; visible: boolean }> | null;
   }) => {
     setUser(u);
+    setActiveTabRaw(workspaceHomeTab(u.businessType));
     if (u.companyName) document.title = `${u.companyName} — Dhandho`;
     setShowLoginIntro(true);
     startSessionHeartbeat();
@@ -1176,7 +1189,7 @@ export default function App() {
     }
     const tabHidden = activeTab !== 'settings' && !tv(activeTab);
     if (!canAccess(activeTab) || tabHidden || !companionAllows(activeTab)) {
-      const preferred = (['analytics', 'distribution', 'finance', 'inventory'] as Tab[]).find(
+      const preferred = ([homeTab, 'analytics', 'distribution', 'finance', 'inventory'] as Tab[]).find(
         t => canAccess(t) && tv(t) && companionAllows(t),
       );
       const fromNav = visibleNavItems.find(n => canAccess(n.id) && tv(n.id) && companionAllows(n.id))?.id as
@@ -1184,7 +1197,7 @@ export default function App() {
       // Never force analytics when companion pack hides it — settings is always allowed.
       setActiveTabRaw(preferred ?? fromNav ?? 'settings');
     }
-  }, [activeTab, user]);
+  }, [activeTab, user, homeTab]);
 
   // C9 fix: all hooks must come before any conditional return.
   // Moved slug/branding state and effects up here, before the /privacy & /terms early returns.
@@ -1498,14 +1511,9 @@ export default function App() {
     if (capGlassHeader) return name.slice(0, 2).toUpperCase();
     return (name.charAt(0) || '?').toUpperCase();
   })();
-  const mobileNavIds = servicePhoneUx
-    ? user?.role === 'Vendor'
-      ? ['analytics', 'distribution', 'finance', 'inventory']
-      : ['analytics', 'masters', 'invoices', 'quotations']
-    : user?.role === 'Vendor'
-      ? ['analytics', 'distribution', 'finance', 'inventory', 'settings']
-      : ['analytics', 'masters', 'inventory', 'finance', 'quotations'];
+  const mobileNavIds = mobilePrimaryTabIds(user?.businessType, user?.role, servicePhoneUx);
   const mobileNavLabel: Record<string, string> = {
+    cashbook: tc('cashbook', 'Cash Book'),
     analytics: t('nav.analytics'),
     masters: t('nav.masters'),
     invoices: t('nav.invoiceShort'),
@@ -1530,32 +1538,6 @@ export default function App() {
   const nativeSelectedTabId = isSidebarOpen
     ? 'more'
     : mobileNavItems.find(item => isNavItemActive(item.id, activeTab))?.id || 'more';
-
-  const subscriptionBanner = (() => {
-    const subEnd = (userConfig?.subscriptionEndsAt || userConfig?.trialEndsAt) as string | undefined;
-    if (!subEnd) return null;
-    const days = Math.ceil((new Date(subEnd).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-    if (days > 15) return null;
-    const isTrial = !!userConfig?.trialEndsAt && !userConfig?.subscriptionEndsAt;
-    return (
-      <div
-        className={cn(
-          'shrink-0 px-4 py-2 text-center text-sm font-medium z-[60]',
-          days <= 0
-            ? 'bg-rose-600 text-white'
-            : days <= 7
-              ? 'bg-rose-50 text-rose-700'
-              : desktopGlass
-                ? 'bg-[color-mix(in_srgb,var(--dg-warning)_18%,transparent)] dg-warning'
-                : 'bg-amber-50 text-amber-700',
-        )}
-      >
-        {days <= 0
-          ? `Your ${isTrial ? 'trial' : 'subscription'} has expired. Contact Dhandho to renew.`
-          : `Your ${isTrial ? 'trial' : 'subscription'} expires in ${days} day${days === 1 ? '' : 's'}. Contact Dhandho to renew.`}
-      </div>
-    );
-  })();
 
   const renderAppHeaderChrome = (placement: 'main' | 'nav') => {
     const inNavBar = placement === 'nav';
@@ -1667,8 +1649,8 @@ export default function App() {
             );
           })()}
         <NotificationCenter
-          portaled={inNavBar && navH}
-          openBelow={navPos !== 'bottom'}
+          portaled
+          openBelow={!inNavBar || navPos !== 'bottom'}
           onNavigate={tab => {
             if (canAccess(tab)) setActiveTab(tab as Tab);
           }}
@@ -1793,7 +1775,6 @@ export default function App() {
         }
       >
         <div className="flex flex-col h-[100dvh] max-h-[100dvh] min-h-0">
-          {subscriptionBanner}
           <div
             className={cn(
               'app-shell flex flex-1 min-h-0 font-sans overflow-hidden',

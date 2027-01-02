@@ -144,7 +144,7 @@ Limits: authenticated super-admin authorization/tenant isolation, actual passwor
 
 Next coherent batch: tenant lifecycle and plan/subscription administration, or service-specific distribution after inspecting its existing platform-owned components. Keep remaining platform completion and release/security/financial verification separate from presentation progress.
 
-## Current priority: mobile navigation and form clearance
+## Previous priority: mobile navigation and form clearance (merged #596)
 
 Branch `codex/mobile-dialog-navigation-fix`, based on merged #595 (`63cc63c3`). The user supplied an Android screenshot showing a category form hidden behind an oversized native bottom bar. Native navigation is a view above the WebView, so CSS z-index alone cannot solve that overlap.
 
@@ -156,3 +156,19 @@ Branch `codex/mobile-dialog-navigation-fix`, based on merged #595 (`63cc63c3`). 
 Verification: three focused browser checks passed with a mocked Capacitor tab bridge (nested visibility/restoration, long-form scrolling/footer at a simulated 360px keyboard viewport, compact browser navigation). Four existing Menu workflow checks passed, including mobile category creation/deletion. Existing focus trapping and mobile/desktop dialog-frame checks passed. TypeScript, scoped ESLint and whitespace checks passed. Short-form and simulated-keyboard screenshots reviewed. Two initial geometry assertions sampled the opening animation; changed these to wait for settled bounds and the final focused run passed.
 
 Limits: browser tests cannot validate native bar rendering, actual keyboard/IME behavior, large text, Android gesture/three-button insets or iPhone safe areas. Android SDK is not installed at the standard local location; no Android/iOS native build or device run was performed. The native height/initial-visibility changes require rebuilding and installing the app; a web-only update is insufficient. Unmanaged overlays without dialog semantics are not covered by dialog detection. Confirm on an Android device and iPhone before release, then resume tenant lifecycle and plan/subscription administration.
+
+## Current priority: Cash Book navigation and notification-only expiry reminders
+
+Branch `codex/cashbook-navigation-notices`, based on #596 (`55ce6a9a`). Cash Book was missing from mobile_features keys and mobile primary destinations, leaving online phone users with only Settings/More. Added its preset-derived grant, checkbox option, label and native icon; existing payloads without the new key inherit the Cash Book preset. Explicit mobile false, user permission denial and tenant tab visibility restrictions remain authoritative. Accounts permission stays relevant in user administration when Cash Book is visible because its APIs use that permission.
+
+Restored sessions and new logins select the business home (Cash Book for cashbook tenants, Analytics otherwise). Navigation fallback and mobile Back use the same destination. Removed the subscription/trial expiry banner from the shared shell across web/desktop/mobile; the existing role-gated server notification feed remains unchanged. Notifications now use the existing portal, with phone-width bounds to prevent clipping.
+
+Verification: 70 focused pure unit checks passed (mobile features, workspace destinations, tab presets, access rules), using an isolated temporary Vitest configuration without database setup. Three mocked real-App shell checks passed in web, desktop and mobile modes: Cash Book opening, mobile primary destination, absence of the expiry banner, reminder in the notification panel and panel horizontal bounds. Initial shell fixture used the wrong cash-summary response; corrected it to the existing API contract. TypeScript passed; scoped lint has no errors and six existing App hook-dependency warnings. Screenshots reviewed; formatting/whitespace checked. No live tenants, subscriptions, device claims or financial data changed.
+
+Limits: browser platform simulation does not verify installed native apps or real authentication/tenant permissions. Explicitly disabled Cash Book grants are not overridden. Subscription enforcement and feed role policy are unchanged; removing the banner does not extend subscription access. Rebuild/release the mobile/web assets and verify the affected Cash Book tenant. Then continue the mobile usability sweep before remaining tenant/plan administration.
+
+### Follow-up in PR #597: branch administration belongs in Settings
+
+Moved branch creation/deletion out of the Cash Book controller into Settings → Branches. The ledger keeps branch selection, names and entry/report behavior; it contains no branch mutation calls or administration launcher. Cash Book administrator roles retain access through the Settings module; staff do not get that section. Web has a dedicated tab, desktop uses its Settings navigation and mobile uses its Settings module sheet. Creation and deletion use managed dialogs with pending guards, failed-draft retention, load retry, and the existing deletion/unassignment warning. The mobile section reserves bottom-navigation clearance.
+
+Nine focused mocked checks passed across Cash Book workflows and app shells, including Settings branch-load recovery, failed creation drafts, pending deletion/unassignment, all three platform Settings entry points, and staff exclusion. The staff scenario initially used the administrator click path; it now asserts that branch management is absent. TypeScript passes; scoped lint has no errors and three existing SettingsView warnings. No live branches changed; installed-device behavior and backend authorization still need release verification.

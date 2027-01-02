@@ -122,3 +122,16 @@ describe('mobileFeatures', () => {
     expect(keys).toContain('chatbot');
   });
 });
+
+describe('Cash Book mobile access', () => {
+  it('adds Cash Book for existing tenant payloads without granting unrelated tabs', () => {
+    const grants = normalizeMobileFeatures({ analytics: false, accounts: false }, 'cashbook');
+    expect(mobileFeatureAllowsTab('cashbook', grants)).toBe(true);
+    expect(mobileFeatureAllowsTab('analytics', grants)).toBe(false);
+    expect(mobileFeatureOptions('cashbook').map(option => option.key)).toEqual(['cashbook', 'chatbot']);
+    expect(defaultMobileFeatures('manufacturer').cashbook).toBe(false);
+  });
+  it('preserves an explicit Cash Book mobile restriction', () => {
+    expect(mobileFeatureAllowsTab('cashbook', normalizeMobileFeatures({ cashbook: false }, 'cashbook'))).toBe(false);
+  });
+});
