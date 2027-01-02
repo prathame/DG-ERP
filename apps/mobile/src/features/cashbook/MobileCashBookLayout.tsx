@@ -18,7 +18,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { CashBookLayoutProps } from '../../../../../packages/design/cashbook';
-import { MobileHomeCashFlow } from '../home/MobileHomeCashFlow';
 
 // ── helpers ──────────────────────────────────────────────────────────
 function fmtINR(n: number) {
@@ -190,16 +189,6 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
       <style>{CB_CSS}</style>
 
       <div className="cbm-scroll">
-        {/* Home cash-flow hero — same API as home-summary */}
-        <MobileHomeCashFlow
-          branchFilter={d.branchFilter || undefined}
-          compactHeader={false}
-          onQuickEntry={dir => {
-            d.onForm({ direction: dir, category: '' });
-            d.onAddOpen(true);
-          }}
-        />
-
         {/* Filter Bento */}
         <section className="cbm-bento">
           <div className="cbm-bento-row">

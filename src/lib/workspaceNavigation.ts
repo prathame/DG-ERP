@@ -9,7 +9,7 @@ export function mobilePrimaryTabIds(
   role: string | undefined,
   servicePhoneUx: boolean,
 ): string[] {
-  if (businessType === 'cashbook') return ['cashbook'];
+  if (businessType === 'cashbook') return ['analytics', 'cashbook'];
   if (servicePhoneUx)
     return role === 'Vendor'
       ? ['analytics', 'distribution', 'finance', 'inventory']
