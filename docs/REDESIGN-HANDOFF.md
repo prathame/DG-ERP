@@ -2,13 +2,13 @@
 
 > Current plan: [REDESIGN-REMAINING.md](REDESIGN-REMAINING.md). This supersedes older “next” instructions below. Deliver complete workflow batches, not small styling PRs.
 
-Current checkpoint: `codex/service-seat-management`, based on merged Cash Book PR #594 (`6af88264`). Cloud user/device-seat administration recovery and managed actions are grouped in this batch, together with the additional Cash Book local-date boundary check. See REDESIGN-REMAINING.md for verification limits.
+Current checkpoint: `codex/mobile-dialog-navigation-fix`, based on merged cloud-seat PR #595 (`63cc63c3`). User-reported mobile bottom-bar/form overlap takes priority over the next administration batch. Shared modal portals, visible-viewport sizing and native navigation clearance are implemented; native rebuild/device verification remains required. See REDESIGN-REMAINING.md.
 
 Durable continuation checkout: `/Users/apple/personal/DG-ERP/.worktrees/redesign`. The former `/private/tmp/dhandho-redesign-pr` was cleared between sessions; the unfinished accounts/finance batch was reconstructed here. The original `/Users/apple/personal/DG-ERP` checkout contains other work, including macOS packaging changes: preserve its branch and edits. The `.worktrees` directory is excluded through local Git metadata, not a tracked ignore-file change. Always inspect `git status --short --branch`, recent commits and the current PR before editing.
 
 ## Prompt to paste into the next AI
 
-> Continue from main if the service-seat-management PR is merged; otherwise inspect that branch first. Read REDESIGN-REMAINING.md as the authoritative backlog. Preserve the original checkout, use the durable redesign worktree, and deliver larger coherent workflow batches with focused tests and explicit verification limits.
+> Continue from main if the mobile-dialog-navigation-fix PR is merged; otherwise inspect that branch first. Read REDESIGN-REMAINING.md as the authoritative backlog. Preserve the original checkout, use the durable redesign worktree, and deliver larger coherent workflow batches with focused tests and explicit verification limits.
 
 ## Implemented
 

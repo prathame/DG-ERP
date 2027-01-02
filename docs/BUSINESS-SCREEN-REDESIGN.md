@@ -2,7 +2,7 @@
 
 > Current plan: [REDESIGN-REMAINING.md](REDESIGN-REMAINING.md). This supersedes older “next” instructions below. Deliver complete workflow batches, not small styling PRs.
 
-Current checkpoint: `codex/service-seat-management`, based on merged Cash Book PR #594 (`6af88264`). Cloud user/device-seat administration recovery and managed actions are grouped in this batch, together with the additional Cash Book local-date boundary check. See REDESIGN-REMAINING.md for verification limits.
+Current checkpoint: `codex/mobile-dialog-navigation-fix`, based on merged cloud-seat PR #595 (`63cc63c3`). User-reported mobile bottom-bar/form overlap takes priority over the next administration batch. Shared modal portals, visible-viewport sizing and native navigation clearance are implemented; native rebuild/device verification remains required. See REDESIGN-REMAINING.md.
 
 This is an incremental redesign, not a claim that every business screen is finished. The approved landing page, login film and warm-paper/charcoal brand remain the reference.
 

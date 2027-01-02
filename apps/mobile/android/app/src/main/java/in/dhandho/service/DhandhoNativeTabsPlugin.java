@@ -90,7 +90,6 @@ public final class DhandhoNativeTabsPlugin extends Plugin {
                 }
                 return true;
             });
-            requestedVisible = !itemIds.isEmpty();
             updateVisibility();
             call.resolve();
         });
@@ -146,14 +145,18 @@ public final class DhandhoNativeTabsPlugin extends Plugin {
 
         FrameLayout.LayoutParams layout = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(64),
                 Gravity.BOTTOM
         );
         root.addView(view, layout);
         ViewCompat.setOnApplyWindowInsetsListener(view, (target, insets) -> {
             int bottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
-            target.setPadding(target.getPaddingLeft(), target.getPaddingTop(), target.getPaddingRight(), bottom);
-            target.setMinimumHeight(dp(80) + bottom);
+            target.setPadding(target.getPaddingLeft(), 0, target.getPaddingRight(), bottom);
+            // Bound the content height; Material's wrap-content minimum made the bar oversized.
+            target.setMinimumHeight(0);
+            ViewGroup.LayoutParams params = target.getLayoutParams();
+            params.height = dp(64) + bottom;
+            target.setLayoutParams(params);
             boolean keyboardOpen = insets.isVisible(WindowInsetsCompat.Type.ime());
             target.setVisibility(requestedVisible && !keyboardOpen ? View.VISIBLE : View.GONE);
             return insets;

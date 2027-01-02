@@ -309,7 +309,7 @@ html.dg-win32[data-dg-font="geist"] .dg-glass-scope {
 /* PWA / Capacitor safe areas (notch, status bar, home indicator) */
 :root {
   /* Bottom tab bar content height (icons + labels), excluding home-indicator inset */
-  --app-bottom-nav: 4.5rem;
+  --app-bottom-nav: 56px;
 }
 
 /* Native Capacitor: never let status-bar inset collapse to 0 (WebView env() bug). */
@@ -319,14 +319,14 @@ html.dg-capacitor-native {
 }
 
 html.dg-mobile-dense {
-  --app-bottom-nav: 3.75rem;
+  --app-bottom-nav: 56px;
   /* Slightly tighter than 15px — phone UI was still reading large */
   font-size: 13.5px;
 }
 
-html.dg-capacitor-native.dg-mobile-dense {
+html.dg-capacitor-native {
   /* Keep fixed actions and scroll content clear of the native tab bar. */
-  --app-bottom-nav: 5rem;
+  --app-bottom-nav: 64px;
 }
 
 .safe-top {

@@ -1,4 +1,5 @@
-import { useRef, useEffect, useId } from 'react';
+import { useRef, useEffect, useLayoutEffect, useId } from 'react';
+import { createPortal } from 'react-dom';
 import { useReducedMotion } from 'motion/react';
 import { useEscapeKey } from '../../lib/useEscapeKey';
 import { useFocusTrap } from '../../lib/useFocusTrap';
@@ -14,6 +15,25 @@ let originalOverflow = '';
 /** Shared modal behavior; each platform owns its presentation. */
 export function AppModal({ size = 'lg', zIndex = 50, ...props }: DialogProps) {
   const titleId = useId();
+  const hostRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    const update = () => {
+      const host = hostRef.current;
+      if (!host) return;
+      host.style.setProperty('--dialog-height', `${viewport?.height ?? window.innerHeight}px`);
+      host.style.setProperty('--dialog-top', `${viewport?.offsetTop ?? 0}px`);
+    };
+    update();
+    viewport?.addEventListener('resize', update);
+    viewport?.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    return () => {
+      viewport?.removeEventListener('resize', update);
+      viewport?.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
   const panelRef = useRef<HTMLDivElement>(null);
   const reducedMotion = !!useReducedMotion();
   useEscapeKey(
@@ -36,7 +56,17 @@ export function AppModal({ size = 'lg', zIndex = 50, ...props }: DialogProps) {
     };
   }, []);
   const Frame = isMobileAppShell() ? MobileDialog : isElectronAppShell() ? DesktopDialog : WebDialog;
-  return (
-    <Frame {...props} size={size} zIndex={zIndex} titleId={titleId} panelRef={panelRef} reducedMotion={reducedMotion} />
+  return createPortal(
+    <div ref={hostRef} className="app-dialog-host">
+      <Frame
+        {...props}
+        size={size}
+        zIndex={zIndex}
+        titleId={titleId}
+        panelRef={panelRef}
+        reducedMotion={reducedMotion}
+      />
+    </div>,
+    document.body,
   );
 }

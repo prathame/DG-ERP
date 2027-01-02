@@ -1049,9 +1049,13 @@ html.dark .web-invoice-ledger thead th {
   }
 }
 
+.app-dialog-host {
+  display: contents;
+}
 .platform-dialog-backdrop {
   position: fixed;
-  inset: 0;
+  inset: var(--dialog-top, 0px) 0 auto;
+  height: var(--dialog-height, 100dvh);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -1063,7 +1067,7 @@ html.dark .web-invoice-ledger thead th {
   flex-direction: column;
   width: 100%;
   max-width: 48rem;
-  max-height: calc(100dvh - 3rem);
+  max-height: calc(var(--dialog-height, 100dvh) - 3rem);
   min-height: 0;
   background: var(--workspace-sheet);
   color: var(--workspace-ink);
@@ -1136,7 +1140,7 @@ html.dark .web-invoice-ledger thead th {
 }
 .platform-dialog-desktop .platform-dialog-panel {
   border-radius: 0.65rem;
-  max-height: calc(100dvh - 4rem);
+  max-height: calc(var(--dialog-height, 100dvh) - 4rem);
 }
 .platform-dialog-desktop .platform-dialog-heading {
   padding: 0.7rem 1.1rem;
@@ -1162,15 +1166,15 @@ html.dark .web-invoice-ledger thead th {
 .platform-dialog-mobile .platform-dialog-panel {
   width: 100% !important;
   max-width: none !important;
-  height: 100dvh;
-  max-height: 100dvh;
+  height: 100%;
+  max-height: 100%;
   border-radius: 0;
   border: 0;
   padding-bottom: var(--safe-bottom, 0px);
 }
 .platform-dialog-mobile .platform-dialog-panel[data-sheet='true'] {
   height: auto;
-  max-height: 92dvh;
+  max-height: calc(var(--dialog-height, 100dvh) - var(--safe-top, 0px));
   border-radius: 1.25rem 1.25rem 0 0;
   border-top: 1px solid var(--workspace-rule);
 }
@@ -1197,7 +1201,7 @@ html.dark .web-invoice-ledger thead th {
     padding: 0.75rem;
   }
   .platform-dialog-web .platform-dialog-panel {
-    max-height: calc(100dvh - 1.5rem);
+    max-height: calc(var(--dialog-height, 100dvh) - 1.5rem);
   }
   .platform-dialog-web .platform-dialog-heading,
   .platform-dialog-web .platform-dialog-body,
@@ -4465,4 +4469,14 @@ html.dark .communications-panel button.communications-primary {
   .seat-controls > div {
     padding: 0.75rem;
   }
+}
+
+/* Browser navigation must not obscure or compete with an open form either. */
+body:has([role='dialog']) .app-bottom-nav,
+body:has([aria-modal='true']) .app-bottom-nav,
+body:has(dialog[open]) .app-bottom-nav {
+  visibility: hidden;
+}
+.app-bottom-nav > div {
+  height: var(--app-bottom-nav);
 }

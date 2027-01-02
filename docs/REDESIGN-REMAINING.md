@@ -132,7 +132,7 @@ Limits: authenticated backend branch/tenant/role enforcement, financial reconcil
 
 Cloud seat administration follows below. Platform completion and financial/native/release verification remain open.
 
-## Current batch: cloud user/device-seat administration
+## Previous batch: cloud user/device-seat administration (merged #595)
 
 ServiceCloudSeatsPanel now uses workspace surfaces, user search, labelled create/reset/notification controls, selected access-mode semantics and touch-sized actions. The administrative panel remains a shared responsive presentation; dedicated app-folder ownership is not claimed. Tenant changes remount the workspace so old user drafts, reset links and results cannot be displayed under another tenant. Load failures block actions and offer retry instead of exposing writable defaults. Refreshes preserve unsaved slot and WhatsApp drafts; successful targeted saves clear only that user's draft.
 
@@ -143,3 +143,16 @@ Five focused mocked checks cover load retry/access changes/dirty-draft preservat
 Limits: authenticated super-admin authorization/tenant isolation, actual password-reset redemption, notifications, device claims, company session locking, native shells and offline behavior remain unverified. Parent tenant screens, other admin workflows and service-specific distribution still need review. Failed requests are not auto-replayed; durable server idempotency is not introduced. Test placeholders are not real credentials.
 
 Next coherent batch: tenant lifecycle and plan/subscription administration, or service-specific distribution after inspecting its existing platform-owned components. Keep remaining platform completion and release/security/financial verification separate from presentation progress.
+
+## Current priority: mobile navigation and form clearance
+
+Branch `codex/mobile-dialog-navigation-fix`, based on merged #595 (`63cc63c3`). The user supplied an Android screenshot showing a category form hidden behind an oversized native bottom bar. Native navigation is a view above the WebView, so CSS z-index alone cannot solve that overlap.
+
+- Android tab content now has a bounded 64dp height plus the navigation-system inset, replacing the 80dp-plus-inset minimum with wrap-content sizing. Browser navigation uses a 56px content height; native content clearance reserves 64px plus the safe inset.
+- Native tab visibility follows visible dialogs (including nested and older role-labelled dialogs), and the visual viewport keyboard reduction. Closing the last dialog restores tabs when the keyboard is no longer reducing the viewport. Native setItems no longer makes hidden bars visible while updating items.
+- AppModal renders through a body portal, escaping transformed/overflow-clipped page containers. All its platform frames use the visual viewport height/offset, so keyboard resizing constrains the scrollable form body and keeps footer actions accessible. Browser bottom navigation also hides while dialog markup is mounted.
+- No business rules, form payloads or navigation destinations changed.
+
+Verification: three focused browser checks passed with a mocked Capacitor tab bridge (nested visibility/restoration, long-form scrolling/footer at a simulated 360px keyboard viewport, compact browser navigation). Four existing Menu workflow checks passed, including mobile category creation/deletion. Existing focus trapping and mobile/desktop dialog-frame checks passed. TypeScript, scoped ESLint and whitespace checks passed. Short-form and simulated-keyboard screenshots reviewed. Two initial geometry assertions sampled the opening animation; changed these to wait for settled bounds and the final focused run passed.
+
+Limits: browser tests cannot validate native bar rendering, actual keyboard/IME behavior, large text, Android gesture/three-button insets or iPhone safe areas. Android SDK is not installed at the standard local location; no Android/iOS native build or device run was performed. The native height/initial-visibility changes require rebuilding and installing the app; a web-only update is insufficient. Unmanaged overlays without dialog semantics are not covered by dialog detection. Confirm on an Android device and iPhone before release, then resume tenant lifecycle and plan/subscription administration.

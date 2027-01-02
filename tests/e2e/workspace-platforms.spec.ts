@@ -4716,3 +4716,101 @@ test('service seat management batch user creation retains failed drafts and bloc
   release!();
   await expect(page.getByRole('textbox', { name: 'New user name' })).toHaveCount(0);
 });
+
+test.describe('mobile overlay clearance', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  async function mockNativeTabs(page: import('@playwright/test').Page) {
+    await page.addInitScript(() => {
+      Object.assign(window, {
+        androidBridge: {},
+        Capacitor: {
+          PluginHeaders: [
+            {
+              name: 'DhandhoNativeTabs',
+              methods: [
+                ...['setItems', 'setSelectedTab', 'setAppearance', 'setVisible', 'removeListener'].map(name => ({
+                  name,
+                  rtype: 'promise',
+                })),
+                { name: 'addListener', rtype: 'callback' },
+              ],
+            },
+          ],
+          nativePromise: async (_plugin: string, method: string, options: { visible?: boolean }) => {
+            if (method === 'setVisible') document.documentElement.dataset.nativeVisible = String(options.visible);
+          },
+          nativeCallback: () => 'test-listener',
+        },
+      });
+      document.documentElement.classList.add('dg-capacitor-native', 'dg-mobile-dense');
+    });
+  }
+
+  test('native tabs stay hidden through nested dialogs and restore after closing', async ({ page }, testInfo) => {
+    await mockNativeTabs(page);
+    await page.goto('/tests/e2e/fixtures/mobile-overlays.html');
+    await expect(page.locator('html')).toHaveAttribute('data-native-visible', 'true');
+    await page.getByRole('button', { name: 'Add category', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-native-visible', 'false');
+    const form = page.getByRole('dialog', { name: 'Category form' });
+    await expect(form).toBeVisible();
+    expect(await form.evaluate(el => !!el.closest('.app-shell'))).toBe(false);
+    await expect
+      .poll(async () => {
+        const bounds = (await form.boundingBox())!;
+        return bounds.y + bounds.height;
+      })
+      .toBeLessThanOrEqual(845);
+    await form.getByRole('textbox', { name: 'Name', exact: true }).fill('Breakfast');
+    await form.getByRole('button', { name: 'Open confirmation' }).click();
+    await page.getByRole('button', { name: 'Return to form' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-native-visible', 'false');
+    await expect(form.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Breakfast');
+    await page.screenshot({ path: testInfo.outputPath('mobile-category-clearance.png') });
+    await form.getByRole('button', { name: 'Save category' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-native-visible', 'true');
+  });
+
+  test('long forms and footer fit a shortened visual viewport', async ({ page }, testInfo) => {
+    await mockNativeTabs(page);
+    await page.goto('/tests/e2e/fixtures/mobile-overlays.html');
+    await page.getByRole('button', { name: 'Open long form' }).click();
+    await page.evaluate(() => {
+      Object.defineProperty(window.visualViewport!, 'height', { configurable: true, value: 360 });
+      Object.defineProperty(window.visualViewport!, 'offsetTop', { configurable: true, value: 24 });
+      window.visualViewport!.dispatchEvent(new Event('resize'));
+    });
+    const form = page.getByRole('dialog', { name: 'Category form' });
+    await expect.poll(async () => Math.round((await form.boundingBox())!.height)).toBe(360);
+    const save = form.getByRole('button', { name: 'Save category' });
+    await expect
+      .poll(async () => {
+        const bounds = (await save.boundingBox())!;
+        return bounds.y + bounds.height;
+      })
+      .toBeLessThanOrEqual(384);
+    await form.getByRole('textbox', { name: 'Field 23', exact: true }).fill('Reachable');
+    await expect(form.getByRole('textbox', { name: 'Field 23', exact: true })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath('mobile-keyboard-clearance.png') });
+    await save.click();
+    await expect(form).toHaveCount(0);
+    await expect(page.locator('html')).toHaveAttribute('data-native-visible', 'false');
+    await page.evaluate(() => {
+      Object.defineProperty(window.visualViewport!, 'height', { configurable: true, value: 844 });
+      window.visualViewport!.dispatchEvent(new Event('resize'));
+    });
+    await expect(page.locator('html')).toHaveAttribute('data-native-visible', 'true');
+  });
+
+  test('browser bottom bar is compact and yields to forms', async ({ page }) => {
+    await page.goto('/tests/e2e/fixtures/mobile-overlays.html');
+    const nav = page.getByRole('navigation', { name: 'Primary' });
+    await expect(nav).toBeVisible();
+    expect((await nav.boundingBox())!.height).toBeLessThanOrEqual(57);
+    await page.getByRole('button', { name: 'Add category', exact: true }).click();
+    await expect(nav).toBeHidden();
+    await page.getByRole('dialog').getByRole('button', { name: 'Save category' }).click();
+    await expect(nav).toBeVisible();
+  });
+});

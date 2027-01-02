@@ -36,7 +36,7 @@ public final class DhandhoNativeTabsPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             controller.configure(items: descriptors, selectedId: selectedId)
-            controller.view.isHidden = descriptors.isEmpty
+            if descriptors.isEmpty { controller.view.isHidden = true }
             self.updateHeight()
             call.resolve()
         }
@@ -80,6 +80,7 @@ public final class DhandhoNativeTabsPlugin: CAPPlugin, CAPBridgedPlugin {
             self?.notifyListeners("tabSelected", data: ["id": id])
         }
         host.addChild(controller)
+        controller.view.isHidden = true
         host.view.addSubview(controller.view)
         controller.view.translatesAutoresizingMaskIntoConstraints = false
         let height = controller.view.heightAnchor.constraint(equalToConstant: 56)
