@@ -283,13 +283,8 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
         </div>
 
         {/* Notices */}
-        {(d.rangeError || d.loadError || d.branchError || (!d.canWrite && !d.loading)) && (
+        {(d.rangeError || d.loadError || d.branchError) && (
           <div className="cbm-notices">
-            {!d.canWrite && !d.loading && (
-              <p className="cbm-notice cbm-notice-info">
-                Head-office access is read-only. Branch users can add entries.
-              </p>
-            )}
             {d.rangeError && (
               <p className="cbm-notice cbm-notice-error" role="alert">
                 {d.rangeError}

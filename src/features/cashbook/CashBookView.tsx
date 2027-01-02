@@ -337,9 +337,6 @@ export function CashBookView({
         }
         notice={
           <>
-            {!canWrite && (
-              <p>Head-office access is read-only for entries. Branch-assigned users record money in and out.</p>
-            )}
             {rangeError && <p role="alert">{rangeError}</p>}
             {loadError && <p role="alert">{loadError}. Use Refresh Cash Book to retry.</p>}
             {loading && <p role="status">Loading Cash Book…</p>}
