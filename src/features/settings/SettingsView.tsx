@@ -2046,7 +2046,7 @@ export function SettingsView({
           {/* Personal Info & Contact - only when logged in */}
           {user && (
             <>
-              <div className={cn(settingsPanel(), !showTab('personal') && 'hidden')}>
+              <div className={cn(settingsPanel(), !showTab('personal') && 'hidden', capMobileSettings && 'hidden')}>
                 <div className={settingsPanelHead()}>
                   <h3 className="font-bold text-lg flex items-center gap-2">
                     <UserPlus size={20} /> {st('settings.personalInfo')}
@@ -2109,7 +2109,7 @@ export function SettingsView({
                 </form>
               </div>
 
-              <div className={cn(settingsPanel(), !showTab('personal') && 'hidden')}>
+              <div className={cn(settingsPanel(), !showTab('personal') && 'hidden', capMobileSettings && 'hidden')}>
                 <div className={settingsPanelHead()}>
                   <h3 className="font-bold text-lg flex items-center gap-2">
                     <Phone size={20} /> {st('settings.contactDetails')}
@@ -2394,7 +2394,7 @@ export function SettingsView({
               </div>
 
               {/* Change Password */}
-              <div className={cn(settingsPanel(), !showTab('personal') && 'hidden')}>
+              <div className={cn(settingsPanel(), !showTab('personal') && 'hidden', capMobileSettings && 'hidden')}>
                 <div className={settingsPanelHead()}>
                   <h3 className="font-bold text-lg flex items-center gap-2">
                     <Shield size={20} /> {st('settings.changePassword')}
@@ -2484,6 +2484,7 @@ export function SettingsView({
                     settingsPanel(),
                     !settingsGlass() && 'border-rose-100',
                     !showTab('personal') && 'hidden',
+                    capMobileSettings && 'hidden',
                   )}
                 >
                   <div className="px-6 py-4 bg-rose-50 border-b border-rose-100">
