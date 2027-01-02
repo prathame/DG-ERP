@@ -198,6 +198,49 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
   return (
     <ReportLayoutContext.Provider value={mode}>
       <Layout
+        mobileData={{
+          branches,
+          branchFilter,
+          onBranchFilter: setBranchFilter,
+          branchLoading,
+          branchError,
+          onRetryBranches: () => setBranchVersion(v => v + 1),
+          from,
+          to,
+          onFrom: setFrom,
+          onTo: setTo,
+          validRange,
+          rangeError,
+          entries: data?.entries ?? null,
+          summary: summary ?? null,
+          loading,
+          loadError,
+          busy,
+          canWrite,
+          userBranchId,
+          branchName,
+          onRefresh: refresh,
+          onToday: () => {
+            setFrom(todayStr());
+            setTo(todayStr());
+          },
+          onThisMonth: () => {
+            setFrom(monthStartStr());
+            setTo(todayStr());
+          },
+          addOpen,
+          onAddOpen: setAddOpen,
+          form,
+          onForm: patch => setForm(f => ({ ...f, ...patch })),
+          onSubmit: submit,
+          formError: error,
+          confirm,
+          onConfirm: setConfirm,
+          onDelete: () => void removeConfirmed(),
+          incomeCategories: INCOME_CATEGORIES,
+          expenseCategories: EXPENSE_CATEGORIES,
+          paymentMethods: PAYMENT_METHODS,
+        }}
         actions={
           <div className="cashbook-actions">
             {canWrite && (
@@ -370,7 +413,7 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
           </>
         )}
       </Layout>
-      {addOpen && canWrite && (
+      {mode !== 'mobile' && addOpen && canWrite && (
         <AppModal
           title="Add Cash Book entry"
           closeDisabled={busy}
@@ -445,7 +488,7 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
           </form>
         </AppModal>
       )}
-      {confirm && (
+      {mode !== 'mobile' && confirm && (
         <AppModal
           title="Delete entry?"
           size="md"
