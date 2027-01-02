@@ -74,12 +74,15 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
     return () => window.removeEventListener('keydown', h);
   }, []);
 
+  const canSwitchBranch = !d?.userBranchId || !!d?.visibleBranchIds?.length;
   const displayBranchLabel = useMemo(() => {
     if (!d) return 'All Branches';
-    if (d.userBranchId) return d.branchName(d.userBranchId);
     if (d.branchFilter) return d.branchName(d.branchFilter);
+    if (d.userBranchId && !d.visibleBranchIds?.length) return d.branchName(d.userBranchId);
+    if (d.userBranchId && d.visibleBranchIds?.length)
+      return d.branchFilter ? d.branchName(d.branchFilter) : `${d.branchName(d.userBranchId)} + others`;
     return 'All Branches';
-  }, [d?.userBranchId, d?.branchFilter, d?.branchName]);
+  }, [d?.userBranchId, d?.branchFilter, d?.branchName, d?.visibleBranchIds]);
 
   const dateLabel = useMemo(() => {
     if (!d) return '';
@@ -191,7 +194,7 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
                 <ChevronDown size={12} className="cbm-chip-caret" aria-hidden />
               </button>
 
-              {!d.userBranchId ? (
+              {canSwitchBranch ? (
                 <button
                   type="button"
                   className="cbm-chip"
@@ -443,7 +446,7 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
       )}
 
       {/* Branch Sheet */}
-      {branchSheetOpen && !d.userBranchId && (
+      {branchSheetOpen && canSwitchBranch && (
         <div className="cbm-overlay" role="presentation" onClick={() => setBranchSheetOpen(false)}>
           <div
             className="cbm-sheet"
@@ -464,18 +467,23 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
               </button>
             </div>
             <div className="cbm-sheet-list">
-              <button
-                type="button"
-                className={`cbm-sheet-item${!d.branchFilter ? ' cbm-sheet-item-active' : ''}`}
-                onClick={() => {
-                  d.onBranchFilter('');
-                  setBranchSheetOpen(false);
-                }}
-              >
-                <span>All Branches</span>
-                {!d.branchFilter && <Check size={18} className="cbm-check" aria-hidden />}
-              </button>
-              {d.branches.map(b => (
+              {(!d.userBranchId || d.visibleBranchIds?.length) && (
+                <button
+                  type="button"
+                  className={`cbm-sheet-item${!d.branchFilter ? ' cbm-sheet-item-active' : ''}`}
+                  onClick={() => {
+                    d.onBranchFilter('');
+                    setBranchSheetOpen(false);
+                  }}
+                >
+                  <span>All Branches</span>
+                  {!d.branchFilter && <Check size={18} className="cbm-check" aria-hidden />}
+                </button>
+              )}
+              {(d.userBranchId && d.visibleBranchIds?.length
+                ? d.branches.filter(b => b.id === d.userBranchId || d.visibleBranchIds!.includes(b.id))
+                : d.branches
+              ).map(b => (
                 <button
                   key={b.id}
                   type="button"

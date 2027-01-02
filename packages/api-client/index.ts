@@ -2006,6 +2006,7 @@ export const api = {
         permissions?: string[];
         vendorId?: string;
         branchId?: string;
+        visibleBranchIds?: string[];
       },
     ) =>
       fetchApi<{
@@ -2018,11 +2019,18 @@ export const api = {
         companyName?: string;
         permissions?: string[] | null;
         vendorId?: string | null;
+        visibleBranchIds?: string[] | null;
       }>('/admin/users', { method: 'POST', body: JSON.stringify({ adminUserId, ...data }) }),
     updateUser: (
       adminUserId: string,
       userId: string,
-      data: { role?: string; permissions?: Record<string, string> | string[]; vendorId?: string; branchId?: string },
+      data: {
+        role?: string;
+        permissions?: Record<string, string> | string[];
+        vendorId?: string;
+        branchId?: string;
+        visibleBranchIds?: string[];
+      },
     ) =>
       fetchApi<{
         id: string;
@@ -2033,6 +2041,7 @@ export const api = {
         role?: string;
         companyName?: string;
         permissions?: Record<string, string> | null;
+        visibleBranchIds?: string[] | null;
       }>(`/admin/users/${userId}`, { method: 'PUT', body: JSON.stringify({ adminUserId, ...data }) }),
     deleteUser: (userId: string) =>
       fetchApi<{ ok: boolean; message: string }>(`/admin/users/${userId}`, { method: 'DELETE' }),

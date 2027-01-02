@@ -104,7 +104,7 @@ router.get('/api/admin/users', async (req, res) => {
     // Minimal fields for user management UI — no phone/address in list
     const rows = (
       await pool.query(
-        `SELECT id, email, name, role, company_name, permissions, vendor_id, branch_id FROM users
+        `SELECT id, email, name, role, company_name, permissions, vendor_id, branch_id, visible_branch_ids FROM users
          WHERE tenant_id = $1 AND ${ACTIVE_USER_SQL}
          ORDER BY name`,
         [tenantId],
@@ -127,6 +127,7 @@ router.get('/api/admin/users', async (req, res) => {
         permissions: normalizePermissions(r.permissions ?? null, r.role as string),
         vendorId: r.vendor_id ?? null,
         branchId: r.branch_id ?? null,
+        visibleBranchIds: (r.visible_branch_ids as string[] | null) ?? null,
       })),
     });
   } catch (err) {
@@ -144,7 +145,19 @@ router.post('/api/admin/users', async (req, res) => {
 
     const jwtUser = (req as unknown as Record<string, unknown>).user as { userId?: string; role?: string } | undefined;
     if (!jwtUser?.userId) return res.status(401).json({ error: 'Authentication required' });
-    const { email, password, name, phone, address, role, companyName, permissions, vendorId, branchId } = req.body;
+    const {
+      email,
+      password,
+      name,
+      phone,
+      address,
+      role,
+      companyName,
+      permissions,
+      vendorId,
+      branchId,
+      visibleBranchIds,
+    } = req.body;
 
     const admin = (
       await pool.query('SELECT role FROM users WHERE id = $1 AND tenant_id = $2', [jwtUser.userId, tenantId])
@@ -161,6 +174,22 @@ router.post('/api/admin/users', async (req, res) => {
         await pool.query('SELECT 1 FROM branches WHERE id = $1 AND tenant_id = $2', [branchId, tenantId])
       ).rows[0];
       if (!branchExists) return res.status(400).json({ error: 'Branch not found' });
+    }
+    let sanitizedVisible: string[] | null = null;
+    if (Array.isArray(visibleBranchIds) && branchId) {
+      const uniq = [
+        ...new Set(
+          (visibleBranchIds as unknown[]).filter((v): v is string => typeof v === 'string' && !!v && v !== branchId),
+        ),
+      ];
+      if (uniq.length) {
+        const branchRows = (
+          await pool.query('SELECT id FROM branches WHERE tenant_id = $1 AND id = ANY($2)', [tenantId, uniq])
+        ).rows as { id: string }[];
+        const validSet = new Set(branchRows.map(r => r.id));
+        sanitizedVisible = uniq.filter(id => validSet.has(id));
+        if (sanitizedVisible.length === 0) sanitizedVisible = null;
+      }
     }
     if (vendorId) {
       const vendorExists = (
@@ -185,8 +214,8 @@ router.post('/api/admin/users', async (req, res) => {
 
     await pool.query(
       `
-      INSERT INTO users (id, email, password_hash, name, phone, address, role, company_name, permissions, vendor_id, branch_id, tenant_id)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      INSERT INTO users (id, email, password_hash, name, phone, address, role, company_name, permissions, vendor_id, branch_id, visible_branch_ids, tenant_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
     `,
       [
         id,
@@ -200,6 +229,7 @@ router.post('/api/admin/users', async (req, res) => {
         permsJson,
         role === 'Vendor' ? vendorId : null,
         branchId || null,
+        sanitizedVisible,
         tenantId,
       ],
     );
@@ -229,7 +259,7 @@ router.post('/api/admin/users', async (req, res) => {
     await logAudit(pool, tenantId, 'CREATE', 'user', id, `role=${role ?? 'Staff'}`, jwtUser.userId, undefined);
     const row = (
       await pool.query(
-        'SELECT id, email, name, phone, address, role, company_name, permissions, vendor_id, branch_id FROM users WHERE id = $1 AND tenant_id = $2',
+        'SELECT id, email, name, phone, address, role, company_name, permissions, vendor_id, branch_id, visible_branch_ids FROM users WHERE id = $1 AND tenant_id = $2',
         [id, tenantId],
       )
     ).rows[0] as Record<string, unknown>;
@@ -244,6 +274,7 @@ router.post('/api/admin/users', async (req, res) => {
       permissions: normalizePermissions(row.permissions ?? null, row.role as string),
       vendorId: row.vendor_id ?? null,
       branchId: row.branch_id ?? null,
+      visibleBranchIds: (row.visible_branch_ids as string[] | null) ?? null,
     });
   } catch (err) {
     return handleApiError(req, res, err);
@@ -262,7 +293,7 @@ router.put('/api/admin/users/:id', async (req, res) => {
     const { id } = req.params;
     const jwtUser = (req as unknown as Record<string, unknown>).user as { userId?: string; role?: string } | undefined;
     if (!jwtUser?.userId) return res.status(401).json({ error: 'Authentication required' });
-    const { role, permissions, vendorId, branchId } = req.body;
+    const { role, permissions, vendorId, branchId, visibleBranchIds } = req.body;
 
     const admin = (
       await pool.query('SELECT role FROM users WHERE id = $1 AND tenant_id = $2', [jwtUser.userId, tenantId])
@@ -315,6 +346,41 @@ router.put('/api/admin/users/:id', async (req, res) => {
       }
       updates.push(`branch_id = $${paramIndex++}`);
       params.push(branchId || null);
+      // When moving to head office, clear cross-branch grant
+      if (!branchId) {
+        updates.push(`visible_branch_ids = $${paramIndex++}`);
+        params.push(null);
+      }
+    }
+    if (visibleBranchIds !== undefined) {
+      const effectiveBranch =
+        branchId !== undefined ? branchId : ((existing as { branch_id?: string | null })?.branch_id ?? null);
+      if (!effectiveBranch) {
+        // Head office users have no branch restriction — flag is meaningless
+      } else if (!Array.isArray(visibleBranchIds) || visibleBranchIds.length === 0) {
+        updates.push(`visible_branch_ids = $${paramIndex++}`);
+        params.push(null);
+      } else {
+        const uniq = [
+          ...new Set(
+            (visibleBranchIds as unknown[]).filter(
+              (v): v is string => typeof v === 'string' && !!v && v !== effectiveBranch,
+            ),
+          ),
+        ];
+        if (uniq.length === 0) {
+          updates.push(`visible_branch_ids = $${paramIndex++}`);
+          params.push(null);
+        } else {
+          const branchRows = (
+            await pool.query('SELECT id FROM branches WHERE tenant_id = $1 AND id = ANY($2)', [tenantId, uniq])
+          ).rows as { id: string }[];
+          const validSet = new Set(branchRows.map(r => r.id));
+          const sanitized = uniq.filter(id => validSet.has(id));
+          updates.push(`visible_branch_ids = $${paramIndex++}`);
+          params.push(sanitized.length ? sanitized : null);
+        }
+      }
     }
     if (updates.length === 0) return res.status(400).json({ error: 'No updates provided' });
 

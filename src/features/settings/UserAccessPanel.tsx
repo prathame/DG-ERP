@@ -25,6 +25,7 @@ type Account = {
   permissions?: Record<string, string> | string[] | null;
   vendorId?: string | null;
   branchId?: string | null;
+  visibleBranchIds?: string[] | null;
 };
 type UserForm = {
   name: string;
@@ -34,6 +35,7 @@ type UserForm = {
   permissions: Record<string, string>;
   vendorId: string;
   branchId: string;
+  visibleBranchIds: string[];
 };
 const blankForm = (): UserForm => ({
   name: '',
@@ -42,6 +44,7 @@ const blankForm = (): UserForm => ({
   role: 'Staff',
   permissions: { ...ROLE_PRESETS.Staff },
   vendorId: '',
+  visibleBranchIds: [],
   branchId: '',
 });
 
@@ -328,6 +331,24 @@ html.dark .urm-perm-opt-active { color: #001946; }
 .urm-confirm-title { font-family: "Noto Serif", serif; font-size: 16px; font-weight: 700; color: var(--urm-text); }
 .urm-confirm-body { font-size: 13px; color: var(--urm-text-variant); line-height: 1.5; }
 .urm-confirm-actions { display: flex; gap: 10px; }
+.urm-field-hint { font-size: 11px; color: var(--urm-text-muted); line-height: 1.4; }
+.urm-branch-pick-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.urm-branch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--urm-surface-low);
+  border: 1px solid var(--urm-border-soft);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--urm-text-variant);
+  cursor: pointer;
+}
+.urm-branch-chip-active { background: var(--urm-primary); color: #fff; border-color: var(--urm-primary); }
+html.dark .urm-branch-chip-active { color: #001946; }
+.urm-branch-checkbox { accent-color: var(--urm-primary); }
 .urm-alert { font-size: 12px; color: var(--urm-error); background: var(--urm-error-container); border: 1px solid rgba(186,26,26,0.15); border-radius: 8px; padding: 8px 10px; }
 `;
 
@@ -417,6 +438,7 @@ export function UserAccessPanel({
             },
             vendorId: account.vendorId || '',
             branchId: account.branchId || '',
+            visibleBranchIds: (account as { visibleBranchIds?: string[] }).visibleBranchIds ?? [],
           }
         : blankForm(),
     );
@@ -451,12 +473,16 @@ export function UserAccessPanel({
           permissions: form.permissions,
           vendorId: form.role === 'Vendor' ? form.vendorId : undefined,
           ...(branches.length ? { branchId: form.branchId || '' } : {}),
+          ...(branches.length && form.branchId ? { visibleBranchIds: form.visibleBranchIds } : {}),
         });
       else
         await api.admin.createUser(user.id, {
           ...form,
           vendorId: form.role === 'Vendor' ? form.vendorId : undefined,
           branchId: branches.length ? form.branchId || undefined : undefined,
+          ...(branches.length && form.branchId && form.visibleBranchIds.length
+            ? { visibleBranchIds: form.visibleBranchIds }
+            : {}),
         });
       setEditor(null);
       setForm(blankForm());
@@ -723,7 +749,7 @@ export function UserAccessPanel({
                       <div className="urm-select-wrap">
                         <select
                           value={form.branchId}
-                          onChange={e => setForm({ ...form, branchId: e.target.value })}
+                          onChange={e => setForm({ ...form, branchId: e.target.value, visibleBranchIds: [] })}
                           className="urm-select"
                         >
                           <option value="">Head Office (all branches)</option>
@@ -735,6 +761,40 @@ export function UserAccessPanel({
                         </select>
                       </div>
                     </label>
+                  )}
+                  {!!form.branchId && branches.length > 1 && (
+                    <div className="urm-field">
+                      <span className="urm-field-label">Can view other branches</span>
+                      <p className="urm-field-hint">
+                        Select which other branches this user may view. Writes stay on their own branch.
+                      </p>
+                      <div className="urm-branch-pick-list">
+                        {branches
+                          .filter(b => b.id !== form.branchId)
+                          .map(b => {
+                            const checked = form.visibleBranchIds.includes(b.id);
+                            return (
+                              <label
+                                key={b.id}
+                                className={`urm-branch-chip ${checked ? 'urm-branch-chip-active' : ''}`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={e => {
+                                    const next = e.target.checked
+                                      ? [...form.visibleBranchIds, b.id]
+                                      : form.visibleBranchIds.filter(id => id !== b.id);
+                                    setForm({ ...form, visibleBranchIds: next });
+                                  }}
+                                  className="urm-branch-checkbox"
+                                />
+                                <span>{b.name}</span>
+                              </label>
+                            );
+                          })}
+                      </div>
+                    </div>
                   )}
                   <div className="urm-divider" />
                   <section className="urm-perms" aria-label="Tab permissions">

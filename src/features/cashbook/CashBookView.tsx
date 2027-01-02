@@ -45,7 +45,11 @@ function inr(amount: number) {
   return `₹${Number(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-export function CashBookView({ user }: { user?: { id?: string; role?: string; branchId?: string | null } | null }) {
+export function CashBookView({
+  user,
+}: {
+  user?: { id?: string; role?: string; branchId?: string | null; visibleBranchIds?: string[] | null } | null;
+}) {
   const { toast } = useToast();
   const userBranchId = user?.branchId ?? null;
   const canWrite = !!userBranchId;
@@ -234,6 +238,7 @@ export function CashBookView({ user }: { user?: { id?: string; role?: string; br
           busy,
           canWrite,
           userBranchId,
+          visibleBranchIds: user?.visibleBranchIds ?? null,
           branchName,
           onRefresh: refresh,
           onToday: () => {
