@@ -38,6 +38,33 @@ export function NativeMobileTabBar({
     let active = true;
     let listener: Awaited<ReturnType<typeof nativeTabs.addListener>> | undefined;
 
+    // Native views sit above the WebView: CSS z-index cannot cover this bar.
+    // Observe all dialog owners, including older forms that do not use AppModal.
+    let lastVisible: boolean | undefined;
+    const updateVisibility = () => {
+      if (!active) return;
+      const dialogOpen = [
+        ...document.querySelectorAll<HTMLElement>('[role="dialog"], [aria-modal="true"], dialog[open]'),
+      ].some(dialog => dialog.getClientRects().length > 0 && getComputedStyle(dialog).visibility !== 'hidden');
+      const viewport = window.visualViewport;
+      const keyboardOpen = !!viewport && window.innerHeight - viewport.height > 120;
+      const visible = !dialogOpen && !keyboardOpen;
+      if (lastVisible === visible) return;
+      lastVisible = visible;
+      void nativeTabs.setVisible({ visible }).catch(() => {
+        lastVisible = undefined;
+      });
+    };
+    let observer: MutationObserver | undefined;
+    let frame = 0;
+    const scheduleVisibility = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        updateVisibility();
+      });
+    };
+
     void (async () => {
       try {
         listener = await nativeTabs.addListener('tabSelected', event => onSelectRef.current(event.id));
@@ -47,7 +74,15 @@ export function NativeMobileTabBar({
         }
         await nativeTabs.setItems({ items: nativeItems, selectedId: selectedIdRef.current });
         if (!active) return;
-        await nativeTabs.setVisible({ visible: true });
+        observer = new MutationObserver(scheduleVisibility);
+        observer.observe(document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['class', 'style', 'hidden', 'open', 'role', 'aria-modal'],
+        });
+        window.visualViewport?.addEventListener('resize', scheduleVisibility);
+        updateVisibility();
         if (active) document.documentElement.classList.add('has-native-tabs');
       } catch {
         // The plugin is intentionally native-only; the web and PWA shells keep their own navigation.
@@ -56,6 +91,9 @@ export function NativeMobileTabBar({
 
     return () => {
       active = false;
+      observer?.disconnect();
+      window.visualViewport?.removeEventListener('resize', scheduleVisibility);
+      cancelAnimationFrame(frame);
       document.documentElement.classList.remove('has-native-tabs');
       void listener?.remove();
       void nativeTabs.setVisible({ visible: false }).catch(() => {});
