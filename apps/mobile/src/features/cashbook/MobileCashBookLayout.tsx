@@ -440,8 +440,8 @@ export function MobileCashBookLayout(p: CashBookLayoutProps) {
         )}
       </div>
 
-      {/* FAB */}
-      {d.canWrite && (
+      {/* FAB — hide when any sheet/confirm is open so it doesn't overlay the form */}
+      {d.canWrite && !d.addOpen && !d.confirm && !branchSheetOpen && !dateSheetOpen && (
         <button type="button" className="cbm-fab" onClick={() => d.onAddOpen(true)} aria-label="Add entry">
           <Plus size={18} className="cbm-fab-icon" aria-hidden />
           <span>Add Entry</span>
