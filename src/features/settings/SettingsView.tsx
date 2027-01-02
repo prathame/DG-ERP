@@ -1885,7 +1885,7 @@ export function SettingsView({
             capMobileSettings &&
               mobileSheet &&
               cn(
-                'fixed z-50 inset-x-0 top-[calc(env(safe-area-inset-top)+3.75rem)] bottom-0 overflow-y-auto px-3 pb-6 space-y-4',
+                'fixed z-50 inset-x-0 top-[calc(env(safe-area-inset-top)+3.75rem)] bottom-0 overflow-y-auto px-3 space-y-4 pb-[calc(var(--app-bottom-nav,64px)+var(--safe-bottom,0px)+24px)]',
                 servicePhoneSettingsUx ? 'bg-[#F8F9FA]' : 'dg-mobile-glass',
               ),
           )}
